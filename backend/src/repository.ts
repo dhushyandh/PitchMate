@@ -1,0 +1,36 @@
+import {createClient} from '@supabase/supabase-js';
+import {ApiError,type MatchRepository,type MatchListRow,type Row} from './collaboration.ts';
+import type {CricketRepository,ClubRow,RosterMember} from './cricket.ts';
+import type {CricketProfile} from '../../shared/cricket/types.ts';
+export function createCloud(url:string,key:string){
+ const client=createClient(url,key,{auth:{autoRefreshToken:false,persistSession:false}});
+ const repo:MatchRepository={
+  async get(id){const {data,error}=await client.from('matches').select('*').eq('id',id).maybeSingle();if(error)throw error;return data as Row|null},
+  async list(user,filter,offset,limit){
+   let q=client.from('matches').select('id,config,scorecard,active_scorer_id,representative_a_id,representative_b_id,confirmations,updated_at').or(`representative_a_id.eq.${user},representative_b_id.eq.${user}`);
+   if(filter==='Completed')q=q.eq('scorecard->>phase','completed');else if(filter==='Live')q=q.neq('scorecard->>phase','completed');
+   const {data,error}=await q.order('updated_at',{ascending:false}).order('id').range(offset,offset+limit-1);
+   if(error)throw error;return data as MatchListRow[];
+  },
+  async create(row){const {error}=await client.from('matches').insert(row);if(error?.code==='23505')return false;if(error)throw error;return true},
+  async save(row,version){
+   const {id,owner_id,...patch}=row;void owner_id;
+   const {data,error}=await client.from('matches').update(patch).eq('id',id).eq('version',version).select('version').maybeSingle();
+   if(error)throw error;return !!data
+  }
+ };
+ const authenticate=async(token:string)=>{const {data,error}=await client.auth.getUser(token);return !error?data.user?.id??null:null};
+ const cricketRepo:CricketRepository={
+  async profile(userId){const {data,error}=await client.from('cricket_profiles').select('display_name,role,batting_hand,bowling_style,location').eq('user_id',userId).maybeSingle();if(error)throw error;return data?{displayName:data.display_name,role:data.role,battingHand:data.batting_hand,bowlingStyle:data.bowling_style,location:data.location} as CricketProfile:null},
+  async saveProfile(userId,p){const {error}=await client.from('cricket_profiles').upsert({user_id:userId,display_name:p.displayName,role:p.role,batting_hand:p.battingHand,bowling_style:p.bowlingStyle,location:p.location,updated_at:new Date().toISOString()});if(error)throw error},
+  async getTeam(id){const {data,error}=await client.from('cricket_teams').select('id,name,owner_id').eq('id',id).maybeSingle();if(error)throw error;return data as ClubRow|null},
+  async getTeamByHash(hash){const {data,error}=await client.from('cricket_teams').select('id,name,owner_id').eq('code_hash',hash).maybeSingle();if(error)throw error;return data as ClubRow|null},
+  async teamsFor(userId){const {data,error}=await client.from('cricket_members').select('team_id').eq('user_id',userId);if(error)throw error;if(!data?.length)return [];const r=await client.from('cricket_teams').select('id,name,owner_id').in('id',data.map(m=>m.team_id)).order('name');if(r.error)throw r.error;return r.data as ClubRow[]},
+  async roster(id){const {data,error}=await client.from('cricket_members').select('user_id').eq('team_id',id);if(error)throw error;if(!data?.length)return [];const p=await client.from('cricket_profiles').select('user_id,display_name').in('user_id',data.map(m=>m.user_id));if(p.error)throw p.error;return p.data.map(r=>({userId:r.user_id,displayName:r.display_name})) as RosterMember[]},
+  async createTeam(id,owner,name,hash){const {error}=await client.rpc('create_cricket_team',{p_id:id,p_owner:owner,p_name:name,p_hash:hash});if(error)throw error},
+  async joinTeam(userId,hash){const {data,error}=await client.rpc('join_cricket_team',{p_user:userId,p_hash:hash});if(error){if(error.code==='P0001')throw new ApiError(409,'Team is full.');throw error}return data as string|null},
+  async rotateCode(id,owner,hash){const {data,error}=await client.from('cricket_teams').update({code_hash:hash}).eq('id',id).eq('owner_id',owner).select('id').maybeSingle();if(error)throw error;return !!data},
+  async completedMatchesFor(userId){const rows:Row[]=[];const page=50;for(let offset=0;;offset+=page){const {data,error}=await client.from('matches').select('*').contains('player_links',[{userId}]).eq('scorecard->>phase','completed').order('updated_at',{ascending:false}).order('id').range(offset,offset+page-1);if(error)throw error;rows.push(...(data as Row[]));if(data.length<page)break}return rows}
+ };
+ return {repo,authenticate,cricketRepo,ping:async()=>{const {error}=await client.from('matches').select('id').limit(1);if(error)throw error}};
+}

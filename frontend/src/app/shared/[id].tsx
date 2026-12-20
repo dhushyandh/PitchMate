@@ -1,0 +1,88 @@
+import {useCallback,useEffect,useRef,useState} from 'react';
+import {Alert,Modal,Share,View,Text,ScrollView} from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import {useLocalSearchParams} from 'expo-router';
+import QRCode from 'react-native-qrcode-svg';
+import {api,ApiHttpError,supabase,useCloud,type Invitation,type SharedSnapshot} from '../../lib/cloud';
+import {id as eventId} from '../../lib/data';
+import {Action,Back,Body,Card,Heading,Loading,Screen,s,colors} from '../../components/ui';
+import {MatchBoard} from '../../components/MatchBoard';
+import {useFeedback} from '../../components/Feedback';
+import {scoringMessage} from '../../lib/scoring-feedback';
+import type {Session} from '@supabase/supabase-js';
+import type {Command} from '../../../../shared/scoring-engine/index';
+type PendingUpdate={path:'/events'|'/undo';body:Record<string,unknown>;command?:Command};
+export default function SharedMatch(){
+ const {id}=useLocalSearchParams<{id:string}>();const {session,loading}=useCloud();
+ if(loading)return <Loading/>;
+ if(!session)return <Screen><Back title="Shared match"/><Body>Sign in from Profile to manage your shared match.</Body></Screen>;
+ return <AccountMatch key={session.user.id+':'+id} id={id} session={session}/>;
+}
+function AccountMatch({id,session}:{id:string;session:Session}){
+ const {notify}=useFeedback();const [snap,setSnap]=useState<SharedSnapshot|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[showInvite,setShowInvite]=useState(false),[invite,setInvite]=useState<Invitation|null>(null);const current=useRef<SharedSnapshot|null>(null);const writeLock=useRef(false),readLock=useRef(false);
+ const [pending,setPending]=useState<PendingUpdate|null>(null);const pendingRef=useRef<PendingUpdate|null>(null);
+ function storePending(p:PendingUpdate|null){pendingRef.current=p;setPending(p)}
+ const apply=useCallback((value:SharedSnapshot)=>{if(!current.current||value.version>=current.current.version){current.current=value;setSnap(value)}},[]);
+ const refresh=useCallback(async()=>{if(!id||readLock.current)return;readLock.current=true;try{const s=await api<SharedSnapshot>('/matches/'+encodeURIComponent(id),{token:session.access_token});apply(s);setError('')}catch(e){setError(e instanceof Error?e.message:String(e))}finally{readLock.current=false}},[id,session,apply]);
+ useEffect(()=>{
+ if(!session||!id)return;
+ const initial=setTimeout(()=>void refresh(),0);const timer=setInterval(()=>void refresh(),4000);
+ const client=supabase;let alive=true;let channel:ReturnType<NonNullable<typeof supabase>['channel']>|undefined;
+ if(client){void client.realtime.setAuth(session.access_token).then(()=>{if(!alive)return;channel=client.channel('match:'+id,{config:{private:true}}).on('broadcast',{event:'changed'},()=>void refresh()).subscribe()}).catch(()=>{})}
+ return()=>{alive=false;clearTimeout(initial);clearInterval(timer);if(channel&&client)void client.removeChannel(channel)};
+ },[session,id,refresh]);
+ async function mutate(path:string,body:Record<string,unknown>){if(writeLock.current||pendingRef.current||!current.current)return false;writeLock.current=true;setBusy(true);try{const r=await api<SharedSnapshot>('/matches/'+encodeURIComponent(id)+path,{method:'POST',token:session.access_token,body});apply(r);setError('');return true}catch(e){notify({title:'Update not saved',detail:e instanceof Error?e.message:String(e),tone:'error'});void refresh();return false}finally{writeLock.current=false;setBusy(false)}}
+ async function submitPending(update:PendingUpdate){
+  if(writeLock.current||pendingRef.current!==update)return false;
+  writeLock.current=true;setBusy(true);
+  try{
+   const r=await api<SharedSnapshot>('/matches/'+encodeURIComponent(id)+update.path,{method:'POST',token:session.access_token,body:update.body});
+   apply(r);setError('');storePending(null);
+   if(update.command){const latest=current.current;if(latest){const message=scoringMessage(update.command,latest.scorecard,latest.config);if(message)notify(message)}}
+   else notify({title:'Last action undone',detail:'Both scorecards have been updated.',tone:'info',icon:'arrow-undo-outline'});
+   return true;
+  }catch(e){
+   const definitive=e instanceof ApiHttpError&&e.status>=400&&e.status<500&&e.status!==408&&e.status!==429;
+   if(definitive){storePending(null);setError('Refresh required');notify({title:'Update needs review',detail:e.message,tone:'warning'});void refresh()}
+   else {notify({title:'Update not confirmed',detail:'Check the last update before adding another ball.',tone:'warning'});void refresh()}
+   return false
+  }finally{writeLock.current=false;setBusy(false)}
+ }
+ async function command(c:Command){
+  const r=current.current;if(!r||writeLock.current||pendingRef.current||error)return false;
+  const update:PendingUpdate={path:'/events',body:{eventId:eventId(),expectedVersion:r.version,scoringEpoch:r.scoringEpoch,command:c},command:c};
+  storePending(update);return submitPending(update)
+ }
+ function correct(target:string){
+  const r=current.current;if(!r||writeLock.current||pendingRef.current||error||!r.access.canUndo||r.events.at(-1)?.id!==target)return;
+  const update:PendingUpdate={path:'/undo',body:{targetEventId:target,correctionId:eventId(),expectedVersion:r.version,scoringEpoch:r.scoringEpoch}};
+  storePending(update);void submitPending(update)
+ }
+ async function makeInvite(kind:'representative'|'viewer'){if(!current.current||writeLock.current||pendingRef.current)return;writeLock.current=true;setBusy(true);try{const data=await api<Invitation>('/matches/'+encodeURIComponent(id)+'/invitations',{method:'POST',token:session.access_token,body:{kind,expectedVersion:current.current.version}});setInvite(data);await refresh()}catch(e){Alert.alert('Invitation',String(e));void refresh()}finally{writeLock.current=false;setBusy(false)}}
+ if(!snap)return error?<Screen><Back title="Shared match"/><Body>{error}</Body><Action label="Retry" onPress={()=>void refresh()}/></Screen>:<Loading/>;
+ const body={expectedVersion:snap.version,scoringEpoch:snap.scoringEpoch};
+ const active=snap.access.role==='active-scorer';
+ const canInviteOpposition=snap.access.side===0?!snap.access.representativeBConnected:!snap.access.representativeAConnected;
+ const activeSide=snap.access.activeSide;
+ return <>
+ <MatchBoard match={{config:snap.config,events:snap.events}} busy={busy||!!error||!!pending} canScore={active} mode={active?'Active scorer':'Representative'}
+ activeScorerTeam={activeSide===0||activeSide===1?snap.config.teams[activeSide].name:undefined}
+ representatives={[snap.access.representativeAConnected,snap.access.representativeBConnected]}
+ notice={pending?(busy?'Saving your update…':'Last update is not confirmed. Scoring paused.'):error?'Connection unavailable. Scoring paused until synced.':active?'You can update the scorecard.':'You have read-only access for now.'}
+ firstInningsConfirmed={snap.access.firstInningsConfirmed} confirmed={snap.access.confirmed} verified={snap.access.verified}
+ correctionCount={snap.access.correctionCount}
+ onUndo={snap.access.canUndo?correct:undefined}
+ syncAction={pending?()=>void submitPending(pending):undefined} syncRetrying={busy}
+ autoCelebration={!showInvite} onCommand={command} onConfirmInnings={()=>void mutate('/confirm-innings',body).then(ok=>{if(ok)notify({title:'Innings confirmed',detail:'Scoring access has been updated.',tone:'success'})})}
+ onFallback={snap.access.canFallback?()=>Alert.alert('Fallback scoring','Take control only if the next representative is unavailable.',[{text:'Cancel',style:'cancel'},{text:'Continue',onPress:()=>void mutate('/fallback-scorer',body)}]):undefined}
+ onConfirmResult={()=>void mutate('/confirm-result',{expectedVersion:snap.version}).then(ok=>{if(ok)notify({title:'Result confirmed',tone:'success'})})}
+ onInvite={()=>{setInvite(null);setShowInvite(true)}}/>
+ <Modal visible={showInvite} transparent animationType="slide" onRequestClose={()=>setShowInvite(false)}>
+ <View style={{flex:1,justifyContent:'flex-end',backgroundColor:'#24133366'}}>
+ <View style={{maxHeight:'90%',backgroundColor:'#F8EFFD',borderTopLeftRadius:32,borderTopRightRadius:32,padding:20,gap:14}}>
+ <View style={{alignSelf:'center',width:36,height:4,borderRadius:2,backgroundColor:'#CEC0DB'}}/>
+ <View style={s.between}><Heading>Share match access</Heading><Text style={{fontSize:12,color:colors.sub}}>{snap.config.teams.map(t=>t.name).join(' vs ')}</Text></View>
+ <ScrollView contentContainerStyle={{gap:13}} showsVerticalScrollIndicator={false}>{!invite?<><Card style={{gap:9}}><View style={s.row}><Ionicons name="people-outline" size={25} color={colors.accent}/><View style={{flex:1}}><Heading>Team representative</Heading><Body muted>Scoring control switches at innings break.</Body></View></View><Action label={canInviteOpposition?'Create scorer invitation':'Opposition already joined'} disabled={busy||!!pending||!canInviteOpposition||snap.scorecard.phase==='completed'} onPress={()=>void makeInvite('representative')}/></Card><Card style={{gap:9}}><View style={s.row}><Ionicons name="eye-outline" size={25} color={colors.accent}/><View style={{flex:1}}><Heading>Viewer</Heading><Body muted>Follow the match without editing scores.</Body></View></View><Action label="Create viewer invitation" secondary disabled={busy||!!pending} onPress={()=>void makeInvite('viewer')}/></Card></>:<Card style={{alignItems:'center',gap:12}}><Heading>{invite.kind==='viewer'?'Viewer access':'Representative access'}</Heading><View style={{padding:15,backgroundColor:'#FFF',borderRadius:20}}><QRCode value={invite.link} size={160} backgroundColor="#fff" color="#241C32"/></View><Body muted>Scan in Pitchmate or enter this PIN</Body><Text selectable style={{color:colors.ink,fontSize:29,letterSpacing:4,fontWeight:'700'}}>{invite.pin}</Text><Text selectable style={{fontSize:12,color:colors.sub,textAlign:'center'}}>Match ID: {invite.matchId}</Text><Body muted>Expires {new Date(invite.expiresAt).toLocaleString()}</Body><Action label="Share invitation" icon="share-social-outline" secondary onPress={()=>void Share.share({message:invite.link+'\nMatch ID: '+invite.matchId+'\nPIN: '+invite.pin}).catch(e=>Alert.alert('Share',String(e)))}/><Action label="Back to access options" secondary onPress={()=>setInvite(null)}/></Card>}</ScrollView>
+ <Action label="Done" secondary onPress={()=>setShowInvite(false)}/>
+ </View></View></Modal></>
+}

@@ -1,0 +1,34 @@
+{
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "node": "26.15.1",
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://sunloqzthdqnjiiyrucg.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_xDc3gqT3ie5TSlPXt3XWNA_DaorSUv4",
+        "EXPO_PUBLIC_API_URL": "http://192.168.1.4:4000",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "698136726476-ei19tnfpjhfeod9qtc1qhdj650joc09m.apps.googleusercontent.com"
+      }
+    },
+    "preview": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "node": "26.15.1",
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://sunloqzthdqnjiiyrucg.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_xDc3gqT3ie5TSlPXt3XWNA_DaorSUv4",
+        "EXPO_PUBLIC_API_URL": "http://192.168.1.4:4000",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "698136726476-ei19tnfpjhfeod9qtc1qhdj650joc09m.apps.googleusercontent.com"
+      }
+    },
+    "production": {
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "node": "26.15.1"
+    }
+  }
+}

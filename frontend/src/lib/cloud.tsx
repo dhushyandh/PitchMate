@@ -1,0 +1,67 @@
+import 'react-native-url-polyfill/auto';
+import React,{createContext,useCallback,useContext,useEffect,useRef,useState,type ReactNode} from 'react';
+import {AppState,Platform} from 'react-native';
+import {createClient,processLock,type Session} from '@supabase/supabase-js';
+import * as SecureStore from 'expo-secure-store';
+import {signInWithNativeGoogle,signOutNativeGoogle} from './native-google';
+import type {MatchConfig,Event,ScoreState,Command} from '../../../shared/scoring-engine/index';
+
+const url=process.env.EXPO_PUBLIC_SUPABASE_URL;
+const key=process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+const googleWebClientId=process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?.trim()??'';
+export const apiURL=process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/,'');
+const enabled=Boolean(url&&key&&apiURL);
+const storage={
+ async getItem(k:string){if(Platform.OS==='web')return typeof window!=='undefined'?window.localStorage.getItem(k):null;const count=Number(await SecureStore.getItemAsync(k+'.parts')||0);if(!count)return null;let v='';for(let n=0;n<count;n++){const chunk=await SecureStore.getItemAsync(k+'.'+n);if(chunk===null)return null;v+=chunk}return v},
+ async setItem(k:string,v:string){if(Platform.OS==='web'){window.localStorage.setItem(k,v);return}const prior=Number(await SecureStore.getItemAsync(k+'.parts')||0);const chunks=v.match(/[\s\S]{1,1500}/g)||[''];for(let n=0;n<chunks.length;n++)await SecureStore.setItemAsync(k+'.'+n,chunks[n]);await SecureStore.setItemAsync(k+'.parts',String(chunks.length));for(let n=chunks.length;n<prior;n++)await SecureStore.deleteItemAsync(k+'.'+n)},
+ async removeItem(k:string){if(Platform.OS==='web'){window.localStorage.removeItem(k);return}const count=Number(await SecureStore.getItemAsync(k+'.parts')||0);for(let n=0;n<count;n++)await SecureStore.deleteItemAsync(k+'.'+n);await SecureStore.deleteItemAsync(k+'.parts')}
+};
+export const supabase=enabled?createClient(url!,key!,{auth:{storage,autoRefreshToken:true,persistSession:true,detectSessionInUrl:Platform.OS==='web',flowType:'pkce',lock:processLock}}):null;
+type Cloud={configured:boolean;session:Session|null;loading:boolean;signingIn:boolean;signIn:()=>Promise<'signed-in'|'cancelled'|'redirecting'>;completeNativeSignIn:(code:string)=>Promise<void>;signOut:()=>Promise<void>;setViewerCredential:(id:string,value:string)=>void;viewerCredential:(id:string)=>string|undefined};
+const Context=createContext<Cloud|null>(null);
+export function CloudProvider({children}:{children:ReactNode}){
+ const [session,setSession]=useState<Session|null>(null);const [loading,setLoading]=useState(!!supabase);
+ const viewer=useRef<Record<string,string>>({});
+ const [signingIn,setSigningIn]=useState(false);const signInLock=useRef(false);const exchange=useRef<{code:string;task:Promise<void>}|null>(null);
+ useEffect(()=>{if(!supabase)return;const client=supabase;let alive=true;client.auth.getSession().then(({data})=>{if(alive){setSession(data.session);setLoading(false)}}).catch(()=>{if(alive)setLoading(false)});const {data:{subscription}}=client.auth.onAuthStateChange((_event,s)=>{if(alive){setSession(s);setLoading(false)}});return()=>{alive=false;subscription.unsubscribe()}},[]);
+ useEffect(()=>{if(!supabase||Platform.OS==='web')return;const client=supabase;const refresh=(state:string)=>{if(state==='active')client.auth.startAutoRefresh();else client.auth.stopAutoRefresh()};refresh(AppState.currentState??'active');const sub=AppState.addEventListener('change',refresh);return()=>{sub.remove();client.auth.stopAutoRefresh()}},[]);
+ // The browser result and Expo Router callback can both arrive for the same native authorization.
+ // Deduplicate the one-time PKCE exchange, including cold starts with a saved verifier.
+ const completeNativeSignIn=useCallback((code:string)=>{
+  if(!supabase||Platform.OS==='web'||!code||code.length>2048)return Promise.reject(new Error('Invalid native sign-in callback.'));
+  if(exchange.current?.code===code)return exchange.current.task;
+  const client=supabase;const task=(async()=>{const {error}=await client.auth.exchangeCodeForSession(code);if(error)throw new Error('Could not finish Google sign-in. Please start sign-in again.')})();
+  exchange.current={code,task};return task;
+ },[]);
+ async function signIn(){
+  if(!supabase)throw new Error('Cloud configuration required');
+  if(signInLock.current)return 'cancelled' as const;
+  signInLock.current=true;setSigningIn(true);
+  try{
+   if(Platform.OS==='web'){
+    const redirectTo=window.location.origin+'/auth-callback';
+    const {data,error}=await supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo,skipBrowserRedirect:true,queryParams:{prompt:'select_account'}}});
+    if(error||!data.url)throw new Error('Google sign-in is unavailable. Check the Google provider configuration in Supabase.');
+    window.location.assign(data.url);return 'redirecting' as const
+   }
+   const result=await signInWithNativeGoogle(googleWebClientId);
+   if(result.status==='cancelled')return 'cancelled' as const;
+   const {error}=await supabase.auth.signInWithIdToken({provider:'google',token:result.idToken});
+   if(error)throw new Error('Could not complete Google sign-in with Supabase. Check your Google Web Client ID in Supabase.');
+   return 'signed-in' as const;
+  }finally{signInLock.current=false;setSigningIn(false)}
+ }
+ async function signOut(){if(!supabase)return;if(Platform.OS!=='web')await signOutNativeGoogle();const {error}=await supabase.auth.signOut();if(error)throw error;viewer.current={}}
+ return <Context.Provider value={{configured:enabled,session,loading,signingIn,signIn,signOut,completeNativeSignIn,setViewerCredential:(id,value)=>{viewer.current[id]=value},viewerCredential:id=>viewer.current[id]}}>{children}</Context.Provider>
+}
+export function useCloud(){const c=useContext(Context);if(!c)throw new Error('CloudProvider missing');return c}
+export type SharedSnapshot={matchId:string;config:MatchConfig;events:Event[];scorecard:ScoreState;version:number;scoringEpoch:number;access:{role:'active-scorer'|'representative'|'viewer';side:0|1|null;activeSide:0|1|null;canFallback:boolean;representativeAConnected:boolean;representativeBConnected:boolean;firstInningsConfirmed:boolean;canConfirmInnings:boolean;canUndo:boolean;correctionCount:number;confirmed:boolean;verified:boolean}};
+export type ViewerSnapshot={matchId:string;teams:{name:string}[];overs:number;ground:string;scorecard:ScoreState;version:number;verified:boolean};
+export type Invitation={matchId:string;kind:'representative'|'viewer';pin:string;token:string;expiresAt:string;version:number;link:string};
+export type CloudCommand={eventId:string;expectedVersion:number;scoringEpoch:number;command:Command};
+export class ApiHttpError extends Error {constructor(public readonly status:number,message:string){super(message);this.name='ApiHttpError'}}
+export async function api<T>(path:string,options:{method?:'GET'|'POST'|'PUT';body?:unknown;token?:string;viewerCredential?:string}={}):Promise<T>{
+ if(!apiURL)throw new Error('Cloud API is not configured');
+ const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),12000);
+ try{const response=await fetch(apiURL+'/api/v1'+path,{method:options.method||'GET',headers:{'Content-Type':'application/json',...(options.token?{Authorization:'Bearer '+options.token}:{}),...(options.viewerCredential?{'X-Viewer-Credential':options.viewerCredential}:{})},...(options.body!==undefined?{body:JSON.stringify(options.body)}:{}),signal:controller.signal});const json=await response.json().catch(()=>null);if(!response.ok)throw new ApiHttpError(response.status,json?.error||'Request failed');if(json===null)throw new Error('Invalid server response');return json as T}finally{clearTimeout(timeout)}
+}

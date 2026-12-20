@@ -1,0 +1,35 @@
+import {useRef,useState} from 'react';
+import {useLocalSearchParams} from 'expo-router';
+import {append,derive,undo,type Command} from '../../../../shared/scoring-engine/index';
+import {useData,id as eventId} from '../../lib/data';
+import {Back,Body,Loading,Screen} from '../../components/ui';
+import {MatchBoard} from '../../components/MatchBoard';
+import {useFeedback} from '../../components/Feedback';
+import {scoringMessage} from '../../lib/scoring-feedback';
+export default function MatchScreen(){
+ const {id}=useLocalSearchParams<{id:string}>();const {data,ready,error,commit}=useData();
+ const m=data.matches.find(x=>x.config.id===id);const [busy,setBusy]=useState(false),lock=useRef(false);
+ const {notify}=useFeedback();
+ if(error)return <Screen><Body>{error}</Body></Screen>;if(!ready)return <Loading/>;if(!m)return <Screen><Back title="Match"/><Body>Match not found.</Body></Screen>;
+ async function command(c:Command){
+  if(lock.current)return false;lock.current=true;setBusy(true);
+  try {
+   const updated:{message?:ReturnType<typeof scoringMessage>}={};
+   await commit(d=>({...d,matches:d.matches.map(x=>{
+    if(x.config.id!==id)return x;
+    const next=append(x,c,eventId(),new Date().toISOString());
+    updated.message=scoringMessage(c,derive(next),next.config);return next;
+   })}));
+   if(updated.message)notify(updated.message);
+   return true;
+  }catch(e){notify({title:'Scoring not saved',detail:e instanceof Error?e.message:String(e),tone:'error'});return false}
+  finally{lock.current=false;setBusy(false)}
+ }
+ async function resetLast(targetEventId:string){
+  if(lock.current)return;lock.current=true;setBusy(true);
+  try{await commit(d=>({...d,matches:d.matches.map(x=>x.config.id===id?(x.events.at(-1)?.id===targetEventId?undo(x):(()=>{throw new Error('Last action changed. Review the scorecard.')})()):x)}));notify({title:'Last action undone',detail:'The scorecard has been recalculated.',tone:'info',icon:'arrow-undo-outline'})}
+  catch(e){notify({title:'Undo failed',detail:String(e),tone:'error'})}
+  finally{lock.current=false;setBusy(false)}
+ }
+ return <MatchBoard match={m} busy={busy} canScore={derive(m).phase!=='completed'} mode="Local scorer" onCommand={command} onUndo={target=>void resetLast(target)}/>
+}

@@ -1,0 +1,11 @@
+import {useState} from 'react';
+import {View,Pressable} from 'react-native';
+import {router,useLocalSearchParams} from 'expo-router';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import {useData,id as makeId} from '../lib/data';
+import {Action,Back,Body,Card,Field,Heading,Screen,s,colors} from '../components/ui';
+import {useFeedback} from '../components/Feedback';
+export default function TeamEditor(){const {notify}=useFeedback();const {id}=useLocalSearchParams<{id?:string}>();const {data,commit}=useData();const old=data.teams.find(t=>t.id===id);const [name,setName]=useState(old?.name||'');const [players,setPlayers]=useState(old?.players||[]);const [player,setPlayer]=useState('');const [saving,setSaving]=useState(false);
+function add(){const n=player.trim();if(!n)return;if(players.some(p=>p.toLowerCase()===n.toLowerCase()))return notify({title:'Player already added',tone:'warning'});setPlayers([...players,n]);setPlayer('')}
+async function save(){if(!name.trim())return notify({title:'Enter a team name',tone:'warning'});setSaving(true);try{const team={id:old?.id||makeId(),name:name.trim(),players};await commit(d=>({...d,teams:old?d.teams.map(t=>t.id===old.id?team:t):[team,...d.teams]}));notify({title:old?'Team updated':'Team saved',detail:team.name+' · '+team.players.length+' players',tone:'success'});router.back();}catch(e){notify({title:'Could not save team',detail:String(e),tone:'error'})}finally{setSaving(false)}}
+return <Screen><Back title={old?'Edit team':'Create team'}/><Card><Field label="Team name" value={name} onChangeText={setName} placeholder="Enter team name"/></Card><Card><Heading>Players</Heading><Field label="Player name" value={player} onChangeText={setPlayer} onSubmitEditing={add} placeholder="Enter a teammate name"/><Action label="Add player" icon="add" secondary onPress={add}/>{players.map((p,i)=><View style={s.between} key={p}><Body>{p}</Body><Pressable accessibilityLabel={'Remove '+p} onPress={()=>setPlayers(players.filter((_,n)=>n!==i))}><Ionicons name="close-circle-outline" size={25} color={colors.pink}/></Pressable></View>)}</Card><Action label="Save team" disabled={saving} onPress={()=>void save()}/>{old&&<Action label="View player statistics" icon="stats-chart-outline" secondary onPress={()=>router.push({pathname:'/team-stats',params:{id:old.id}})}/>}</Screen>}

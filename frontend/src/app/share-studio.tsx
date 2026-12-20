@@ -1,0 +1,46 @@
+import {useRef,useState} from 'react';
+import {Modal,Platform,Pressable,ScrollView,Text,View,useWindowDimensions} from 'react-native';
+import type Svg from 'react-native-svg';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import {Action,Back,Body,Card,Heading,Screen,colors,s} from '../components/ui';
+import {BrandMark} from '../components/BrandMark';
+import {StoryPoster} from '../components/StoryPoster';
+import {useShareStudio} from '../lib/share-studio';
+import {captureStory,shareStory} from '../lib/poster-export';
+import {performanceSummary,playerPerformances,scorePages,type PosterKind,type PosterTheme,type PosterSource} from '../lib/posters';
+import {useFeedback} from '../components/Feedback';
+
+export default function ShareStudio(){const {source}=useShareStudio();return source?<Studio key={source.config.id+source.state.innings.map(i=>i.runs+':'+i.balls).join('|')} source={source}/>:<Screen compact><Back title="Share studio"/><Body>Open a scorecard first to create a story image.</Body></Screen>}
+function Studio({source}:{source:PosterSource}){
+ const complete=source.state.phase==='completed',players=playerPerformances(source.state),pages=scorePages(source.state);
+ const [kind,setKind]=useState<PosterKind>(complete?'result':'scorecard');
+ const [theme,setTheme]=useState<PosterTheme>('midnight'),[index,setIndex]=useState(0),[choice,setChoice]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[choosing,setChoosing]=useState(false);
+ const locked=useRef(false),ref=useRef<Svg|null>(null),{notify}=useFeedback(),{width,height}=useWindowDimensions();
+ const player=players.find(p=>p.key===choice),showPreview=kind!=='player'||!!player;
+ const previewWidth=Math.max(140,Math.min(width-64,270,height*(kind==='result'?.31:.28)));
+ const canExport=showPreview&&!!source.state.innings.length&&!busy;
+ async function exportImage(mode:'share'|'save'){
+  if(locked.current||!canExport||!ref.current)return;
+  locked.current=true;setBusy(true);setError('');
+  try{
+   const data=await captureStory(ref.current);
+   const suffix=kind==='scorecard'?'-'+(index+1):'';
+   const name='Pitchmate-'+kind+suffix+'-'+Date.now()+'.png';
+   const result=await shareStory(data,name,mode);
+   if(result!=='shared')notify({title:result==='downloaded'?'PNG downloaded':'Saved to gallery',detail:'Ready for your Instagram Story.',tone:'success',icon:'image-outline'});
+  }catch(e){const detail=e instanceof Error?e.message:String(e);setError(detail);notify({title:'Image not shared',detail,tone:'error'})}
+  finally{locked.current=false;setBusy(false)}
+ }
+ const options:{key:PosterKind;label:string;icon:React.ComponentProps<typeof Ionicons>['name']}[]=[{key:'result',label:complete?'Result':'Update',icon:'trophy-outline'},{key:'scorecard',label:'Scorecard',icon:'list-outline'},...(complete&&players.length?[{key:'player' as const,label:'Player award',icon:'ribbon-outline' as const}]:[])];
+ return <><Screen compact footer={<View style={{gap:8}}>{error&&<Body>{error}</Body>}<View style={s.row}><View style={{flex:1}}><Action label={busy?'Creating…':Platform.OS==='web'?'Download PNG':'Save to gallery'} disabled={!canExport} secondary={Platform.OS!=='web'} icon="download-outline" onPress={()=>void exportImage('save')}/></View>{Platform.OS!=='web'&&<View style={{flex:1}}><Action label="Share image" disabled={!canExport} icon="share-social-outline" onPress={()=>void exportImage('share')}/></View>}</View></View>}>
+  <Back title="Share studio"/>
+  <View style={{gap:3}}><Heading>Make it a story</Heading><Text style={{fontSize:12,color:colors.sub}}>1080 × 1920 PNG · Stories &amp; WhatsApp</Text></View>
+  <View style={{flexDirection:'row',gap:6}}>{options.map(o=><Pressable key={o.key} accessibilityRole="button" accessibilityLabel={o.label} accessibilityState={{selected:kind===o.key}} disabled={busy} onPress={()=>{setKind(o.key);setIndex(0);setError('')}} style={{flex:1,alignItems:'center',paddingVertical:10,paddingHorizontal:2,borderRadius:16,backgroundColor:kind===o.key?'#39254B':'#FFFFFFB0',gap:3}}><Ionicons name={o.icon} size={17} color={kind===o.key?'#F4DFFF':colors.accent}/><Text style={{color:kind===o.key?'white':colors.ink,fontSize:12,fontWeight:'700'}}>{o.label}</Text></Pressable>)}</View>
+  {kind==='player'&&<Pressable accessibilityRole="button" accessibilityLabel="Choose Player of the Match" disabled={busy} onPress={()=>setChoosing(true)} style={{flexDirection:'row',alignItems:'center',gap:10,padding:12,borderRadius:19,borderWidth:1,borderColor:'#FFF',backgroundColor:'#FFFFFFB0'}}><View style={{width:39,height:39,backgroundColor:'#EBD7FA',borderRadius:13,alignItems:'center',justifyContent:'center'}}><Ionicons name="ribbon-outline" size={22} color={colors.accent}/></View><View style={{flex:1,gap:3}}><Text style={{fontWeight:'800',fontSize:14,color:colors.ink}} numberOfLines={1}>{player?player.name:'Choose Player of the Match'}</Text><Text style={{fontSize:11,color:colors.sub}} numberOfLines={1}>{player?source.config.teams[player.side].name+' · '+performanceSummary(player):'Select a recorded player'}</Text></View><Ionicons name="chevron-down" size={19} color={colors.accent}/></Pressable>}
+  {showPreview?<View style={{alignItems:'center',gap:9}}><View style={{borderRadius:18,overflow:'hidden',backgroundColor:'#21172D',borderWidth:2,borderColor:'#FFFFFF',shadowColor:'#21172D',shadowOffset:{width:0,height:5},shadowOpacity:.18,shadowRadius:14,elevation:5}}><StoryPoster source={source} kind={kind} theme={theme} player={player} page={pages[index]} pageIndex={index} pageCount={pages.length} width={previewWidth} posterRef={ref}/></View>
+  {kind==='scorecard'&&pages.length>1&&<View style={{flexDirection:'row',alignItems:'center',gap:12}}><Pressable accessibilityRole="button" accessibilityLabel="Previous story page" disabled={index===0||busy} onPress={()=>setIndex(i=>i-1)} style={[s.circle,{opacity:index===0?.4:1}]}><Ionicons name="chevron-back" size={19} color={colors.ink}/></Pressable><View style={{alignItems:'center'}}><Text style={{color:colors.ink,fontWeight:'700'}}>Page {index+1} of {pages.length}</Text><Text style={{fontSize:11,color:colors.sub}}>{source.config.teams[source.state.innings[pages[index].innings].batting].name} · Share each page</Text></View><Pressable accessibilityRole="button" accessibilityLabel="Next story page" disabled={index>=pages.length-1||busy} onPress={()=>setIndex(i=>i+1)} style={[s.circle,{opacity:index>=pages.length-1?.4:1}]}><Ionicons name="chevron-forward" size={19} color={colors.ink}/></Pressable></View>}</View>:<Card style={{alignItems:'center',paddingVertical:55}}><Ionicons name="ribbon-outline" size={43} color={colors.accent}/><Heading>Select a player</Heading><Body muted>The poster will include their actual runs and wickets.</Body></Card>}
+  <View style={{gap:8}}><Text style={s.label}>Poster style</Text><View style={{flexDirection:'row',gap:10}}>{(['midnight','lavender'] as const).map(t=><Pressable key={t} accessibilityRole="button" accessibilityLabel={t==='midnight'?'Midnight style':'Lavender style'} accessibilityState={{selected:theme===t}} disabled={busy} onPress={()=>setTheme(t)} style={{flex:1,flexDirection:'row',alignItems:'center',gap:8,padding:9,borderRadius:15,borderWidth:1.5,borderColor:theme===t?colors.accent:'#FFF',backgroundColor:'#FFFFFFB0'}}><View style={{width:30,height:36,borderRadius:7,backgroundColor:t==='midnight'?'#21172D':'#F8F1FF',alignItems:'center',justifyContent:'center'}}><BrandMark size={27} light={t==='lavender'}/></View><Text style={{fontWeight:'700',fontSize:13,color:colors.ink}}>{t==='midnight'?'Midnight':'Lavender'}</Text>{theme===t&&<Ionicons name="checkmark-circle" size={17} color={colors.accent}/>}</Pressable>)}</View></View>
+  <Body muted>{Platform.OS==='web'?'Download the image, then upload it to your Story.':'Share with a compatible app or save to your gallery and add the image in Instagram Stories.'}</Body>
+ </Screen>
+ <Modal visible={choosing} transparent animationType="fade" onRequestClose={()=>setChoosing(false)} accessibilityViewIsModal><View style={{flex:1,justifyContent:'center',padding:20,backgroundColor:'#21172D99'}}><Card style={{backgroundColor:'#FBF5FF',maxHeight:'80%',gap:10}}><View style={s.between}><Heading>Player of the Match</Heading><Pressable accessibilityRole="button" accessibilityLabel="Close player selection" onPress={()=>setChoosing(false)} style={s.circle}><Ionicons name="close" size={20} color={colors.ink}/></Pressable></View><Body muted>Choose a player for this shareable award. It will not change official career statistics.</Body><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{gap:7}}>{players.map(p=><Pressable key={p.key} accessibilityRole="button" accessibilityLabel={'Select '+p.name+' · '+source.config.teams[p.side].name} accessibilityState={{selected:choice===p.key}} onPress={()=>{setChoice(p.key);setChoosing(false);setError('')}} style={{borderRadius:16,padding:12,backgroundColor:choice===p.key?'#E9D7FC':'#FFF',borderWidth:1,borderColor:choice===p.key?colors.accent:'#F0E2F7',gap:3}}><Text style={{fontSize:15,fontWeight:'800',color:colors.ink}}>{p.name}</Text><Text style={{fontSize:12,color:colors.sub}}>{source.config.teams[p.side].name} · {performanceSummary(p)}</Text></Pressable>)}</ScrollView></Card></View></Modal></>
+}

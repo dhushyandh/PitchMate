@@ -1,0 +1,9 @@
+export const playerRoles=['Batter','Bowler','All-rounder','Wicket-keeper'] as const;
+export const battingHands=['Right-handed','Left-handed','Not set'] as const;
+export type CricketProfile={displayName:string;role:typeof playerRoles[number];battingHand:typeof battingHands[number];bowlingStyle:string;location:string};
+export type ClubTeam={id:string;name:string;players:string[];isOwner:boolean;isMember:boolean};
+export type PlayerLink={side:0|1;userId:string;scoreName:string};
+export type Performance={matchId:string;team:string;opponent:string;date:string;result:string;runs:number;balls:number;wickets:number;bowledBalls:number;conceded:number;fours:number;sixes:number;batted:boolean;bowled:boolean};
+export type CareerStats={matches:number;wins:number;runs:number;balls:number;wickets:number;bowledBalls:number;conceded:number;fours:number;sixes:number;highScore:number;recent:Performance[]};
+export type PlayerPage={profile:CricketProfile|null;stats:CareerStats;teams:ClubTeam[]};
+export const clubPrefix='club:';
