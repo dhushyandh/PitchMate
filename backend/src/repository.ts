@@ -30,7 +30,7 @@ export function createCloud(url:string,key:string){
   async createTeam(id,owner,name,hash){const {error}=await client.rpc('create_cricket_team',{p_id:id,p_owner:owner,p_name:name,p_hash:hash});if(error)throw error},
   async joinTeam(userId,hash){const {data,error}=await client.rpc('join_cricket_team',{p_user:userId,p_hash:hash});if(error){if(error.code==='P0001')throw new ApiError(409,'Team is full.');throw error}return data as string|null},
   async rotateCode(id,owner,hash){const {data,error}=await client.from('cricket_teams').update({code_hash:hash}).eq('id',id).eq('owner_id',owner).select('id').maybeSingle();if(error)throw error;return !!data},
-  async completedMatchesFor(userId){const rows:Row[]=[];const page=50;for(let offset=0;;offset+=page){const {data,error}=await client.from('matches').select('*').contains('player_links',[{userId}]).eq('scorecard->>phase','completed').order('updated_at',{ascending:false}).order('id').range(offset,offset+page-1);if(error)throw error;rows.push(...(data as Row[]));if(data.length<page)break}return rows}
+  async completedMatchesFor(userId){const rows:Row[]=[];const page=50;for(let offset=0;;offset+=page){const {data,error}=await client.from('matches').select('*').contains('player_links',JSON.stringify([{userId}])).eq('scorecard->>phase','completed').order('updated_at',{ascending:false}).order('id').range(offset,offset+page-1);if(error)throw error;rows.push(...(data as Row[]));if(data.length<page)break}return rows}
  };
  return {repo,authenticate,cricketRepo,ping:async()=>{const {error}=await client.from('matches').select('id').limit(1);if(error)throw error}};
 }
