@@ -35,3 +35,17 @@ test('link aliases are case-insensitively unique and isolated per squad',()=>{
  let links=linkLocalPlayer([],'a','Dhushyandh');links=linkLocalPlayer(links,'a','DHUSHYANDH');links=linkLocalPlayer(links,'a','D');links=linkLocalPlayer(links,'b','Dhushyandh');
  assert.deepEqual(links,[{teamId:'a',names:['Dhushyandh','D']},{teamId:'b',names:['Dhushyandh']}]);
 });
+test('account binding and dirty backup revisions survive a SQLite reopen',async()=>{
+ const {enableBackup,markLocalChanges}=await import('../src/lib/backup-state.ts');
+ const db=new DatabaseSync(':memory:');const a=adapter(db,[]);await a.execAsync(schema);
+ const prior=normalizeData({matches:[legacyMatch]});await writeRows(a,prior,null);
+ const enabled=enableBackup(prior,'preview-owner');await writeRows(a,enabled,prior);
+ let restored=await readRows(a);assert.ok(restored);assert.equal(restored.backup.ownerId,'preview-owner');
+ assert.equal(restored.backup.markers['match:legacy'].dirty,true);
+ const clean={...restored,backup:{...restored.backup,markers:{'match:legacy':{dirty:false,version:3}}}};
+ await writeRows(a,clean,restored);
+ const updated=markLocalChanges(clean,{...clean,matches:[{...clean.matches[0],events:[...clean.matches[0].events,{type:'delivery',runs:2,id:'two',at:'now'}]}]});
+ await writeRows(a,updated,clean);restored=await readRows(a);
+ assert.deepEqual(restored?.backup.markers['match:legacy'],{dirty:true,version:3});assert.equal(restored?.matches[0].events.length,2);
+ db.close();
+});

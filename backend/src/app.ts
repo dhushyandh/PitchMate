@@ -26,15 +26,18 @@ import {
   teamCodeSchema,
   undoSchema
 } from './schemas.ts';
+import {watchRouter} from './watch.ts';
+import {PersonalBackup,backupKeySchema,backupListSchema,backupPutSchema,type BackupRepository} from './backup.ts';
 import {clubPrefix} from '../../shared/cricket/types.ts';
 
-const API_VERSION = '0.9.0';
+const API_VERSION = '0.12.0';
 
 type Options = {
   repo: MatchRepository;
   authenticate: (token: string) => Promise<string | null>;
   pepper: string;
   cricketRepo?: CricketRepository;
+  backupRepo?: BackupRepository;
   readyCheck?: () => Promise<void>;
   env?: NodeJS.ProcessEnv;
 };
@@ -54,6 +57,7 @@ export function buildApp(options?: Options) {
 
   const deps = options ?? prod;
   const readyCheck = options?.readyCheck ?? prod?.ping;
+  const backup = deps?.backupRepo ? new PersonalBackup(deps.backupRepo) : null;
   const cricket = deps?.cricketRepo ? new Cricket(deps.cricketRepo, deps.pepper) : null;
   const collab = deps
     ? new Collaboration(
@@ -71,7 +75,8 @@ export function buildApp(options?: Options) {
   app.use(requestIdMiddleware);
   app.use(accessLoggerMiddleware);
   app.use(helmet());
-  app.use(express.json({limit: '64kb'}));
+  const standardJson=express.json({limit:'64kb'});
+  app.use((req,res,next)=>req.path==='/api/v1/backups'||req.path.startsWith('/api/v1/backups/')?next():standardJson(req,res,next));
   app.use(cors({origin: (origin, cb) => cb(null, !origin || config.webOrigins.includes(origin))}));
 
   app.use('/api/', rateLimit({windowMs: 60000, limit: 240, standardHeaders: 'draft-8', legacyHeaders: false}));
@@ -106,6 +111,8 @@ export function buildApp(options?: Options) {
     createDocsRouter({enableDocs: config.enableDocs, docsToken: config.docsToken, version: API_VERSION})
   );
 
+  app.use('/watch',watchRouter());
+
   app.get('/api/v1/public/matches/:id', invitesLimiter, async (req, res) => {
     if (!collab) throw new ApiError(503, 'Cloud configuration required');
     const c = credentialSchema.safeParse(req.header('X-Viewer-Credential'));
@@ -130,6 +137,17 @@ export function buildApp(options?: Options) {
     if (!cricket) throw new ApiError(503, 'Registered teams are not configured');
     return cricket;
   };
+
+  app.use('/api/v1/backups',express.json({limit:'2mb'}));
+  const personal = () => {if(!backup)throw new ApiError(503,'Personal backup is not configured');return backup};
+  app.get('/api/v1/backups', async (req,res) =>
+    res.set('Cache-Control','no-store').json(await personal().list(res.locals.userId,parse(backupListSchema,req.query).after)));
+  app.get('/api/v1/backups/:key', async (req,res) =>
+    res.set('Cache-Control','no-store').json(await personal().read(res.locals.userId,parse(backupKeySchema,req.params.key))));
+  app.put('/api/v1/backups/:key', async (req,res) => {
+    const p=parse(backupPutSchema,req.body);
+    res.set('Cache-Control','no-store').json(await personal().put(res.locals.userId,parse(backupKeySchema,req.params.key),p.record,p.expectedVersion));
+  });
 
   app.get('/api/v1/cricket/profile', async (_req, res) =>
     res.set('Cache-Control', 'no-store').json(await cr().profile(res.locals.userId))

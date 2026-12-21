@@ -16,7 +16,7 @@ test('health endpoint returns ok, version, and request id', async () => {
   const r = await request(buildApp()).get('/health');
   assert.equal(r.status, 200);
   assert.equal(r.body.status, 'ok');
-  assert.equal(r.body.version, '0.9.0');
+  assert.equal(r.body.version, '0.12.0');
   assert.equal(r.headers['x-powered-by'], undefined);
   assert.ok(r.headers['x-request-id']);
 });

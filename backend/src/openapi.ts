@@ -12,7 +12,7 @@ const errorResponse = (description: string) => ({
 
 const bearerSecurity = [{bearerAuth: []}];
 
-export function buildOpenApiSpec(version = '0.9.0') {
+export function buildOpenApiSpec(version = '0.12.0') {
   return {
     openapi: '3.1.0',
     info: {
@@ -26,6 +26,7 @@ export function buildOpenApiSpec(version = '0.9.0') {
       {name: 'Health', description: 'Liveness and database readiness probes'},
       {name: 'Public', description: 'Credential-gated read-only spectator endpoints'},
       {name: 'Cricket', description: 'Authenticated player profiles and registered teams'},
+      {name: 'Backup', description: 'Authenticated personal record synchronization'},
       {name: 'Matches', description: 'Shared match creation, recovery, invitations, scoring, and verification'}
     ],
     components: {
@@ -182,6 +183,20 @@ export function buildOpenApiSpec(version = '0.9.0') {
       }
     },
     paths: {
+      '/api/v1/backups': {
+        get: {tags:['Backup'],summary:'List private backup record revisions (up to 50)',security:bearerSecurity,
+          parameters:[{name:'after',in:'query',schema:{type:'string'},description:'Opaque next cursor from prior page'}],
+          responses:{200:{description:'Record heads and next cursor'},401:errorResponse('Sign in required')}}
+      },
+      '/api/v1/backups/{key}': {
+        parameters:[{name:'key',in:'path',required:true,schema:{type:'string'}}],
+        get:{tags:['Backup'],summary:'Read a private record',security:bearerSecurity,responses:{200:{description:'Record, version and last updated time'},404:errorResponse('Not found')}},
+        put:{tags:['Backup'],summary:'Save a personal record with revision check',security:bearerSecurity,
+          requestBody:{required:true,content:{'application/json':{schema:{type:'object',required:['record','expectedVersion'],properties:{expectedVersion:{type:'integer',minimum:0},record:{type:'object',description:'One local match, squad, identity link or local profile name'}}}}}},
+          responses:{200:{description:'Saved record and version'},400:errorResponse('Invalid request'),409:errorResponse('Backup conflict')}}
+      },
+      '/watch/{id}': {get:{tags:['Public'],summary:'Read-only browser scorecard; requires viewer invite in URL fragment',parameters:[{name:'id',in:'path',required:true,schema:{type:'string'}}],responses:{200:{description:'Static viewer HTML; credential sent separately to spectator API'}}}},
+
       '/health': {
         get: {
           tags: ['Health'],

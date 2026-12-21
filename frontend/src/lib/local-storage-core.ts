@@ -25,8 +25,8 @@ export async function readRows(db:LocalSQL):Promise<Data|null>{
 }
 export async function writeRows(db:LocalSQL,next:Data,previous:Data|null){
  const prior=previous??EMPTY;
- if(!previous||next.name!==prior.name||next.preferences!==prior.preferences||next.sharedMatches!==prior.sharedMatches||next.playerLinks!==prior.playerLinks){
-  const meta={name:next.name,preferences:next.preferences,sharedMatches:next.sharedMatches,playerLinks:next.playerLinks};
+ if(!previous||next.name!==prior.name||next.preferences!==prior.preferences||next.sharedMatches!==prior.sharedMatches||next.playerLinks!==prior.playerLinks||next.backup!==prior.backup){
+  const meta={name:next.name,preferences:next.preferences,sharedMatches:next.sharedMatches,playerLinks:next.playerLinks,backup:next.backup};
   await db.runAsync('INSERT INTO pm_meta(id,body) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body',JSON.stringify(meta));
  }
  if(!previous||next.teams!==prior.teams){

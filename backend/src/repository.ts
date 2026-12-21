@@ -1,6 +1,8 @@
 import {createClient} from '@supabase/supabase-js';
 import {ApiError,type MatchRepository,type MatchListRow,type Row} from './collaboration.ts';
 import type {CricketRepository,ClubRow,RosterMember} from './cricket.ts';
+import type {BackupRepository} from './backup.ts';
+import type {BackupRecord,BackupItem,BackupHead} from '../../shared/backup/types.ts';
 import type {CricketProfile} from '../../shared/cricket/types.ts';
 export function createCloud(url:string,key:string){
  const client=createClient(url,key,{auth:{autoRefreshToken:false,persistSession:false}});
@@ -32,5 +34,14 @@ export function createCloud(url:string,key:string){
   async rotateCode(id,owner,hash){const {data,error}=await client.from('cricket_teams').update({code_hash:hash}).eq('id',id).eq('owner_id',owner).select('id').maybeSingle();if(error)throw error;return !!data},
   async completedMatchesFor(userId){const rows:Row[]=[];const page=50;for(let offset=0;;offset+=page){const {data,error}=await client.from('matches').select('*').contains('player_links',JSON.stringify([{userId}])).eq('scorecard->>phase','completed').order('updated_at',{ascending:false}).order('id').range(offset,offset+page-1);if(error)throw error;rows.push(...(data as Row[]));if(data.length<page)break}return rows}
  };
- return {repo,authenticate,cricketRepo,ping:async()=>{const {error}=await client.from('matches').select('id').limit(1);if(error)throw error}};
+ const head=(r:{key:string;version:number;updated_at:string}):BackupHead=>({key:r.key,version:r.version,updatedAt:r.updated_at});
+ const item=(r:{key:string;version:number;updated_at:string;record:BackupRecord}):BackupItem=>({...head(r),record:r.record});
+ const putBackup=async(user:string,key:string,version:number,record:BackupRecord)=>{const {data,error}=await client.rpc('put_personal_backup',{p_user_id:user,p_key:key,p_expected_version:version,p_record:record});if(error?.code==='P0001')throw new ApiError(409,'Personal backup limit reached');if(error)throw error;return data?item(data):null};
+ const backupRepo:BackupRepository={
+  async list(user,after,limit){let q=client.from('personal_backups').select('key,version,updated_at').eq('user_id',user).order('key').limit(limit);if(after)q=q.gt('key',after);const {data,error}=await q;if(error)throw error;return data.map(head)},
+  async get(user,key){const {data,error}=await client.from('personal_backups').select('key,version,updated_at,record').eq('user_id',user).eq('key',key).maybeSingle();if(error)throw error;return data?item(data):null},
+  async create(user,key,record){return !!(await putBackup(user,key,0,record))},
+  async save(user,key,version,record){return putBackup(user,key,version,record)}
+ };
+ return {repo,authenticate,cricketRepo,backupRepo,ping:async()=>{const {error}=await client.from('matches').select('id').limit(1);if(error)throw error}};
 }

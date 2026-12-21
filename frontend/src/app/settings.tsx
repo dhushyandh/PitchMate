@@ -46,6 +46,7 @@ export default function Settings(){
    <View style={{flexDirection:'row',gap:8}}><View style={{flex:1,backgroundColor:'#FFF9',borderRadius:15,padding:12,gap:2}}><Heading>{data.matches.length}</Heading><Body muted>Local matches</Body></View><View style={{flex:1,backgroundColor:'#FFF9',borderRadius:15,padding:12,gap:2}}><Heading>{data.teams.length}</Heading><Body muted>Saved teams</Body></View></View>
    {session?<>{confirm?<><Body>Sign out of your Google account? Local matches and teams will stay on this device.</Body><View style={s.row}><View style={{flex:1}}><Action label="Cancel" secondary disabled={busy} onPress={()=>setConfirm(false)}/></View><View style={{flex:1}}><Action label={busy?'Signing out…':'Sign out'} disabled={busy} onPress={()=>void leave()}/></View></View></>:<Action label="Sign out" icon="log-out-outline" secondary onPress={()=>setConfirm(true)}/>}</>:<Action label="Manage profile / sign in" icon="person-outline" secondary onPress={()=>router.navigate('/(tabs)/profile')}/>}
   </Card>
+  <Card><LinkRow icon="cloud-outline" label="Cloud backup" detail="Sync local scorecards and recover on another phone" onPress={()=>router.push('/backup')}/></Card>
   <Heading>Scoring experience</Heading>
   <Card style={{gap:12}}>
    <ToggleRow icon="notifications-outline" label="Scoring highlights" detail="Show milestones, wickets and over summaries." disabled={busy} value={p.scoringHighlights} onChange={v=>void change('scoringHighlights',v)}/><Line/>
