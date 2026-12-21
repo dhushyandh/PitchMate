@@ -2,12 +2,12 @@ import {oversText,winnerSide,type Batter,type Bowler,type MatchConfig,type Score
 
 export type PosterKind='result'|'scorecard'|'player';
 export type PosterTheme='midnight'|'lavender';
-export type PosterSource={config:MatchConfig;state:ScoreState;origin:'local'|'shared';verified?:boolean};
+export type PosterSource={config:MatchConfig;state:ScoreState;origin:'local'|'shared'|'tournament';verified?:boolean};
 export type PlayerPerformance={key:string;side:Side;name:string;bat?:Batter;bowl?:Bowler};
 export type ScoreRow={kind:'batting';player:Batter}|{kind:'bowling';player:Bowler};
 export type ScorePage={innings:number;rows:ScoreRow[]};
 export const STORY={width:1080,height:1920} as const;
-export const statusOf=(source:PosterSource)=>source.state.phase==='completed'?(source.origin==='local'?'Final · Local match':source.verified?'Verified final result':'Final · Awaiting verification'):source.state.phase==='innings-break'?'Innings break':'Live score snapshot';
+export const statusOf=(source:PosterSource)=>source.state.phase==='completed'?(source.origin==='local'?'Final · Local match':source.origin==='tournament'?'Final · Tournament match':source.verified?'Verified final result':'Final · Awaiting verification'):source.state.phase==='innings-break'?'Innings break':'Live score snapshot';
 export function resultOf(source:PosterSource){
  return (source.state.result??(source.state.phase==='innings-break'?'Innings break':'Match in progress')).replace(/(\d+) wicket\(s\)/g,(_,n)=>n+(n==='1'?' wicket':' wickets')).replace(/(\d+) run\(s\)/g,(_,n)=>n+(n==='1'?' run':' runs'));
 }

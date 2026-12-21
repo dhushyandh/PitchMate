@@ -12,7 +12,7 @@ const errorResponse = (description: string) => ({
 
 const bearerSecurity = [{bearerAuth: []}];
 
-export function buildOpenApiSpec(version = '0.13.0') {
+export function buildOpenApiSpec(version = '0.14.0') {
   return {
     openapi: '3.1.0',
     info: {
@@ -183,6 +183,17 @@ export function buildOpenApiSpec(version = '0.13.0') {
       }
     },
     paths: {
+      '/tournament/{id}': {get:{tags:['Public'],summary:'Read-only public tournament browser page',parameters:[{name:'id',in:'path',required:true,schema:{type:'string'}}],responses:{200:{description:'Spectator HTML'}}}},
+      '/api/v1/public/tournaments/{id}': {get:{tags:['Public'],summary:'Public compact fixture scores, standings and leaders',parameters:[{name:'id',in:'path',required:true,schema:{type:'string'}}],responses:{200:{description:'Public tournament snapshot'},404:errorResponse('Not published')}}},
+      '/api/v1/live-tournaments': {
+        get:{tags:['Tournaments'],summary:'List organized and assigned tournaments',security:bearerSecurity,parameters:[{name:'offset',in:'query',schema:{type:'integer',minimum:0}}],responses:{200:{description:'Up to 50 tournaments'}}},
+        post:{tags:['Tournaments'],summary:'Publish a local tournament snapshot (idempotent per owner/source)',security:bearerSecurity,requestBody:{required:true,content:{'application/json':{schema:{type:'object',required:['tournament','matches'],properties:{tournament:{type:'object'},matches:{type:'array',items:{type:'object'}}}}}}},responses:{201:{description:'Live tournament detail'},400:errorResponse('Invalid data'),409:errorResponse('Fixture conflict')}}
+      },
+      '/api/v1/live-tournaments/{id}': {get:{tags:['Tournaments'],summary:'Tournament detail for organizer or assigned scorer',security:bearerSecurity,parameters:[{name:'id',in:'path',required:true,schema:{type:'string'}}],responses:{200:{description:'Tournament detail'},404:errorResponse('Not found')}}},
+      '/api/v1/live-tournaments/{id}/visibility': {post:{tags:['Tournaments'],summary:'Enable or hide public link (organizer only)',security:bearerSecurity,parameters:[{name:'id',in:'path',required:true,schema:{type:'string'}}],requestBody:{required:true,content:{'application/json':{schema:{type:'object',required:['revision','published'],properties:{revision:{type:'integer'},published:{type:'boolean'}}}}}},responses:{200:{description:'Tournament detail'},403:errorResponse('Organizer required'),409:errorResponse('Revision conflict')}}},
+      ...Object.fromEntries((['invite','join','revoke','configure','start','match','events','undo'] as const).map(action=>['/api/v1/live-tournaments/{id}/fixtures/{fixture}/'+action,{
+        [action==='match'?'get':'post']:{tags:['Tournaments'],summary:({invite:'Create a one-use fixture scorer invitation (organizer)',join:'Claim fixture scorer access using a code',revoke:'Revoke scorer and invitation (organizer)',configure:'Schedule or resolve fixture (organizer)',start:'Start fixture scorecard (active scorer)',match:'Read fixture scorecard (organizer or assigned scorer)',events:'Apply versioned scoring command (active scorer)',undo:'Undo exact last event (active scorer)'})[action],security:bearerSecurity,parameters:[{name:'id',in:'path',required:true,schema:{type:'string'}},{name:'fixture',in:'path',required:true,schema:{type:'string'}}],responses:{200:{description:'Updated fixture or tournament'},403:errorResponse('Permission denied'),409:errorResponse('Fixture changed')}}
+      }])),
       '/api/v1/backups': {
         get: {tags:['Backup'],summary:'List private backup record revisions (up to 50)',security:bearerSecurity,
           parameters:[{name:'after',in:'query',schema:{type:'string'},description:'Opaque next cursor from prior page'}],

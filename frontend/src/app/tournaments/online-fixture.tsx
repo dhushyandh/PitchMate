@@ -1,0 +1,43 @@
+import {useRef,useState} from 'react';
+import {Share,Text,View,Platform} from 'react-native';
+import {router,useLocalSearchParams} from 'expo-router';
+import QRCode from 'react-native-qrcode-svg';
+import {api,useCloud} from '../../lib/cloud';
+import {fixturePath,livePath,useLiveResource} from '../../lib/live-tournament';
+import type {FixtureInvite,LiveFixture,LiveTournamentDetail,LiveMatch} from '../../../../shared/live-tournament/types';
+import type {Side} from '../../../../shared/scoring-engine/index';
+import {Action,Back,Badge,Body,Card,Chip,Field,Heading,Loading,Screen,colors,s} from '../../components/ui';
+import {useFeedback} from '../../components/Feedback';
+export default function OnlineFixture(){
+ const {id,fixture}=useLocalSearchParams<{id:string;fixture:string}>(),{session,loading}=useCloud();if(loading)return <Loading/>;
+ if(!session)return <Screen><Back title="Live fixture"/><Body>Sign in to access this fixture.</Body></Screen>;
+ return <FixtureLoader key={session.user.id+':'+id+':'+fixture} id={id} fixture={fixture} token={session.access_token}/>;
+}
+function FixtureLoader({id,fixture,token}:{id:string;fixture:string;token:string}){
+ const resource=useLiveResource<LiveTournamentDetail>(livePath(id),token);const data=resource.value,f=data?.fixtures.find(x=>x.key===fixture);
+ if(!data||!f)return resource.error?<Screen><Back title="Live fixture"/><Body>{resource.error}</Body><Action label="Retry" onPress={()=>void resource.refresh()}/></Screen>:<Loading/>;
+ return <FixtureForm d={data} f={f} token={token} error={resource.error} apply={resource.apply} refresh={resource.refresh}/>;
+}
+function FixtureForm({d,f,token,error,apply,refresh}:{d:LiveTournamentDetail;f:LiveFixture;token:string;error:string;apply:(d:LiveTournamentDetail)=>void;refresh:()=>Promise<void>}){
+ const {notify}=useFeedback(),base=fixturePath(d.id,f.key),[batting,setBatting]=useState<Side>(0),[date,setDate]=useState(f.edit.date??''),[time,setTime]=useState(f.edit.time??''),[ground,setGround]=useState(f.edit.ground??d.tournament.ground),[invite,setInvite]=useState<FixtureInvite|null>(null),[busy,setBusy]=useState(false),[winner,setWinner]=useState(''),[confirm,setConfirm]=useState<'revoke'|'no-result'|'clear-result'|'tie-break'|null>(null);const lock=useRef(false);
+ const owner=d.role==='owner',editable=owner&&!f.score?.innings.length&&!['completed','bye','no-result'].includes(f.status);
+ const open=()=>router.push({pathname:'/tournaments/online-match',params:{id:d.id,fixture:f.key}});
+ async function action<T>(path:string,body:unknown,done:(value:T)=>void){if(lock.current||error)return;lock.current=true;setBusy(true);try{const value=await api<T>(base+path,{method:'POST',token,body});done(value);setConfirm(null)}catch(e){notify({title:'Fixture update failed',detail:String(e),tone:'error'});void refresh()}finally{lock.current=false;setBusy(false)}}
+ const configure=(p:object)=>void action<LiveTournamentDetail>('/configure',{...p,version:f.version},value=>{apply(value);notify({title:'Fixture updated',tone:'success'})});
+ const joinLink=invite?'pitchmate://join-tournament?id='+encodeURIComponent(invite.id)+'&fixture='+encodeURIComponent(invite.fixture)+'&code='+invite.code:'';
+ const shareMessage=invite?d.tournament.name+' · Fixture scorer invitation\nTournament ID: '+invite.id+'\nFixture: '+invite.fixture+'\nCode: '+invite.code+'\n'+joinLink:'';
+ async function share(){try{if(Platform.OS==='web'&&navigator.clipboard){await navigator.clipboard.writeText(shareMessage);notify({title:'Scorer invitation copied',tone:'success'})}else await Share.share({message:shareMessage})}catch(e){notify({title:'Could not share invitation',detail:String(e),tone:'error'})}}
+ const canInvite=owner&&['ready','live','waiting'].includes(f.status);
+ return <Screen><Back title={f.roundLabel+' · '+f.key}/><Card><Text style={{fontSize:13,fontWeight:'800',color:colors.accent}}>{d.tournament.name}</Text><View style={{flexDirection:'row',gap:9,alignItems:'center'}}>{f.teams.map((team,n)=><View key={n} style={{flex:1,alignItems:'center',gap:8}}>{team&&<Badge team={team} size={58}/>}<Text style={{fontWeight:'800',color:colors.ink,textAlign:'center'}}>{team?.name??'To be decided'}</Text></View>)}</View><Body muted>{f.canScore?'You have scoring access':f.assigned?'A different scorer is assigned':'Organizer controls scoring'}</Body>{f.score?.result&&<Heading>{f.score.result}</Heading>}{error&&<Body muted>Connection unavailable · updates paused</Body>}</Card>
+ {f.started&&(owner||f.canScore)&&<Action label={f.canScore&&f.status!=='completed'?'Continue scoring':'View scorecard'} icon="clipboard-outline" onPress={open}/>}
+ {!f.started&&f.status==='ready'&&f.canScore&&<Card><Heading>Who bats first?</Heading>{([0,1] as const).map(n=><Chip key={n} label={f.teams[n]?.name??'Team '+(n+1)} selected={batting===n} onPress={()=>setBatting(n)}/>)}<Action label="Start scoring" icon="play-outline" disabled={busy||!!error} onPress={()=>void action<LiveMatch>('/start',{version:f.version,battingFirst:batting},open)}/></Card>}
+ {owner&&<Card><Heading>Scoring permissions</Heading><Body muted>One authenticated scorer per fixture. The organizer scores by default. A new accepted invitation replaces the previous scorer; revoke to take control back.</Body>{canInvite&&<Action label={invite?'Generate replacement code':'Invite fixture scorer'} icon="qr-code-outline" disabled={busy||!!error} onPress={()=>void action<FixtureInvite>('/invite',undefined,value=>{setInvite(value);void refresh()})}/>}
+ {invite&&<View style={{alignItems:'center',gap:8}}><View style={{backgroundColor:'white',padding:12,borderRadius:17}}><QRCode value={joinLink} size={156} color={colors.ink}/></View><Text selectable style={{fontWeight:'800',fontSize:20,color:colors.ink}}>{invite.code}</Text><Body muted>One use · expires in 24 hours</Body><Text selectable style={{fontSize:12,color:colors.sub,textAlign:'center'}}>{shareMessage}</Text><Action label="Share scorer invitation" icon="share-social-outline" onPress={()=>void share()}/></View>}
+ {(f.assigned||f.pendingInvite||invite)&&<Action label="Revoke scorer and invite" secondary disabled={busy||!!error} onPress={()=>setConfirm('revoke')}/>}</Card>}
+ {editable&&<Card><Heading>Fixture schedule</Heading><Field label="Date" placeholder="YYYY-MM-DD" maxLength={10} value={date} onChangeText={setDate}/><Field label="Time (24-hour)" placeholder="HH:mm" maxLength={5} value={time} onChangeText={setTime}/><Field label="Venue" value={ground} onChangeText={setGround} maxLength={150}/><Action label="Save schedule" secondary disabled={busy||!!error} onPress={()=>configure({kind:'schedule',date:date.trim(),time:time.trim(),ground:ground.trim()})}/></Card>}
+ {owner&&f.stage==='league'&&['ready','live'].includes(f.status)&&<Action label="Mark no result" secondary disabled={busy||!!error} onPress={()=>setConfirm('no-result')}/>}
+ {owner&&!!f.edit.noResult&&<Action label="Clear no-result marker" secondary disabled={busy||!!error} onPress={()=>setConfirm('clear-result')}/>}
+ {owner&&f.status==='tie-break'&&<Card><Heading>Record on-field tie-break winner</Heading>{f.teams.map(t=>t&&<Chip key={t.id} label={t.name} selected={winner===t.id} onPress={()=>setWinner(t.id)}/>)}<Action label="Record winner" disabled={!winner||busy||!!error} onPress={()=>setConfirm('tie-break')}/></Card>}
+ {confirm&&<Card style={{backgroundColor:'#F8E3E9'}}><Heading>Confirm change</Heading><Body>{confirm==='revoke'?'Remove the current scorer and invalidate the outstanding invitation?':confirm==='tie-break'?'Record the on-field tie-break winner?':'Update the fixture result? The original scorecard remains saved.'}</Body><View style={s.row}><View style={{flex:1}}><Action label="Confirm" disabled={busy||!!error} onPress={()=>confirm==='revoke'?void action<LiveTournamentDetail>('/revoke',undefined,value=>{setInvite(null);apply(value);notify({title:'Scoring returned to organizer',tone:'success'})}):configure(confirm==='tie-break'?{kind:confirm,winnerId:winner}:{kind:confirm})}/></View><View style={{flex:1}}><Action label="Cancel" secondary onPress={()=>setConfirm(null)}/></View></View></Card>}
+ </Screen>
+}

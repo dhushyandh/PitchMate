@@ -1,8 +1,8 @@
-# Pitchmate · 0.13.0 — tournament and squad management
+# Pitchmate · 0.14.0 — live tournaments and sharing
 
 Local cricket scorecard, built with Expo SDK 58, React Native, TypeScript, Express and Supabase. No test teams, players or score data are seeded by the application.
 
-See [v0.13 release notes](V0.13_RELEASE.md) for tournament formats, fixtures, points tables, leaderboards, roster management, backup and deployment details.
+See [v0.14 release notes](V0.14_RELEASE.md) for online tournament sharing, fixture permissions and posters. See [v0.13 release notes](V0.13_RELEASE.md) for tournament formats, fixtures, points tables, leaderboards, roster management, backup and deployment details.
 
 ## Run locally (Android)
 Use Node.js **26.15.1 LTS** and npm. The runtime is pinned in .nvmrc, .node-version, both package engines and the EAS profiles. Extract the entire source archive, preserving its directory structure. If using nvm, run `nvm install 26.15.1` and `nvm use 26.15.1` before installing dependencies. Expo 58.1.4 is the latest stable release checked on 20 December 2026; SDK 59 remains beta, so do not upgrade to it yet.
@@ -22,7 +22,7 @@ npx expo start --web
 The milestone screenshots are from the actual Expo web UI. Registered-profile previews use a test-only authenticated session and the real Express endpoints with an in-memory repository; match statistics derive from recorded test-match events. No fixture credentials, seeded demo data, or live service secrets are shipped.
 
 ## Enable cloud collaboration
-1. Create a Supabase project and apply SQL migrations 0001 through 0007 in order. Review and test the private Realtime policy in a staging project.
+1. Create a Supabase project and apply SQL migrations 0001 through 0008 in order. Review and test the private Realtime policy in a staging project.
 2. Follow [Google sign-in setup](GOOGLE_AUTH_SETUP.md). Copy `supabase/.env.example` to `supabase/.env`, add your private Google Web OAuth client credentials and configure the hosted Supabase Auth provider using the dry-run/apply script or dashboard. Allow `pitchmate://auth-callback` and the exact web auth callback URL. A development build is needed for the native custom scheme.
 3. Copy backend/.env.example to backend/.env, configure SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, and a unique MATCH_INVITE_PEPPER (at least 32 characters; generate a secure random value locally). Do **not** put these server secrets in the mobile application or share them in public repos.
 4. Run the backend:

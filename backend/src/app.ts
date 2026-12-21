@@ -24,13 +24,16 @@ import {
   profileSchema,
   submissionSchema,
   teamCodeSchema,
-  undoSchema
+  undoSchema,
+  uuidSchema
 } from './schemas.ts';
+import {LiveTournaments,fixtureKeySchema,publishSchema,liveEventSchema,liveUndoSchema,liveStartSchema,liveJoinSchema,liveVisibilitySchema,liveEditSchema,type LiveRepository} from './live-tournament.ts';
+import {tournamentWatchRouter} from './tournament-watch.ts';
 import {watchRouter} from './watch.ts';
 import {PersonalBackup,backupKeySchema,backupListSchema,backupPutSchema,type BackupRepository} from './backup.ts';
 import {clubPrefix} from '../../shared/cricket/types.ts';
 
-const API_VERSION = '0.13.0';
+const API_VERSION = '0.14.0';
 
 type Options = {
   repo: MatchRepository;
@@ -38,6 +41,7 @@ type Options = {
   pepper: string;
   cricketRepo?: CricketRepository;
   backupRepo?: BackupRepository;
+  liveRepo?: LiveRepository;
   readyCheck?: () => Promise<void>;
   env?: NodeJS.ProcessEnv;
 };
@@ -57,6 +61,8 @@ export function buildApp(options?: Options) {
 
   const deps = options ?? prod;
   const readyCheck = options?.readyCheck ?? prod?.ping;
+  const live=deps?.liveRepo?new LiveTournaments(deps.liveRepo,deps.pepper):null;
+  const lt=()=>{if(!live)throw new ApiError(503,'Live tournaments are not configured');return live};
   const backup = deps?.backupRepo ? new PersonalBackup(deps.backupRepo) : null;
   const cricket = deps?.cricketRepo ? new Cricket(deps.cricketRepo, deps.pepper) : null;
   const collab = deps
@@ -76,7 +82,7 @@ export function buildApp(options?: Options) {
   app.use(accessLoggerMiddleware);
   app.use(helmet());
   const standardJson=express.json({limit:'64kb'});
-  app.use((req,res,next)=>req.path==='/api/v1/backups'||req.path.startsWith('/api/v1/backups/')?next():standardJson(req,res,next));
+  app.use((req,res,next)=>req.path==='/api/v1/backups'||(req.path.startsWith('/api/v1/backups/')||req.path==='/api/v1/live-tournaments'&&req.method==='POST')?next():standardJson(req,res,next));
   app.use(cors({origin: (origin, cb) => cb(null, !origin || config.webOrigins.includes(origin))}));
 
   app.use('/api/', rateLimit({windowMs: 60000, limit: 240, standardHeaders: 'draft-8', legacyHeaders: false}));
@@ -112,6 +118,8 @@ export function buildApp(options?: Options) {
   );
 
   app.use('/watch',watchRouter());
+  app.use('/tournament',tournamentWatchRouter());
+  app.get('/api/v1/public/tournaments/:id',async(req,res)=>res.set('Cache-Control','no-store').json(await lt().public(parse(uuidSchema,req.params.id))));
 
   app.get('/api/v1/public/matches/:id', invitesLimiter, async (req, res) => {
     if (!collab) throw new ApiError(503, 'Cloud configuration required');
@@ -148,6 +156,20 @@ export function buildApp(options?: Options) {
     const p=parse(backupPutSchema,req.body);
     res.set('Cache-Control','no-store').json(await personal().put(res.locals.userId,parse(backupKeySchema,req.params.key),p.record,p.expectedVersion));
   });
+
+  app.get('/api/v1/live-tournaments',async(req,res)=>res.set('Cache-Control','no-store').json(await lt().list(res.locals.userId,parse(z.coerce.number().int().min(0).max(100000).default(0),req.query.offset))));
+  app.post('/api/v1/live-tournaments',express.json({limit:'2mb'}),async(req,res)=>{const p=parse(publishSchema,req.body);res.set('Cache-Control','no-store').status(201).json(await lt().publish(res.locals.userId,p.tournament,p.matches))});
+  app.get('/api/v1/live-tournaments/:id',async(req,res)=>res.set('Cache-Control','no-store').json(await lt().read(parse(uuidSchema,req.params.id),res.locals.userId)));
+  app.post('/api/v1/live-tournaments/:id/visibility',async(req,res)=>{const p=parse(liveVisibilitySchema,req.body);res.json(await lt().visibility(parse(uuidSchema,req.params.id),res.locals.userId,p.revision,p.published))});
+  const path='/api/v1/live-tournaments/:id/fixtures/:fixture';
+  app.post(path+'/invite',invitesLimiter,async(req,res)=>res.set('Cache-Control','no-store').json(await lt().invite(parse(uuidSchema,req.params.id),parse(fixtureKeySchema,req.params.fixture),res.locals.userId)));
+  app.post(path+'/join',invitesLimiter,async(req,res)=>res.json(await lt().join(parse(uuidSchema,req.params.id),parse(fixtureKeySchema,req.params.fixture),res.locals.userId,parse(liveJoinSchema,req.body).code)));
+  app.post(path+'/revoke',async(req,res)=>res.json(await lt().revoke(parse(uuidSchema,req.params.id),parse(fixtureKeySchema,req.params.fixture),res.locals.userId)));
+  app.post(path+'/configure',async(req,res)=>res.json(await lt().configure(parse(uuidSchema,req.params.id),parse(fixtureKeySchema,req.params.fixture),res.locals.userId,parse(liveEditSchema,req.body))));
+  app.post(path+'/start',async(req,res)=>{const p=parse(liveStartSchema,req.body);res.json(await lt().start(parse(uuidSchema,req.params.id),parse(fixtureKeySchema,req.params.fixture),res.locals.userId,p.version,p.battingFirst))});
+  app.get(path+'/match',async(req,res)=>res.set('Cache-Control','no-store').json(await lt().match(parse(uuidSchema,req.params.id),parse(fixtureKeySchema,req.params.fixture),res.locals.userId)));
+  app.post(path+'/events',async(req,res)=>res.json(await lt().event(parse(uuidSchema,req.params.id),parse(fixtureKeySchema,req.params.fixture),res.locals.userId,parse(liveEventSchema,req.body))));
+  app.post(path+'/undo',async(req,res)=>res.json(await lt().undo(parse(uuidSchema,req.params.id),parse(fixtureKeySchema,req.params.fixture),res.locals.userId,parse(liveUndoSchema,req.body))));
 
   app.get('/api/v1/cricket/profile', async (_req, res) =>
     res.set('Cache-Control', 'no-store').json(await cr().profile(res.locals.userId))

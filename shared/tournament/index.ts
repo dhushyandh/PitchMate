@@ -106,7 +106,7 @@ function leadersFor(fixtures:FixtureView[]):Leader[]{
  return [...leaders.values()];
 }
 const done=(f:FixtureView)=>f.status==='completed'||f.status==='no-result'||f.status==='bye';
-export function tournamentView(t:Tournament,matches:readonly Match[],includeLeaders=true):TournamentView{
+export function tournamentView(t:Tournament,matches:readonly Match[],includeLeaders=true, authoritativeScores?:ReadonlyMap<string,ScoreState>):TournamentView{
  const byMatch=new Map(matches.map(m=>[m.config.id,m])),byTeam=new Map(t.teams.map(team=>[team.id,team])),views:FixtureView[]=[],byFixture=new Map<string,FixtureView>();
  let table:Standing[]=[];
  const resolve=(slot:Slot):string|null|undefined=>{
@@ -128,7 +128,7 @@ export function tournamentView(t:Tournament,matches:readonly Match[],includeLead
    if(cfg.teams[0].id!==a||cfg.teams[1].id!==b||cfg.overs!==t.overs||cfg.playersPerSide!==t.playersPerSide||cfg.initialTarget!==undefined||cfg.battingOnly){
     view={...view,status:'review',reason:'Fixture teams or match rules no longer match.'};
    }else try{
-    const score=derive(match);
+    const score=authoritativeScores?.get(match.config.id)??derive(match);
     if(edit.noResult&&score.phase==='completed')view={...view,score,status:'review',reason:'A completed match conflicts with the no-result marker. Clear the marker to use the scorecard.'};
     else if(edit.noResult)view={...view,score,status:'no-result'};
     else if(score.phase==='completed'){
@@ -147,17 +147,17 @@ export function tournamentView(t:Tournament,matches:readonly Match[],includeLead
  const champion=finished?(t.format==='league'?table[0]?.team:byTeam.get(views.at(-1)?.winnerId??'')):undefined;
  return {fixtures:views,table,leaders:includeLeaders?leadersFor(views):[],completed,total,finished,champion,needsReview:views.some(f=>f.status==='review')};
 }
-export function createFixtureMatch(t:Tournament,allMatches:readonly Match[],key:string,battingFirst:Side,createdAt:string):Match{
+export function createFixtureMatch(t:Tournament,allMatches:readonly Match[],key:string,battingFirst:Side,createdAt:string,view?:TournamentView):Match{
  if(t.archived)throw new Error('Restore this tournament before scoring.');
- const f=tournamentView(t,allMatches,false).fixtures.find(x=>x.key===key);
+ const f=(view??tournamentView(t,allMatches,false)).fixtures.find(x=>x.key===key);
  if(!f||f.status!=='ready'||!f.teams[0]||!f.teams[1])throw new Error('This fixture is not ready to score.');
  if(f.match)return f.match;
  const cfg:MatchConfig={id:f.matchId,teams:[f.teams[0],f.teams[1]],overs:t.overs,playersPerSide:t.playersPerSide,battingFirst,ground:f.edit.ground??t.ground,createdAt};
  validateConfig(cfg);
  return {config:cfg,events:[]};
 }
-export function updateFixture(t:Tournament,matches:readonly Match[],key:string,patch:FixtureEdit):Tournament{
- const current=tournamentView(t,matches,false).fixtures.find(f=>f.key===key);
+export function updateFixture(t:Tournament,matches:readonly Match[],key:string,patch:FixtureEdit,view?:TournamentView):Tournament{
+ const current=(view??tournamentView(t,matches,false)).fixtures.find(f=>f.key===key);
  if(!current)throw new Error('Fixture not found.');
  const next={...t,edits:{...t.edits,[key]:{...current.edit,...patch}}};
  validateTournament(next);
