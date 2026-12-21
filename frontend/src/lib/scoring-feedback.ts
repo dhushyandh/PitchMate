@@ -6,7 +6,7 @@ export function scoringMessage(command:Command,state:ScoreState,config:MatchConf
  const i=state.innings.at(-1);
  if(!i||state.phase==='completed')return;
  const team=config.teams[i.batting].name;
- if(state.phase==='innings-break')return {title:'Innings complete',detail:config.teams[state.batting].name+' need '+state.target+' to win.',tone:'info',icon:'swap-horizontal-outline',duration:3200};
+ if(state.phase==='innings-break')return {title:'Innings complete',detail:config.battingOnly?'Enter the opposition total after their innings.':config.teams[state.batting].name+' need '+state.target+' to win.',tone:'info',icon:'swap-horizontal-outline',duration:3200};
  if(command.type==='start')return {title:'Innings started',detail:team+' are batting.',tone:'success',icon:'play-circle-outline'};
  if(command.type==='new-batter')return {title:'Batter confirmed',detail:command.name.trim()+' is ready.',tone:'success',icon:'person-add-outline'};
  if(command.type==='new-bowler')return {title:'Bowler confirmed',detail:command.name.trim()+' will bowl this over.',tone:'success',icon:'checkmark-circle-outline'};
@@ -14,7 +14,7 @@ export function scoringMessage(command:Command,state:ScoreState,config:MatchConf
  const d=i.history.at(-1);
  if(!d)return;
  const score=team+' · '+i.runs+'/'+i.wickets;
- if(d.dismissal)return {title:'Wicket!',detail:d.batter+' · '+d.dismissal+' · '+score,tone:'warning',icon:'flag-outline'};
+ if(d.dismissal)return {title:'Wicket!',detail:(d.outBatterName??d.batter)+' · '+d.dismissal+' · '+score,tone:'warning',icon:'flag-outline'};
  if(d.batRuns===6||d.batRuns===4)return {title:d.batRuns===6?'SIX!':'FOUR!',detail:d.batter+' · '+score+(d.legal&&i.balls%6===0?' · Over complete':''),tone:'success',icon:d.batRuns===6?'flash':'trending-up'};
  if(d.legal&&i.balls%6===0)return {title:'Over '+d.over+' complete',detail:score+' · Choose the next bowler.',tone:'info',icon:'time-outline'};
  if(d.extra)return {title:d.extra==='wide'?'Wide recorded':d.extra==='no-ball'?'No-ball recorded':d.extra==='bye'?'Bye recorded':'Leg-bye recorded',detail:'+'+d.runs+' '+(d.runs===1?'run':'runs')+' · '+score,tone:'info',icon:'add-circle-outline'};

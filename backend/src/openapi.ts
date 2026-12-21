@@ -108,7 +108,10 @@ export function buildOpenApiSpec(version = '0.9.0') {
                 type: {const: 'delivery'},
                 runs: {type: 'integer', minimum: 0, maximum: 7},
                 extra: {type: 'string', enum: ['wide', 'no-ball', 'bye', 'leg-bye']},
-                dismissal: {type: 'string', enum: ['bowled', 'caught', 'lbw', 'run-out', 'stumped', 'hit-wicket']}
+                dismissal: {type: 'string', enum: ['bowled', 'caught', 'lbw', 'run-out', 'stumped', 'hit-wicket']},
+                outBatter: {type: 'string', enum: ['striker', 'nonStriker'], description: 'Legacy run-out end selection'},
+                dismissedBatter: {type: 'string', description: 'Exact active batter name for a run-out'},
+                crossed: {type: 'boolean', description: 'Batters crossed on the unfinished run'}
               }
             },
             {

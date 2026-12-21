@@ -1,4 +1,4 @@
-import {oversText,type Batter,type Bowler,type MatchConfig,type ScoreState,type Side} from '../../../shared/scoring-engine/index.ts';
+import {oversText,winnerSide,type Batter,type Bowler,type MatchConfig,type ScoreState,type Side} from '../../../shared/scoring-engine/index.ts';
 
 export type PosterKind='result'|'scorecard'|'player';
 export type PosterTheme='midnight'|'lavender';
@@ -12,9 +12,7 @@ export function resultOf(source:PosterSource){
  return (source.state.result??(source.state.phase==='innings-break'?'Innings break':'Match in progress')).replace(/(\d+) wicket\(s\)/g,(_,n)=>n+(n==='1'?' wicket':' wickets')).replace(/(\d+) run\(s\)/g,(_,n)=>n+(n==='1'?' run':' runs'));
 }
 export function winnerOf({config,state}:PosterSource){
- if(state.phase!=='completed'||state.innings.length!==2)return null;
- const [a,b]=state.innings;
- return a.runs===b.runs?null:config.teams[a.runs>b.runs?a.batting:b.batting];
+ const side=winnerSide(state,config);return side===null?null:config.teams[side];
 }
 export function playerPerformances(state:ScoreState){
  const players=new Map<string,PlayerPerformance>();

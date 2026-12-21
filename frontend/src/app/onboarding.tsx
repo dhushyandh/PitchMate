@@ -1,10 +1,10 @@
 import {useRef,useState} from 'react';
-import {Platform,Text,View} from 'react-native';
+import {ImageBackground,Platform,Text,View} from 'react-native';
 import {router} from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {LinearGradient} from 'expo-linear-gradient';
 import {BrandLockup} from '../components/Brand';
-import {Action,Body,Card,Field,Heading,Loading,Screen,colors,s} from '../components/ui';
+import {Action,Body,Card,Field,Heading,Loading,Screen,colors} from '../components/ui';
 import {useFeedback} from '../components/Feedback';
 import {useCloud} from '../lib/cloud';
 import {useData} from '../lib/data';
@@ -48,12 +48,13 @@ export default function Onboarding(){
  if(error)return <Screen><BrandLockup large/><Body>{error}</Body><Action label="Back" secondary onPress={goHome}/></Screen>;
  return <Screen compact>
   <View style={{alignItems:'center',paddingTop:16,paddingBottom:7}}><BrandLockup large/></View>
-  <LinearGradient colors={['#302342','#664792','#9864BB']} start={{x:0,y:0}} end={{x:1,y:1}} style={{borderRadius:30,padding:23,gap:14,overflow:'hidden'}}>
-   <View style={{width:54,height:54,borderRadius:19,backgroundColor:'#FFFFFF24',alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:'#FFFFFF66'}}><Ionicons name="trophy-outline" size={29} color="#F4D9FF"/></View>
-   <Text accessibilityRole="header" style={{fontFamily:'PlusJakartaSans_800ExtraBold',color:'white',fontSize:30,lineHeight:37,letterSpacing:-1}}>Your game.{'\n'}Your scorecard.</Text>
-   <Text style={{color:'#F2E6FF',fontSize:14,lineHeight:21}}>From the first ball to the final result, keep local cricket simple.</Text>
-  </LinearGradient>
-  <Card style={{gap:16}}>{benefits.map(b=><View key={b.title} style={s.row}><View style={{width:43,height:43,borderRadius:15,backgroundColor:'#EBDDF9',alignItems:'center',justifyContent:'center'}}><Ionicons name={b.icon} size={22} color={colors.accent}/></View><View style={{flex:1,gap:2}}><Text style={s.label}>{b.title}</Text><Text style={{color:colors.sub,fontSize:12,lineHeight:17}}>{b.detail}</Text></View></View>)}</Card>
+  <ImageBackground source={require('../../assets/onboarding-cricket.jpg')} resizeMode="cover" accessibilityLabel="Local cricket player batting at sunset" imageStyle={{borderRadius:28,width:"100%",height:"100%"}} style={{height:242,width:"100%",overflow:'hidden',borderRadius:28,justifyContent:'flex-end'}}>
+   <LinearGradient colors={['#1B102B00','#21152F40','#21152FE8']} locations={[0,.52,1]} style={{minHeight:242,padding:19,justifyContent:'flex-end',gap:7}}>
+    <Text accessibilityRole="header" style={{fontFamily:'PlusJakartaSans_800ExtraBold',color:'white',fontSize:28,lineHeight:34,letterSpacing:-1,maxWidth:236}}>Your game.{'\n'}Your scorecard.</Text>
+    <Text style={{color:'#F2E6FF',fontSize:13,lineHeight:19,maxWidth:250}}>Score every ball. Keep your cricket story.</Text>
+   </LinearGradient>
+  </ImageBackground>
+  <View style={{flexDirection:'row',gap:7}}>{benefits.map(b=><View key={b.title} style={{flex:1,backgroundColor:'#FFF9',borderRadius:17,padding:11,alignItems:'center',gap:6}}><Ionicons name={b.icon} size={21} color={colors.accent}/><Text style={{fontSize:11,fontWeight:'700',color:colors.ink,textAlign:'center'}}>{b.title}</Text></View>)}</View>
   <Card><Heading>Let’s get started</Heading><Field label="Your name (optional)" value={name} onChangeText={setName} maxLength={70} placeholder="Enter your name" editable={!busy}/>
    {!session&&<Action label={signingIn?'Connecting…':'Continue with Google'} icon="logo-google" disabled={busy||loading||!configured||signingIn} onPress={()=>void google()}/>}
    <Action label={session?'Continue to Pitchmate':'Continue offline'} icon={session?'arrow-forward':'phone-portrait-outline'} secondary={!session&&configured} disabled={busy||signingIn} onPress={()=>void continueLocal()}/>

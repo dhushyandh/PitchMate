@@ -87,7 +87,7 @@ function InningsComparison({state,config}:{state:ScoreState;config:MatchConfig})
  const [chartWidth,setChartWidth]=useState(300);
 
  const isChaseOnly=config.initialTarget!==undefined&&state.innings.length===1;
- const hasComparison=state.innings.length>=2||isChaseOnly;
+ const hasComparison=state.innings.length>=1;
  const inningsA=state.innings[0];
  const inningsB=state.innings[1];
  const oversA=useMemo(()=>inningsA?analyzeInnings(inningsA).overs:[],[inningsA]);
@@ -103,7 +103,7 @@ function InningsComparison({state,config}:{state:ScoreState;config:MatchConfig})
  const yMax=Math.ceil(rawMaxRuns/10)*10;
 
  const padL=32,padR=14,padT=16,padB=26;
- const height=196;
+ const height=228;
  const plotW=Math.max(120,chartWidth-padL-padR);
  const plotH=height-padT-padB;
  const xFor=(ov:number)=>padL+(Math.min(ov,maxOvers)/maxOvers)*plotW;
@@ -124,8 +124,8 @@ function InningsComparison({state,config}:{state:ScoreState;config:MatchConfig})
  return (
   <Card style={{gap:12,padding:14}}>
    <View style={s.between}>
-    <Heading>{isChaseOnly?'Chase worm graph':'Innings comparison'}</Heading>
-    <Text style={small}>Broadcast view</Text>
+    <Heading>{isChaseOnly?'Chase progression':inningsB?'Innings comparison':'Innings progression'}</Heading>
+    <Text style={small}>Cumulative runs</Text>
    </View>
 
    <View style={{flexDirection:'row',flexWrap:'wrap',gap:12}}>
@@ -135,7 +135,7 @@ function InningsComparison({state,config}:{state:ScoreState;config:MatchConfig})
       <Text style={small} numberOfLines={1}>{config.teams[inn.batting].name}</Text>
      </View>
     ))}
-    {state.target!==undefined&&(
+    {state.target!==undefined&&!config.battingOnly&&(
      <View style={{flexDirection:'row',alignItems:'center',gap:6}}>
       <View style={{width:11,height:2,backgroundColor:'#16834A'}}/>
       <Text style={small}>Target {state.target}</Text>
@@ -154,9 +154,10 @@ function InningsComparison({state,config}:{state:ScoreState;config:MatchConfig})
      {xTicks.map(o=>(
       <SvgText key={'xt'+o} x={xFor(o)} y={height-7} fontSize={10} fill="#74667F" textAnchor="middle" fontWeight="600">{o}</SvgText>
      ))}
-     {state.target!==undefined&&(
+     {state.target!==undefined&&!config.battingOnly&&(
       <Line x1={padL} y1={yFor(state.target)} x2={padL+plotW} y2={yFor(state.target)} stroke="#16834A" strokeWidth={1.6} strokeDasharray="5,4"/>
      )}
+     {activeOver>0&&<Line x1={xFor(activeOver)} y1={padT} x2={xFor(activeOver)} y2={padT+plotH} stroke="#C2AED8" strokeDasharray="3,4" strokeWidth={1}/>}
      <Polyline points={toPolyline(wormA.points)} fill="none" stroke={colorA} strokeWidth={2.8} strokeLinejoin="round" strokeLinecap="round"/>
      {wormB&&(
       <Polyline points={toPolyline(wormB.points)} fill="none" stroke={colorB} strokeWidth={2.8} strokeLinejoin="round" strokeLinecap="round"/>
@@ -200,7 +201,9 @@ function InningsComparison({state,config}:{state:ScoreState;config:MatchConfig})
      </View>
     </View>
    )}
-   <Text style={small}>Dots on curves mark wickets fallen.</Text>
+   {snapA?.complete&&snapB?.complete&&<View style={{borderRadius:14,padding:10,backgroundColor:'#F4EAFB'}}><Text style={{fontSize:12,fontWeight:'700',color:colors.ink,textAlign:'center'}}>{snapA.total===snapB.total?'Level after over '+activeOver:config.teams[(snapA.total>snapB.total?inningsA:inningsB!).batting].name+' ahead by '+Math.abs(snapA.total-snapB.total)+' at the same over'}</Text></View>}
+   {isChaseOnly&&<Text style={small}>Only recorded deliveries are plotted. Opposition ball-by-ball data is unavailable.</Text>}
+   <Text style={small}>Dots mark wickets. Select an over to compare the scores.</Text>
   </Card>
  );
 }
@@ -214,9 +217,9 @@ export function MatchAnalytics({state,config}:{state:ScoreState;config:MatchConf
  const chase=isChaseInnings?chaseStats(state.target!,i,config.overs):null;
  return <View style={{gap:12}}><InningsPicker state={state} config={config} selected={index} onChange={setSelected}/>
  {chase&&<Card style={{gap:10,padding:13}}><Heading>Chase tracker</Heading><View style={{flexDirection:'row',justifyContent:'space-between',gap:8}}>{[[chase.remaining,'Runs needed'],[chase.ballsLeft,'Balls left'],[chase.requiredRate===null?'—':chase.requiredRate.toFixed(2),'Required rate']].map(([value,name])=><View key={name} style={{alignItems:'center',flex:1,gap:3}}><Text style={{fontSize:22,fontWeight:'700',color:colors.ink}}>{value}</Text><Text style={{...small,textAlign:'center'}}>{name}</Text></View>)}</View></Card>}
+ <InningsComparison state={state} config={config}/>
  <View style={{flexDirection:'row',gap:9}}><Metric name="Run rate" value={runRate(i.runs,i.balls)}/><Metric name="Dot balls" value={a.dots} detail="Legal balls, zero runs"/></View>
  <View style={{flexDirection:'row',gap:9}}><Metric name="Boundaries" value={a.fours+a.sixes} detail={a.fours+' fours · '+a.sixes+' sixes'}/><Metric name="Best over" value={a.bestOver?a.bestOver.runs+' runs':'—'} detail={a.bestOver?'Over '+a.bestOver.over:undefined}/></View>
- <InningsComparison state={state} config={config}/>
  <RunsChart overs={a.overs}/>
  <Card style={{gap:12}}><Heading>Partnerships</Heading>{a.partnerships.length?a.partnerships.map((p,n)=><View key={n} style={{gap:6}}><View style={s.between}><View style={{flex:1}}><Text style={label} numberOfLines={1}>{p.players.join(' & ')}</Text><Text style={small}>{p.balls} legal balls{p.ended?'':' · Ongoing'}</Text></View><Text style={{...label,color:colors.accent}}>{p.runs} runs</Text></View><View style={{height:7,borderRadius:4,backgroundColor:'#E5D6F3',overflow:'hidden'}}><View style={{height:7,width:`${p.runs/Math.max(1,...a.partnerships.map(x=>x.runs))*100}%`,backgroundColor:'#A46BCF',borderRadius:4}}/></View></View>):<Body muted>No deliveries yet.</Body>}</Card>
  {i.history?.length>0&&<Card style={{gap:12}}><Heading>Innings highlights</Heading>{a.topBatter&&<View style={s.between}><View style={{flex:1}}><Text style={small}>Leading batter</Text><Text style={label}>{a.topBatter.name}</Text></View><Text style={label}>{a.topBatter.runs} ({a.topBatter.balls})</Text></View>}{a.bestBowler&&<View style={s.between}><View style={{flex:1}}><Text style={small}>Leading bowler</Text><Text style={label}>{a.bestBowler.name}</Text></View><Text style={label}>{a.bestBowler.wickets}/{a.bestBowler.runs}</Text></View>}</Card>}

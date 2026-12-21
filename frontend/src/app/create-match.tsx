@@ -12,7 +12,8 @@ import {clubPrefix,type ClubTeam} from '../../../shared/cricket/types';
 export default function CreateMatch(){
  const {notify}=useFeedback();const {data,commit}=useData();const {session}=useCloud();
  const [online,setOnline]=useState(!!session);
- const [chaseOnly,setChaseOnly]=useState(false);
+ const [scope,setScope]=useState<'full'|'bat-first'|'chase'>('full');
+ const chaseOnly=scope==='chase',battingOnly=scope==='bat-first',ourInnings=scope!=='full';
  const [targetText,setTargetText]=useState('');
  const clubs=useClubTeams();
  const [opponent,setOpponent]=useState<ClubTeam|null>(null),[code,setCode]=useState(''),[finding,setFinding]=useState(false);
@@ -26,15 +27,16 @@ export default function CreateMatch(){
  const available:Team[]=[...data.teams,...(online&&session?[...clubs.teams,...(opponent&&!clubs.teams.some(t=>t.id===opponent.id)?[opponent]:[])]:[])];
 
  function localMode(){setOnline(false);if(aID.startsWith(clubPrefix))setAID('');if(bID.startsWith(clubPrefix))setBID('')}
- function toggleChase(enabled:boolean){setChaseOnly(enabled);if(enabled){localMode();setBatting(0)}}
+ function selectScope(next:typeof scope){setScope(next);if(next!=='full'){localMode();setBatting(0)}}
  async function findOpponent(){if(!session||lookupLock.current)return;if(!/^[A-Fa-f0-9]{12}$/.test(code.trim())){notify({title:'Enter a valid team code',tone:'warning'});return}lookupLock.current=true;setFinding(true);try{const t=await api<ClubTeam>('/cricket/teams/lookup',{method:'POST',token:session.access_token,body:{code:code.trim()}});setOpponent(t);pick(t,repSide===0?1:0);notify({title:'Registered opponent selected',detail:t.name,tone:'success'})}catch(e){notify({title:'Team not found',detail:e instanceof Error?e.message:String(e),tone:'error'})}finally{lookupLock.current=false;setFinding(false)}}
  function select(value:string,which:Side){if(which===0){setA(value);setAID('')}else{setB(value);setBID('')}}
  function pick(t:Team,which:Side){if(which===0){setA(t.name);setAID(t.id)}else{setB(t.name);setBID(t.id)}}
  async function save(){
   try{
-   const parsedTarget=chaseOnly?Number(targetText.trim()):undefined;
-   if(chaseOnly&&(!targetText.trim()||!Number.isInteger(parsedTarget)||parsedTarget!<1)){
-    throw new Error('Enter a valid target to win (e.g. 85).');
+   const opponentScore=Number(targetText.trim());
+   const parsedTarget=chaseOnly?opponentScore+1:undefined;
+   if(chaseOnly&&(!targetText.trim()||!Number.isInteger(opponentScore)||opponentScore<0||opponentScore>1999)){
+    throw new Error('Enter the opponent’s completed score (e.g. 85).');
    }
    const cfg:MatchConfig={
     id:id(),
@@ -42,13 +44,13 @@ export default function CreateMatch(){
     overs:Number(overs),
     playersPerSide:Number(players),
     ground:ground.trim(),
-    battingFirst:chaseOnly?0:batting,
+    battingFirst:ourInnings?0:batting,
     createdAt:new Date().toISOString(),
-    ...(chaseOnly?{initialTarget:parsedTarget}:{})
+    ...(chaseOnly?{initialTarget:parsedTarget}:battingOnly?{battingOnly:true as const}:{})
    };
    validateConfig(cfg);
    setSaving(true);
-   if(online&&session&&!chaseOnly){
+   if(online&&session&&!ourInnings){
     const remote=await api<SharedSnapshot>('/matches',{method:'POST',token:session.access_token,body:{config:cfg,representativeSide:repSide}});
     await commit(d=>({...d,sharedMatches:[{id:remote.matchId,teams:[a.trim(),b.trim()],userId:session.user.id},...d.sharedMatches.filter(x=>x.id!==remote.matchId)]}));
     notify({title:'Match created',detail:'Invite the other representative when ready.',tone:'success'});
@@ -66,21 +68,25 @@ export default function CreateMatch(){
   <Screen compact footer={<Action label="Create match" disabled={saving} onPress={()=>void save()}/>}>
    <Back title="Create match"/>
    <Card>
-    <Heading>Match mode</Heading>
-    <View style={s.row}>
-     <Chip label="Full match" selected={!chaseOnly} onPress={()=>toggleChase(false)}/>
-     <Chip label="Chase only (2nd inn.)" selected={chaseOnly} onPress={()=>toggleChase(true)}/>
+    <Heading>What are you scoring?</Heading>
+    <View style={{gap:8}}>
+     <Chip label="Both teams" selected={!ourInnings} onPress={()=>selectScope('full')}/>
+     <Chip label="Our batting innings" selected={ourInnings} onPress={()=>selectScope('bat-first')}/>
     </View>
+    {ourInnings&&<><Body muted>When are you batting?</Body><View style={s.row}>
+     <Chip label="First" selected={battingOnly} onPress={()=>selectScope('bat-first')}/>
+     <Chip label="Second" selected={chaseOnly} onPress={()=>selectScope('chase')}/>
+    </View>{battingOnly&&<Body muted>Score your innings now. Enter the opposition’s final total when the match ends.</Body>}</>}
     {chaseOnly&&(
      <>
       <Body muted>Score only your batting innings. Pitchmate automatically tracks runs needed, balls left, required rate, and match result.</Body>
-      <Field label="Target to win" value={targetText} onChangeText={setTargetText} keyboardType="number-pad" placeholder="e.g. 85"/>
+      <Field label="Opponent’s final score" value={targetText} onChangeText={setTargetText} keyboardType="number-pad" placeholder="e.g. 85"/>{targetText.trim()&&Number.isInteger(Number(targetText))&&Number(targetText)>=0&&Number(targetText)<2000&&<Heading>Target to win: {Number(targetText)+1}</Heading>}
      </>
     )}
    </Card>
    <Card>
     <Heading>Select teams</Heading>
-    {session&&!chaseOnly&&(
+    {session&&!ourInnings&&(
      <>
       <View style={s.row}>
        <Chip label="Local" selected={!online} onPress={localMode}/>
@@ -93,7 +99,7 @@ export default function CreateMatch(){
      const value=which===0?a:b;
      return (
       <View key={which} style={{gap:8}}>
-       <Field label={chaseOnly?(which===0?'Your team (batting)':'Opponent (bowling)'):(which===0?'Team A':'Team B')} value={value} onChangeText={v=>select(v,which)} placeholder="Search or enter team name"/>
+       <Field label={ourInnings?(which===0?'Your team (batting)':'Opponent (bowling)'):(which===0?'Team A':'Team B')} value={value} onChangeText={v=>select(v,which)} placeholder="Search or enter team name"/>
        {!(which===0?aID:bID)&&available.filter(t=>t.name.toLowerCase().includes(value.toLowerCase())).slice(0,5).map(t=>(
         <Chip key={t.id} label={t.id.startsWith(clubPrefix)?t.name+' · Registered':t.name} selected={t.id===(which===0?aID:bID)} onPress={()=>pick(t,which)}/>
        ))}
@@ -102,7 +108,7 @@ export default function CreateMatch(){
      );
     })}
    </Card>
-   {online&&session&&!chaseOnly&&(
+   {online&&session&&!ourInnings&&(
     <Card>
      <Heading>Find registered opponent</Heading>
      <Field label="Opponent's team code" value={code} maxLength={12} autoCapitalize="characters" onChangeText={v=>setCode(v.toUpperCase())} placeholder="Enter team code"/>
@@ -121,7 +127,7 @@ export default function CreateMatch(){
     <Field label="Players per team" value={players} onChangeText={setPlayers} keyboardType="number-pad"/>
     <Field label="Ground (optional)" value={ground} onChangeText={setGround} placeholder="Enter ground"/>
    </Card>
-   {!chaseOnly&&(
+   {!ourInnings&&(
     <Card>
      <Heading>Toss / batting first</Heading>
      <View style={{gap:8}}>
@@ -129,7 +135,7 @@ export default function CreateMatch(){
      </View>
     </Card>
    )}
-   {session&&online&&!chaseOnly&&(
+   {session&&online&&!ourInnings&&(
     <Card>
      <Heading>Scoring access</Heading>
      <Body>Which team do you represent?</Body>

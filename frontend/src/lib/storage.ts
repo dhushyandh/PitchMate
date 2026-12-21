@@ -1,8 +1,17 @@
 import * as SQLite from 'expo-sqlite';
+import {schema,migrateRows,writeRows} from './local-storage-core';
+import type {Data} from './local-data';
 let database:Promise<SQLite.SQLiteDatabase>|undefined;
 async function db(){
- if(!database)database=(async()=>{const d=await SQLite.openDatabaseAsync('pitchmate.db');await d.execAsync('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS app_data (id INTEGER PRIMARY KEY CHECK(id=1), body TEXT NOT NULL);');return d;})();
+ if(!database)database=(async()=>{const d=await SQLite.openDatabaseAsync('pitchmate.db');await d.execAsync('PRAGMA journal_mode=WAL;'+schema);return d;})().catch(e=>{database=undefined;throw e});
  return database;
 }
-export async function loadData(){const d=await db();const row=await d.getFirstAsync<{body:string}>('SELECT body FROM app_data WHERE id=1');return row?.body??null}
-export async function saveData(body:string){const d=await db();await d.runAsync('INSERT INTO app_data (id,body) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body',body)}
+export async function loadData():Promise<Data>{
+ const d=await db();let data:Data|undefined;
+ await d.withExclusiveTransactionAsync(async txn=>{data=await migrateRows(txn)});
+ if(!data)throw new Error('Unable to load match data.');
+ return data;
+}
+export async function saveData(next:Data,previous:Data){
+ const d=await db();await d.withExclusiveTransactionAsync(async txn=>{await writeRows(txn,next,previous)});
+}

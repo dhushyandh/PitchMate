@@ -1,0 +1,13 @@
+import type {Match,Team} from '../../../shared/scoring-engine/index.ts';
+import type {LocalPlayerLink} from '../../../shared/scoring-engine/analytics.ts';
+import {defaultPreferences,readPreferences,type Preferences} from './preferences.ts';
+export type SharedRef={id:string;teams:[string,string];userId:string};
+export type Data={matches:Match[];teams:Team[];name:string;sharedMatches:SharedRef[];preferences:Preferences;playerLinks:LocalPlayerLink[]};
+export const EMPTY:Data={matches:[],teams:[],name:'',sharedMatches:[],preferences:defaultPreferences,playerLinks:[]};
+export function normalizeData(saved:Partial<Data>):Data{return {...EMPTY,...saved,preferences:readPreferences(saved.preferences),playerLinks:Array.isArray(saved.playerLinks)?saved.playerLinks:[]}}
+export function linkLocalPlayer(links:LocalPlayerLink[],teamId:string,name:string):LocalPlayerLink[]{
+ const clean=name.trim();if(!clean)return links;
+ const old=links.find(l=>l.teamId===teamId);
+ if(old?.names.some(n=>n.toLocaleLowerCase()===clean.toLocaleLowerCase()))return links;
+ return [...links.filter(l=>l.teamId!==teamId),{teamId,names:[...(old?.names??[]),clean]}];
+}

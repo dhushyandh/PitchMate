@@ -22,11 +22,11 @@ function AccountMatch({id,session}:{id:string;session:Session}){
  const {notify}=useFeedback();const {data}=useData();const [snap,setSnap]=useState<SharedSnapshot|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[showInvite,setShowInvite]=useState(false),[invite,setInvite]=useState<Invitation|null>(null);const current=useRef<SharedSnapshot|null>(null);const writeLock=useRef(false),readLock=useRef(false);
  const [pending,setPending]=useState<PendingUpdate|null>(null);const pendingRef=useRef<PendingUpdate|null>(null);
  function storePending(p:PendingUpdate|null){pendingRef.current=p;setPending(p)}
- const apply=useCallback((value:SharedSnapshot)=>{if(!current.current||value.version>=current.current.version){current.current=value;setSnap(value)}},[]);
+ const apply=useCallback((value:SharedSnapshot)=>{if(!current.current||value.version>current.current.version||value.version===current.current.version&&JSON.stringify(value.access)!==JSON.stringify(current.current.access)){current.current=value;setSnap(value)}},[]);
  const refresh=useCallback(async()=>{if(!id||readLock.current)return;readLock.current=true;try{const s=await api<SharedSnapshot>('/matches/'+encodeURIComponent(id),{token:session.access_token});apply(s);setError('')}catch(e){setError(e instanceof Error?e.message:String(e))}finally{readLock.current=false}},[id,session,apply]);
  useEffect(()=>{
  if(!session||!id)return;
- const initial=setTimeout(()=>void refresh(),0);const timer=setInterval(()=>void refresh(),4000);
+ const initial=setTimeout(()=>void refresh(),0);const timer=setInterval(()=>void refresh(),8000);
  const client=supabase;let alive=true;let channel:ReturnType<NonNullable<typeof supabase>['channel']>|undefined;
  if(client){void client.realtime.setAuth(session.access_token).then(()=>{if(!alive)return;channel=client.channel('match:'+id,{config:{private:true}}).on('broadcast',{event:'changed'},()=>void refresh()).subscribe()}).catch(()=>{})}
  return()=>{alive=false;clearTimeout(initial);clearInterval(timer);if(channel&&client)void client.removeChannel(channel)};

@@ -11,13 +11,16 @@ export type MatchConfig = {
   ground: string;
   createdAt: string;
   initialTarget?: number;
+  /** Local-only: record our first innings then enter the opposition total. */
+  battingOnly?: true;
 };
 export type Command =
   | { type: 'start'; striker: string; nonStriker: string; bowler: string }
-  | { type: 'delivery'; runs: number; extra?: Extra; dismissal?: Dismissal; outBatter?: 'striker' | 'nonStriker' }
+  | { type: 'delivery'; runs: number; extra?: Extra; dismissal?: Dismissal; outBatter?: 'striker' | 'nonStriker'; dismissedBatter?: string; crossed?: boolean }
   | { type: 'new-batter'; name: string }
   | { type: 'new-bowler'; name: string }
-  | { type: 'swap' };
+  | { type: 'swap' }
+  | { type: 'record-opponent'; runs: number };
 export type Event = Command & { id: string; at: string };
 export type Batter = { name: string; runs: number; balls: number; fours: number; sixes: number; dismissal?: Dismissal };
 export type Bowler = { name: string; balls: number; runs: number; wickets: number };
@@ -34,7 +37,7 @@ export type Innings = {
   bowler: string | null; lastBowler: string | null; deliveries: string[]; history: DeliveryRecord[];
   ended: boolean; vacancy?: 'striker' | 'nonStriker';
 };
-export type ScoreState = { phase: 'setup' | 'scoring' | 'innings-break' | 'completed'; innings: Innings[]; result?: string; target?: number; batting: Side };
+export type ScoreState = { phase: 'setup' | 'scoring' | 'innings-break' | 'completed'; innings: Innings[]; result?: string; target?: number; opponentTotal?: number; batting: Side };
 export type Match = { config: MatchConfig; events: Event[] };
 
 export const oversText = (balls: number) => `${Math.floor(balls / 6)}.${balls % 6}`;
@@ -48,6 +51,7 @@ export function validateConfig(c: MatchConfig) {
   assert(Number.isInteger(c.overs) && c.overs >= 1 && c.overs <= 100, 'Overs must be between 1 and 100.');
   assert(Number.isInteger(c.playersPerSide) && c.playersPerSide >= 2 && c.playersPerSide <= 30, 'Players per side must be between 2 and 30.');
   assert(c.battingFirst === 0 || c.battingFirst === 1, 'Choose the batting team.');
+  assert(!c.battingOnly || c.initialTarget === undefined, 'Choose one innings workflow.');
   assert(
     c.initialTarget === undefined || (Number.isInteger(c.initialTarget) && c.initialTarget >= 1 && c.initialTarget <= 2000),
     'Target must be a whole number between 1 and 2000.'
@@ -64,11 +68,25 @@ const inningsState = (batting: Side, a: string, b: string, c: string): Innings =
   batters: [batter(a), batter(b)], bowlers: [bowler(c)], striker: a, nonStriker: b, bowler: c, lastBowler: null,
   deliveries: [], history: [], ended: false
 });
+// Match objects and event arrays are immutable. Cache completed history for Home, Profile
+// and the active board, and apply only the next event when appending.
+const cache = new WeakMap<Event[], {config:MatchConfig; state:ScoreState}>();
+function copyState(state:ScoreState):ScoreState {
+  return {...state, innings:state.innings.map((i,n)=>n!==state.innings.length-1||state.phase!=='scoring'?i:({...i,extras:{...i.extras},
+    batters:i.batters.map(b=>({...b})),bowlers:i.bowlers.map(b=>({...b})),
+    deliveries:[...i.deliveries],history:[...i.history]}))};
+}
 export function derive(match: Match): ScoreState {
-  const c = match.config;
+  const cached=cache.get(match.events);
+  if(cached?.config===match.config)return cached.state;
+  const state=replay(match.config,match.events);
+  cache.set(match.events,{config:match.config,state});
+  return state;
+}
+function replay(c:MatchConfig, events:Event[], previous?:ScoreState):ScoreState {
   validateConfig(c);
   const chaseOnly = c.initialTarget !== undefined;
-  const s: ScoreState = {
+  const s: ScoreState = previous?copyState(previous):{
     phase: 'setup',
     innings: [],
     batting: c.battingFirst,
@@ -95,9 +113,18 @@ export function derive(match: Match): ScoreState {
       else s.result = `${c.teams[first.batting].name} won by ${first.runs - i.runs} run(s)`;
     }
   };
-  for (const ev of match.events) {
+  for (const ev of events) {
+    if(ev.type==='record-opponent'){
+      assert(c.battingOnly&&s.phase==='innings-break'&&s.innings.length===1,'Record the opponent total after your batting innings.');
+      assert(Number.isInteger(ev.runs)&&ev.runs>=0&&ev.runs<=2000,'Enter the opponent’s final total (0–2000).');
+      const first=s.innings[0];s.opponentTotal=ev.runs;s.phase='completed';
+      s.result=ev.runs===first.runs?'Match tied':ev.runs<first.runs
+        ? `${c.teams[first.batting].name} won by ${first.runs-ev.runs} run(s)`
+        : `${c.teams[1-first.batting].name} won the chase`;
+      continue;
+    }
     if (ev.type === 'start') {
-      assert(s.phase === 'setup' || s.phase === 'innings-break', 'Innings cannot be started now.');
+      assert(s.phase === 'setup' || (s.phase === 'innings-break'&&!c.battingOnly), 'Innings cannot be started now.');
       const [a,b,d] = [ev.striker,ev.nonStriker,ev.bowler].map(nameOf);
       assert(a && b && d && !same(a,b), 'Enter two different batters and a bowler.');
       s.innings.push(inningsState(s.batting,a,b,d)); s.phase = 'scoring'; continue;
@@ -121,9 +148,18 @@ export function derive(match: Match): ScoreState {
     assert(ev.type === 'delivery' && i.striker && i.nonStriker && i.bowler && !i.vacancy, 'Select batters and a bowler before scoring.');
     assert(Number.isInteger(ev.runs) && ev.runs >= 0 && ev.runs <= 7, 'Invalid runs.');
     const isRunOut = ev.dismissal === 'run-out';
+    const explicitRunOut=isRunOut&&ev.dismissedBatter!==undefined;
+    assert(!ev.dismissedBatter||isRunOut,'Choose a dismissed batter only for a run-out.');
+    assert(!ev.crossed||explicitRunOut,'Specify the run-out batter before crossing.');
+    if(explicitRunOut){
+      assert(same(ev.dismissedBatter!,i.striker)||same(ev.dismissedBatter!,i.nonStriker),'Select one of the two active batters.');
+      // Once the winning run is complete the match has ended.
+      const total=ev.runs+(ev.extra==='wide'||ev.extra==='no-ball'?1:0);
+      assert(s.target===undefined||i.runs+total<s.target,'Winning runs are complete. Record them without a wicket.');
+    }
     assert(
-      !ev.dismissal || (isRunOut ? !ev.extra && ev.runs >= 0 && ev.runs <= 6 : !ev.extra && ev.runs === 0),
-      isRunOut ? 'Run-out supports 0 to 6 completed runs on a legal ball.' : 'This version records zero-run wickets only.'
+      !ev.dismissal || (isRunOut ? (explicitRunOut||!ev.extra) && ev.runs >= 0 && ev.runs <= 6 : !ev.extra && ev.runs === 0),
+      isRunOut ? 'Run-out supports 0 to 6 completed runs.' : 'This version records zero-run wickets only.'
     );
     assert(!ev.extra || ev.extra !== 'wide' || ev.runs <= 6, 'Invalid wide runs.');
     const bat = i.batters.find(b => b.name === i.striker)!;
@@ -138,8 +174,8 @@ export function derive(match: Match): ScoreState {
     if (ev.extra !== 'wide') bat.balls++;
     if (!ev.extra || ev.extra === 'no-ball') {
       bat.runs += ev.runs;
-      if (ev.runs === 4) bat.fours++;
-      if (ev.runs === 6) bat.sixes++;
+      if (ev.runs === 4 && !explicitRunOut) bat.fours++;
+      if (ev.runs === 6 && !explicitRunOut) bat.sixes++;
       bw.runs += total;
       if (ev.extra) i.extras[ev.extra] += penalty;
     } else {
@@ -151,7 +187,12 @@ export function derive(match: Match): ScoreState {
       if (isRunOut) {
         // Rotate strike on odd completed runs before recording which end is run out.
         if (ev.runs % 2) swap(i);
-        const end = ev.outBatter === 'nonStriker' ? 'nonStriker' : 'striker';
+        if(explicitRunOut&&ev.crossed)swap(i);
+        // New commands identify the actual player (before rotation). Retain the old
+        // end-based semantics for historical events already saved on devices/server.
+        const end = explicitRunOut
+          ? (same(i.striker!,ev.dismissedBatter!)?'striker':'nonStriker')
+          : ev.outBatter === 'nonStriker' ? 'nonStriker' : 'striker';
         outBatterName = i[end]!;
         const dismissed = i.batters.find(b => b.name === outBatterName)!;
         dismissed.dismissal = 'run-out';
@@ -171,7 +212,7 @@ export function derive(match: Match): ScoreState {
     }
     const labels: Record<Extra,string> = {wide:'Wd','no-ball':'Nb',bye:'B','leg-bye':'Lb'};
     const label = ev.dismissal
-      ? (isRunOut && ev.runs > 0 ? `${ev.runs}+W` : 'W')
+      ? (isRunOut && total > 0 ? `${total}${ev.extra?labels[ev.extra]:''}+W` : 'W')
       : ev.extra ? (total + labels[ev.extra]) : String(ev.runs);
     i.deliveries.push(label);
     i.history.push({
@@ -190,7 +231,24 @@ export function derive(match: Match): ScoreState {
 export function append(match: Match, command: Command, id: string, at: string): Match {
   if (match.events.some(e => e.id === id)) return match;
   const candidate: Match = { ...match, events: [...match.events, {...command,id,at}] };
-  derive(candidate); return candidate;
+  const state=replay(match.config,[candidate.events.at(-1)!],derive(match));
+  cache.set(candidate.events,{config:match.config,state});return candidate;
 }
 // Local prototype undo: replays the remaining commands. Production will use audited reversals.
 export function undo(match: Match): Match { return { ...match, events: match.events.slice(0,-1) }; }
+
+/** Recorded totals only. Missing opponent wickets/overs are not fabricated. */
+export function recordedTotal(state:ScoreState,config:MatchConfig,side:Side):number|undefined {
+  const i=state.innings.find(x=>x.batting===side);
+  if(i)return i.runs;
+  if(side!==config.battingFirst){
+    if(config.initialTarget!==undefined)return config.initialTarget-1;
+    if(config.battingOnly)return state.opponentTotal;
+  }
+  return undefined;
+}
+export function winnerSide(state:ScoreState,config:MatchConfig):Side|null {
+  if(state.phase!=='completed')return null;
+  const a=recordedTotal(state,config,0),b=recordedTotal(state,config,1);
+  return a===undefined||b===undefined||a===b?null:a>b?0:1;
+}

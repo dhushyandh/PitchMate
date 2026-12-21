@@ -1,5 +1,5 @@
 import {useMemo,useState} from 'react';
-import {FlatList,Modal,Pressable,Text,TextInput,View} from 'react-native';
+import {FlatList,KeyboardAvoidingView,Modal,Platform,Pressable,Text,TextInput,View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {oversText,runRate,type Bowler} from '../../../shared/scoring-engine/index';
 import {colors,Heading,s} from './ui';
@@ -84,12 +84,13 @@ export function PlayerPickerField({
 
   const selectedStats = value ? bowlerMap.get(value.trim().toLocaleLowerCase()) : undefined;
   const trimmedQuery = query.trim();
-  const canUseCustom =
-    trimmedQuery.length > 0 &&
-    !rows.some(r => r.name.toLocaleLowerCase() === trimmedQuery.toLocaleLowerCase());
+  const queryKey=trimmedQuery.toLocaleLowerCase();
+  const eligible=(name:string)=>{const k=name.trim().toLocaleLowerCase();return !!k&&k.length<=100&&k!==lastKey&&!excludeSet.has(k)};
+  const canUseCustom=eligible(trimmedQuery)&&!rows.some(r=>r.name.toLocaleLowerCase()===queryKey);
 
   function choose(name: string) {
-    onChange(name);
+    if(!eligible(name))return;
+    onChange(name.trim());
     setQuery('');
     setOpen(false);
   }
@@ -139,7 +140,7 @@ export function PlayerPickerField({
       </Pressable>
 
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
-        <View style={{flex: 1, justifyContent: 'flex-end', backgroundColor: '#24133366'}}>
+        <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={{flex: 1, justifyContent: 'flex-end', backgroundColor: '#24133366'}}>
           <Pressable style={{flex: 1}} onPress={() => setOpen(false)} />
           <View
             style={{
@@ -181,7 +182,7 @@ export function PlayerPickerField({
                 autoCorrect={false}
                 returnKeyType="done"
                 onSubmitEditing={() => {
-                  if (trimmedQuery) choose(trimmedQuery);
+                  if(eligible(trimmedQuery)){const exact=rows.find(r=>r.name.toLocaleLowerCase()===queryKey);choose(exact?.name??trimmedQuery)}
                 }}
                 style={{flex: 1, fontSize: 15, color: colors.ink, paddingVertical: 8}}
               />
@@ -196,11 +197,12 @@ export function PlayerPickerField({
               <View style={[s.between, {paddingHorizontal: 10}]}>
                 <Text style={{fontSize: 11, fontWeight: '700', color: colors.sub}}>BOWLER</Text>
                 <Text style={{fontSize: 11, fontWeight: '700', color: colors.sub, fontVariant: ['tabular-nums']}}>
-                  O - R - W - ECON
+                  O      R      W     ECON
                 </Text>
               </View>
             )}
 
+            {!!trimmedQuery&&!eligible(trimmedQuery)&&<Text style={{fontSize:12,color:colors.pink}}>This player is unavailable. Choose another name.</Text>}
             {canUseCustom && (
               <Pressable
                 accessibilityRole="button"
@@ -226,6 +228,9 @@ export function PlayerPickerField({
               data={rows}
               keyExtractor={item => item.name}
               keyboardShouldPersistTaps="handled"
+              initialNumToRender={10}
+              maxToRenderPerBatch={10}
+              windowSize={5}
               contentContainerStyle={{gap: 7, paddingBottom: 16}}
               ListEmptyComponent={
                 <Text style={{textAlign: 'center', color: colors.sub, fontSize: 14, paddingVertical: 20}}>
@@ -294,7 +299,7 @@ export function PlayerPickerField({
               }}
             />
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );

@@ -4,7 +4,7 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 import {LinearGradient} from 'expo-linear-gradient';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {useFocusEffect} from 'expo-router';
-import {oversText,type MatchConfig,type ScoreState} from '../../../shared/scoring-engine/index';
+import {oversText,winnerSide,recordedTotal,type MatchConfig,type ScoreState} from '../../../shared/scoring-engine/index';
 import {Action,Badge,colors,s} from './ui';
 import {nativeDriver,useFeedback,useReducedMotion} from './Feedback';
 import {useData} from '../lib/data';
@@ -39,8 +39,8 @@ function Confetti({progress,width,height}:{progress:Animated.Value;width:number;
  return <View pointerEvents="none" style={StyleSheet.absoluteFill}>{pieces.map((p,n)=><Animated.View key={n} style={{position:'absolute',left:Math.min(width-9,p.x*width),top:-20,width:p.w,height:p.h,borderRadius:p.round?8:2,backgroundColor:p.color,opacity:progress.interpolate({inputRange:[0,.1,.72,1],outputRange:[0,.85,.85,0]}),transform:[{translateY:progress.interpolate({inputRange:[0,1],outputRange:[-160*p.y,height*(.45+p.y)]})},{translateX:progress.interpolate({inputRange:[0,1],outputRange:[0,(n%2===0?1:-1)*(22+n%30)]})},{rotate:progress.interpolate({inputRange:[0,1],outputRange:[p.rotation+'deg',(p.rotation+230)+'deg']})}]}}/>)}</View>
 }
 export function VictoryDialog({config,state,visible,onClose,onShare}:{config:MatchConfig;state:ScoreState;visible:boolean;onClose:()=>void;onShare?:()=>void}){
- const [a,b]=state.innings;
- const winner=a&&b&&a.runs!==b.runs?config.teams[a.runs>b.runs?a.batting:b.batting]:null;
+ const side=winnerSide(state,config);
+ const winner=side===null?null:config.teams[side];
  const hasWinner=!!winner;
  const reduced=useReducedMotion(),{width,height}=useWindowDimensions();
  const [entrance]=useState(()=>new Animated.Value(0)),[confetti]=useState(()=>new Animated.Value(0));
@@ -53,7 +53,7 @@ export function VictoryDialog({config,state,visible,onClose,onShare}:{config:Mat
   lift.start();if(hasWinner)fall.start();
   return()=>{lift.stop();fall.stop()};
  },[visible,reduced,entrance,confetti,hasWinner,winner?.id]);
- if(!visible||!a||!b)return null;
+ if(!visible||state.phase!=='completed'||!state.innings.length)return null;
  const result=resultText(state.result??'Match complete');
  const margin=winner&&result.startsWith(winner.name+' won by ')?'Won by '+result.slice(winner.name.length+8):result;
  return <Modal visible transparent animationType={reduced?'none':'fade'} onRequestClose={onClose} accessibilityViewIsModal>
@@ -78,12 +78,12 @@ export function VictoryDialog({config,state,visible,onClose,onShare}:{config:Mat
        </View>
        <View style={styles.scores}>
         {config.teams.map((team,side)=>{
-         const i=state.innings.find(x=>x.batting===side)!;const won=winner?.id===team.id;
+         const i=state.innings.find(x=>x.batting===side);const total=recordedTotal(state,config,side as 0|1);const won=winner?.id===team.id;
          return <View key={team.id} style={{flex:1,alignItems:'center',gap:6}}>
           <View style={{position:'relative'}}><Badge team={team} size={53}/>{won&&<View style={styles.winnerBadge}><Ionicons name="trophy" size={12} color="#8C5618"/></View>}</View>
           <Text numberOfLines={2} style={{fontSize:12,fontWeight:'700',textAlign:'center',color:colors.sub}}>{team.name}</Text>
-          <Text style={{fontSize:25,fontWeight:'800',letterSpacing:-1,color:won?colors.accent:colors.ink}}>{i.runs}/{i.wickets}</Text>
-          <Text style={{fontSize:12,color:colors.sub}}>{oversText(i.balls)} overs</Text>
+          <Text style={{fontSize:25,fontWeight:'800',letterSpacing:-1,color:won?colors.accent:colors.ink}}>{i?`${i.runs}/${i.wickets}`:total??'—'}</Text>
+          <Text style={{fontSize:12,color:colors.sub}}>{i?oversText(i.balls)+' overs':'Total only'}</Text>
          </View>
         })}
        </View>

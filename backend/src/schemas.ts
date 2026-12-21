@@ -37,7 +37,9 @@ export const commandSchema = z.discriminatedUnion('type', [
       runs: z.number().int().min(0).max(7),
       extra: z.enum(['wide', 'no-ball', 'bye', 'leg-bye']).optional(),
       dismissal: z.enum(['bowled', 'caught', 'lbw', 'run-out', 'stumped', 'hit-wicket']).optional(),
-      outBatter: z.enum(['striker', 'nonStriker']).optional()
+      outBatter: z.enum(['striker', 'nonStriker']).optional(),
+      dismissedBatter: nameSchema.optional(),
+      crossed: z.boolean().optional()
     })
     .strict(),
   z.object({type: z.literal('new-batter'), name: nameSchema}).strict(),

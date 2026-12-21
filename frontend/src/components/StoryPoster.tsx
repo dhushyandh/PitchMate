@@ -1,7 +1,7 @@
 import React from 'react';
 import Svg,{Defs,LinearGradient,Stop,Rect,Circle,Path,G,Text as T} from 'react-native-svg';
 import {BrandMarkPaths} from './BrandMark';
-import {oversText,runRate} from '../../../shared/scoring-engine/index';
+import {oversText,recordedTotal,runRate} from '../../../shared/scoring-engine/index';
 import {initials,resultOf,statusOf,winnerOf,type PosterSource,type PosterKind,type PosterTheme,type PlayerPerformance,type ScorePage} from '../lib/posters';
 
 const W=540,H=960;
@@ -30,8 +30,8 @@ function Background({p}:{p:Palette}){return <><Defs><LinearGradient id="posterBg
 function Header({p,source,label}:{p:Palette;source:PosterSource;label:string}){return <><Wordmark p={p}/><Label x={490} y={129} value={label} size={12} fill={p.accent} weight="800" anchor="end" maxWidth={160}/><Path d="M48 158H492" stroke={p.border} strokeWidth={1}/><Label x={48} y={180} value={statusOf(source).toUpperCase()} size={12} fill={p.muted} weight="700" maxWidth={440}/></>}
 function Footer({p,source,page}:{p:Palette;source:PosterSource;page?:string}){const date=source.config.createdAt?new Date(source.config.createdAt):null;const meta=[source.config.ground,source.config.overs+(source.config.overs===1?' over':' overs'),date&&!Number.isNaN(date.getTime())?date.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}):''].filter(Boolean).join(' · ');return <><Path d="M48 818H492" stroke={p.border}/><Label x={48} y={842} value={meta} fill={p.muted} size={12} maxWidth={444}/><Label x={48} y={862} value="Every ball. Every story." fill={p.accent} size={11} maxWidth={300} weight="700"/>{page&&<Label x={492} y={862} value={page} fill={p.muted} size={11} anchor="end" maxWidth={120}/>}</>}
 function TeamScore({source,side,cx,y,p}:{source:PosterSource;side:0|1;cx:number;y:number;p:Palette}){
- const team=source.config.teams[side],i=source.state.innings.find(x=>x.batting===side);
- return <G><Crest name={team.name} cx={cx} cy={y} size={65} p={p}/><Label x={cx} y={y+61} value={team.name} size={20} fill={p.primary} anchor="middle" maxWidth={182} weight="700"/><Label x={cx} y={y+115} value={i?i.runs+'/'+i.wickets:'—'} size={46} fill={p.primary} anchor="middle" maxWidth={184} weight="900"/><Label x={cx} y={y+140} value={i?oversText(i.balls)+' overs':'Yet to bat'} size={14} fill={p.muted} anchor="middle" maxWidth={180}/></G>
+ const team=source.config.teams[side],i=source.state.innings.find(x=>x.batting===side),total=recordedTotal(source.state,source.config,side);
+ return <G><Crest name={team.name} cx={cx} cy={y} size={65} p={p}/><Label x={cx} y={y+61} value={team.name} size={20} fill={p.primary} anchor="middle" maxWidth={182} weight="700"/><Label x={cx} y={y+115} value={i?i.runs+'/'+i.wickets:total!==undefined?String(total):'—'} size={46} fill={p.primary} anchor="middle" maxWidth={184} weight="900"/><Label x={cx} y={y+140} value={i?oversText(i.balls)+' overs':total!==undefined?'Total only':'Not recorded'} size={14} fill={p.muted} anchor="middle" maxWidth={180}/></G>
 }
 function Results({source,p}:{source:PosterSource;p:Palette}){const winner=winnerOf(source),finished=source.state.phase==='completed';
  return <><Header p={p} source={source} label="MATCH RESULT"/>{finished&&winner?<Trophy p={p} x={270} y={276}/>:<Crest name={finished?'Match tied':'Live match'} cx={270} cy={276} size={106} p={p}/>}

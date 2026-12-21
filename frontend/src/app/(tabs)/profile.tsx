@@ -16,7 +16,7 @@ function Avatar({name,photo}:{name:string;photo?:string}){const [failed,setFaile
 
 function LocalCareerSection({playerName}:{playerName:string}){
  const {data}=useData();
- const stats=useMemo(()=>localPlayerCareer(data.matches,playerName),[data.matches,playerName]);
+ const stats=useMemo(()=>localPlayerCareer(data.matches,playerName,data.playerLinks),[data.matches,playerName,data.playerLinks]);
  const trimmed=playerName.trim();
  return (
   <>
@@ -24,10 +24,14 @@ function LocalCareerSection({playerName}:{playerName:string}){
     <Heading>Local career</Heading>
     <Text style={{fontSize:11,color:colors.accent,fontWeight:'700'}}>This device</Text>
    </View>
-   {!trimmed?(
+   <Card style={{gap:9}}><Heading>My local squads</Heading>
+    {data.playerLinks.length?data.playerLinks.map(link=><View key={link.teamId} style={s.between}><View style={{flex:1,gap:3}}><Body>{data.teams.find(t=>t.id===link.teamId)?.name??'Previous squad'}</Body><Body muted>{link.names.join(', ')}</Body></View>{data.teams.some(t=>t.id===link.teamId)&&<IconButton label="Edit squad identity" icon="create-outline" onPress={()=>router.push({pathname:'/team-editor',params:{id:link.teamId}})}/>}</View>):<Body muted>Use “This is me” in a saved squad to tie your record to that team instead of matching names across every team.</Body>}
+    <Action label="Manage local squads" secondary onPress={()=>router.push('/(tabs)/teams')}/>
+   </Card>
+   {!trimmed&&!data.playerLinks.length?(
     <Card><Body muted>Save your name below to track your batting and bowling stats from local squad matches.</Body></Card>
    ):stats.matches===0?(
-    <Card><Body muted>No completed local matches found yet for &ldquo;{trimmed}&rdquo;. Use the same player name inside your local squad.</Body></Card>
+    <Card><Body muted>{data.playerLinks.length?"No completed performances in your linked squads yet.":`No completed local matches found yet for “${trimmed}”. Use the same player name inside your local squad.`}</Body></Card>
    ):(
     <>
      <View style={s.row}>
@@ -89,7 +93,7 @@ function RegisteredProfile({token,name,email,photo}:{token:string;name:string;em
  <LocalCareerSection playerName={trackedLocalName}/>
  <Card>
   <Heading>Local squad name</Heading>
-  <Body muted>Matches played locally with this name count toward your local career above (separate from verified cloud stats).</Body>
+  <Body muted>This name is used for legacy local matching until you link a saved squad. Verified cloud records remain separate.</Body>
   <Field label="Name used in local matches" value={draftValue} onChangeText={setLocalDraft} placeholder="e.g. Dhushyandh"/>
   <Action label="Save local name" secondary onPress={()=>void commit(d=>({...d,name:draftValue.trim()})).then(()=>{setLocalDraft(null);notify({title:'Local name saved',tone:'success'})}).catch(e=>notify({title:'Could not save',detail:String(e),tone:'error'}))}/>
  </Card>

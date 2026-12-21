@@ -1,0 +1,37 @@
+import {DatabaseSync} from 'node:sqlite';
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {schema,migrateRows,readRows,writeRows,type LocalSQL} from '../src/lib/local-storage-core.ts';
+import {normalizeData,linkLocalPlayer} from '../src/lib/local-data.ts';
+import type {Match} from '../../shared/scoring-engine/index.ts';
+const legacyMatch:Match={config:{id:'legacy',teams:[{id:'a',name:'A',players:['Dhushyandh']},{id:'b',name:'B',players:[]}],overs:2,playersPerSide:3,battingFirst:0,ground:'',createdAt:'2026-12-20'},events:[{type:'start',striker:'Dhushyandh',nonStriker:'Arun',bowler:'B',id:'one',at:'now'}]};
+function adapter(db:DatabaseSync,calls:string[]):LocalSQL{
+ return {async execAsync(sql){db.exec(sql)},async runAsync(sql,...bind){calls.push(sql);return db.prepare(sql).run(...bind)},async getAllAsync<T>(sql:string,...bind:(string|number|null)[]){return db.prepare(sql).all(...bind) as T[]},async getFirstAsync<T>(sql:string,...bind:(string|number|null)[]){return (db.prepare(sql).get(...bind)??null) as T|null}};
+}
+test('legacy match, teams, settings and shared references migrate without changing the backup',async()=>{
+ const db=new DatabaseSync(':memory:');const calls:string[]=[];const a=adapter(db,calls);
+ await a.execAsync(schema);
+ const source=normalizeData({matches:[legacyMatch],teams:[legacyMatch.config.teams[0]],name:'Dhushyandh',sharedMatches:[{id:'cloud',teams:['A','B'],userId:'user'}]});
+ await a.runAsync('INSERT INTO app_data(id,body) VALUES(1,?)',JSON.stringify(source));db.exec('BEGIN');
+ const loaded=await migrateRows(a);db.exec('COMMIT');assert.deepEqual(loaded,source);assert.deepEqual(await readRows(a),source);
+ assert.equal((db.prepare('SELECT body FROM app_data').get() as {body:string}).body,JSON.stringify(source));
+ // next delivery persists only a single event, not the full historical data.
+ const next={...loaded,matches:[{...loaded.matches[0],events:[...loaded.matches[0].events,{type:'delivery' as const,runs:3,id:'two',at:'now'}]}]};
+ calls.length=0;db.exec('BEGIN');await writeRows(a,next,loaded);db.exec('COMMIT');
+ assert.equal(calls.length,1);assert.match(calls[0],/INSERT INTO pm_events/);assert.deepEqual(await readRows(a),next);
+ calls.length=0;db.exec('BEGIN');await writeRows(a,loaded,next);db.exec('COMMIT');
+ assert.equal(calls.length,1);assert.match(calls[0],/DELETE FROM pm_events/);assert.deepEqual(await readRows(a),loaded);
+ assert.deepEqual(await migrateRows(a),loaded);
+ db.close();
+});
+test('failed migration is recoverable and a rolled back delivery does not change saved events',async()=>{
+ const db=new DatabaseSync(':memory:');const a=adapter(db,[]);await a.execAsync(schema);
+ await a.runAsync('INSERT INTO app_data(id,body) VALUES(1,?)',JSON.stringify({matches:[legacyMatch]}));
+ db.exec('BEGIN');await migrateRows(a);db.exec('ROLLBACK');assert.equal(await readRows(a),null);
+ db.exec('BEGIN');const loaded=await migrateRows(a);db.exec('COMMIT');
+ db.exec('BEGIN');await writeRows(a,{...loaded,matches:[]},loaded);db.exec('ROLLBACK');assert.deepEqual(await readRows(a),loaded);db.close();
+});
+test('link aliases are case-insensitively unique and isolated per squad',()=>{
+ let links=linkLocalPlayer([],'a','Dhushyandh');links=linkLocalPlayer(links,'a','DHUSHYANDH');links=linkLocalPlayer(links,'a','D');links=linkLocalPlayer(links,'b','Dhushyandh');
+ assert.deepEqual(links,[{teamId:'a',names:['Dhushyandh','D']},{teamId:'b',names:['Dhushyandh']}]);
+});

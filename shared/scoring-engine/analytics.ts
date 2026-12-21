@@ -1,4 +1,4 @@
-import {derive,oversText,type DeliveryRecord,type Innings,type Match,type Side} from './index.ts';
+import {derive,oversText,winnerSide,recordedTotal,type DeliveryRecord,type Innings,type Match,type Side} from './index.ts';
 export type OverSummary={over:number;bowler:string;runs:number;wickets:number;legalBalls:number;total:number;totalWickets:number;deliveries:DeliveryRecord[];complete:boolean};
 export type Partnership={players:[string,string];runs:number;balls:number;ended:boolean};
 export type Fall={wicket:number;score:number;overs:string;batter:string;dismissal:string};
@@ -68,25 +68,27 @@ export type LocalCareer = {
   fours: number; sixes: number; wickets: number; bowledBalls: number; conceded: number;
   recent: LocalPerformance[];
 };
-export function localPlayerCareer(matches: Match[], playerName: string): LocalCareer {
+export type LocalPlayerLink={teamId:string; names:string[]};
+export function localPlayerCareer(matches: Match[], playerName: string, links:LocalPlayerLink[]=[]): LocalCareer {
   const key = playerName.trim().toLocaleLowerCase();
   const out: LocalCareer = { matches: 0, wins: 0, runs: 0, balls: 0, highScore: 0, fours: 0, sixes: 0, wickets: 0, bowledBalls: 0, conceded: 0, recent: [] };
-  if (!key) return out;
+  if (!key&&!links.length) return out;
   const sorted = [...matches].sort((a, b) => (b.events.at(-1)?.at ?? b.config.createdAt).localeCompare(a.events.at(-1)?.at ?? a.config.createdAt));
   for (const m of sorted) {
     let state;
     try { state = derive(m); } catch { continue; }
     if (state.phase !== 'completed') continue;
-    const same = (n: string) => n.trim().toLocaleLowerCase() === key;
     for (const side of [0, 1] as const) {
+      const link=links.find(l=>l.teamId===m.config.teams[side].id);
+      if(links.length&&!link)continue;
+      const names=new Set(link?link.names.map(n=>n.trim().toLocaleLowerCase()):[key]);
+      const same=(n:string)=>names.has(n.trim().toLocaleLowerCase());
       const own = state.innings.find(i => i.batting === side);
       const other = state.innings.find(i => i.batting !== side);
       const bat = own?.batters.find(b => same(b.name));
       const bowl = other?.bowlers.find(b => same(b.name));
       if (!bat && !bowl) continue;
-      const won = m.config.initialTarget !== undefined
-        ? (own !== undefined && own.runs >= m.config.initialTarget)
-        : (own !== undefined && other !== undefined && own.runs > other.runs);
+      const won=winnerSide(state,m.config)===side;
       const perf: LocalPerformance = {
         matchId: m.config.id,
         team: m.config.teams[side].name,
@@ -130,11 +132,8 @@ export function teamHistory(matches:Match[],teamId:string){
   completed++;
   const own=state.innings.find(i=>i.batting===side);
   const opponent=state.innings.find(i=>i.batting!==side);
-  if(match.config.initialTarget!==undefined){
-    if(own){if(own.runs>=match.config.initialTarget)wins++;else if(own.runs===match.config.initialTarget-1)ties++;else losses++}
-  } else if(own&&opponent){
-    if(own.runs>opponent.runs)wins++;else if(own.runs===opponent.runs)ties++;else losses++;
-  }
+  const ownTotal=recordedTotal(state,match.config,side),oppTotal=recordedTotal(state,match.config,(1-side) as Side);
+  if(ownTotal!==undefined&&oppTotal!==undefined){if(ownTotal>oppTotal)wins++;else if(ownTotal===oppTotal)ties++;else losses++;}
   const participated=new Set<string>();
   function get(name:string){const key=name.trim().toLocaleLowerCase();let p=players.get(key);if(!p){p={name,matches:0,runs:0,balls:0,highScore:0,wickets:0,bowledBalls:0,conceded:0};players.set(key,p)}if(!participated.has(key)){p.matches++;participated.add(key)}return p}
   for(const b of own?.batters??[]){const p=get(b.name);p.runs+=b.runs;p.balls+=b.balls;p.highScore=Math.max(p.highScore,b.runs)}
