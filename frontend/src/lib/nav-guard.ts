@@ -45,6 +45,10 @@ export function installNavigationGuard(): void {
       return;
     }
     lastBackAt = now;
-    originalBack();
+    if (router.canGoBack()) {
+      originalBack();
+    } else {
+      router.replace('/');
+    }
   }) as typeof router.back;
 }
