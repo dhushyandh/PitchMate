@@ -104,7 +104,7 @@ export default function CreateMatch(){
        {!(which===0?aID:bID)&&available.filter(t=>t.name.toLowerCase().includes(value.toLowerCase())).slice(0,5).map(t=>(
         <Chip key={t.id} label={t.id.startsWith(clubPrefix)?t.name+' · Registered':t.name} selected={t.id===(which===0?aID:bID)} onPress={()=>pick(t,which)}/>
        ))}
-       {(which===0?aID:bID)&&<Body muted>{available.find(t=>t.id===(which===0?aID:bID))?.players.length||0} saved players</Body>}
+       {!!(which===0?aID:bID)&&<Body muted>{available.find(t=>t.id===(which===0?aID:bID))?.players.length||0} saved players</Body>}
       </View>
      );
     })}
@@ -114,7 +114,7 @@ export default function CreateMatch(){
      <Heading>Find registered opponent</Heading>
      <Field label="Opponent's team code" value={code} maxLength={12} autoCapitalize="characters" onChangeText={v=>setCode(v.toUpperCase())} placeholder="Enter team code"/>
      <Action label="Find opponent" secondary disabled={finding} onPress={()=>void findOpponent()}/>
-     {clubs.error&&<Body muted>{clubs.error}</Body>}
+     {!!clubs.error&&<Body muted>{clubs.error}</Body>}
     </Card>
    )}
    <Card>
