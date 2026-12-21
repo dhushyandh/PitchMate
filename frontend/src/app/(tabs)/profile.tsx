@@ -120,13 +120,21 @@ function RegisteredProfile({token,name,email,photo}:{token:string;name:string;em
  {page&&<Card><Heading>Registered teams ({page.teams.length})</Heading>{page.teams.map(t=><Action key={t.id} label={t.name} secondary onPress={()=>router.push({pathname:'/club-team',params:{id:t.id}})}/>)}<Action label="Join a team" icon="qr-code-outline" secondary onPress={()=>router.push('/join-team')}/></Card>}
  <Card><Heading>Account</Heading><Body muted>{email}</Body><Action label="Account settings" icon="settings-outline" secondary onPress={()=>router.push('/settings')}/></Card></Screen>
 }
-function LocalProfile(){const {notify}=useFeedback();const {palette}=useTheme();const {data,commit,ready,error}=useData();const {configured,signIn,signingIn,loading}=useCloud();const [draft,setDraft]=useState<string|null>(null);const name=draft??data.name;const [editing,setEditing]=useState(!data.name);
+function LocalProfile(){const {notify}=useFeedback();const {palette}=useTheme();const {data,ready,error}=useData();const {configured,signIn,signingIn,loading}=useCloud();
  if(error)return <Screen><Body>{error}</Body></Screen>;if(!ready)return <Loading/>;
  const completed=data.matches.filter(m=>derive(m).phase==='completed').length;
- return <Screen><View style={s.between}><Title>Profile</Title><IconButton icon="settings-outline" label="Settings" onPress={()=>router.push('/settings')}/></View><PlayerPanel name={data.name} detail="Local player · On this device" items={[[ 'Matches',data.matches.length],['Completed',completed],['Teams',data.teams.length]]}/>
- <View style={[s.row,{gap:8}]}><View style={{flex:1}}><Action label="Edit profile" icon="create-outline" secondary onPress={()=>setEditing(v=>!v)}/></View><View style={{flex:1}}><Action label="My teams" icon="people-outline" secondary onPress={()=>router.push('/(tabs)/teams')}/></View></View>
-  {editing&& <Card><Heading>Local profile</Heading><Field label="Your name" value={name} onChangeText={setDraft} placeholder="Enter name"/><Action label="Save profile" onPress={()=>void commit(d=>({...d,name:name.trim()})).then(()=>{setDraft(null);setEditing(false);notify({title:'Profile saved',tone:'success'})}).catch(e=>notify({title:'Could not save profile',detail:String(e),tone:'error'}))}/></Card>}
- <LocalCareerSection playerName={data.name}/>
+ const lp=data.localProfile;
+ const displayName=lp?.displayName||data.name;
+ const subtitle=lp?[lp.role,lp.location].filter(Boolean).join(' · ')||'Local player · On this device':'Local player · On this device';
+ const tags=lp?[lp.battingHand!=='Not set'?lp.battingHand:'',lp.bowlingStyle].filter(Boolean):[];
+ return <Screen><View style={s.between}><Title>Profile</Title><IconButton icon="settings-outline" label="Settings" onPress={()=>router.push('/settings')}/></View><PlayerPanel name={displayName} detail={subtitle} items={[[ 'Matches',data.matches.length],['Completed',completed],['Teams',data.teams.length]]}/>
+ <View style={[s.row,{gap:8}]}><View style={{flex:1}}><Action label={lp?'Edit skills':'Add cricket skills'} icon="create-outline" secondary onPress={()=>router.push('/player-editor')}/></View><View style={{flex:1}}><Action label="My teams" icon="people-outline" secondary onPress={()=>router.push('/(tabs)/teams')}/></View></View>
+ <Card style={{gap:10}}>
+  <View style={s.between}><Heading>Cricket skills</Heading><Text style={{fontSize:11,color:palette.accent,fontWeight:'700'}}>Offline profile</Text></View>
+  {tags.length>0||lp?<View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{[lp?.role,lp?.battingHand==='Not set'?'':lp?.battingHand,lp?.bowlingStyle||'Bowling style not set'].filter(Boolean).map(tag=><Text key={tag} style={{fontSize:12,fontWeight:'600',color:palette.accent,backgroundColor:palette.accentSoft,paddingHorizontal:10,paddingVertical:7,borderRadius:12}}>{tag}</Text>)}</View>:<Body muted>Add your playing role, batting hand, bowling style (e.g. Right-arm medium), and city — works completely offline.</Body>}
+  <Action label={lp?'Edit cricket profile':'Add playing role & bowling style'} icon="create-outline" secondary onPress={()=>router.push('/player-editor')}/>
+ </Card>
+ <LocalCareerSection playerName={displayName}/>
  <Card><Heading>Connect your account</Heading><Body muted>Sign in with Google to join registered teams and build a personal cricket record.</Body><Action label={signingIn?'Connecting…':loading?'Checking account…':'Continue with Google'} icon="logo-google" disabled={!configured||signingIn||loading} onPress={()=>void signIn().then(result=>{if(result==='cancelled')notify({title:'Sign-in cancelled',detail:'You can try again whenever you are ready.',tone:'info'})}).catch(e=>notify({title:'Sign in failed',detail:e instanceof Error?e.message:'Please try again.',tone:'error'}))}/>{!configured&&<Text style={{fontSize:12,color:palette.sub,textAlign:'center'}}>Online services are not configured yet.</Text>}</Card>
 </Screen>
 }
