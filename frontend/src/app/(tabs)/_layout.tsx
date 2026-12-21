@@ -92,15 +92,24 @@ export default function TabLayout(){
   const [keyboardOpen,setKeyboardOpen]=useState(false);
   const lastPathnameRef=useRef(pathname);
 
-  // Sync pager ONLY when the route pathname itself changes externally
-  // (e.g. router.push('/(tabs)/profile')), never when the user swipes.
+  // Sync pager ONLY when navigating directly to an explicit non-home tab route
+  // (e.g. router.push('/(tabs)/profile') or router.push('/(tabs)/teams')).
+  // Returning from a stacked screen like /settings or /player-editor keeps the
+  // user on whichever tab they actually opened it from (even if pathname is '/').
   useEffect(()=>{
     if(pathname===lastPathnameRef.current)return;
+    const prev=lastPathnameRef.current;
     lastPathnameRef.current=pathname;
-    if(pathname==='/'){
-      pagerRef.current?.setPage(0);
-    }else if(routeIndex>0){
-      pagerRef.current?.setPage(routeIndex);
+    if(routeIndex>0){
+      const isTabRoute=ALL_ROUTES.some(t=>t.name!=='index'&&(pathname===t.route||pathname.startsWith(t.route)));
+      if(isTabRoute){
+        pagerRef.current?.setPage(routeIndex);
+        if(prev!==pathname){
+          // Defer state update so it never triggers a synchronous render cascade.
+          const id=requestAnimationFrame(()=>setActiveIndex(routeIndex));
+          return()=>cancelAnimationFrame(id);
+        }
+      }
     }
   },[pathname,routeIndex]);
 
