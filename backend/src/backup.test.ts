@@ -81,3 +81,11 @@ test('authenticated backup accepts a match payload larger than the standard 64 K
  const r=await request(app).put('/api/v1/backups/match%3Alarge').set(auth()).send(body);assert.equal(r.status,200);
  assert.equal(r.body.record.match.events.length,events.length);
 });
+test('personal tournament backup validates rules, fixture edits and account isolation',async()=>{
+ const {app}=fixture(),t={id:'cup',name:'Cup',format:'league',teams:[{id:'a',name:'A',players:[]},{id:'b',name:'B',players:[]}],overs:2,playersPerSide:3,ground:'Oval',createdAt:'now',edits:{'L1-1':{date:'2026-12-22',time:'10:00'}}};
+ const p='/api/v1/backups/tournament%3Acup',put=(tournament:unknown)=>request(app).put(p).set(auth()).send({record:{kind:'tournament',tournament},expectedVersion:0});
+ assert.equal((await put({...t,teams:[t.teams[0],t.teams[0]]})).status,400);
+ assert.equal((await put({...t,edits:{oops:{noResult:true}}})).status,400);
+ assert.equal((await put(t)).status,200);assert.equal((await request(app).get(p).set(auth('B'))).status,404);
+ assert.deepEqual((await request(app).get(p).set(auth())).body.record.tournament,t);
+});

@@ -82,3 +82,14 @@ test('bounded batches rotate beyond first 30 records',async()=>{
  const r2=await syncBackups(owner,c.transport,phone.access,r.cursor);assert.equal(r2.transferred,30);
  await syncBackups(owner,c.transport,phone.access,r2.cursor);assert.equal(c.items.size,64);assert.equal(pendingCount(phone.get()),0);
 });
+test('tournament and linked match restore together; future fixture edits remain dirty until synced',async()=>{
+ const {generateFixtures,createFixtureMatch,tournamentView,updateFixture}=await import('../../shared/tournament/index.ts');
+ let t={id:'cup',name:'Cup',format:'league' as const,teams:base.config.teams,overs:2,playersPerSide:3,ground:'Oval',createdAt:'2026-12-21',edits:{}};
+ const f=generateFixtures(t)[0],m=createFixtureMatch(t,[],f.key,0,'now'),c=cloud();
+ const a=store(enableBackup(normalizeData({tournaments:[t],matches:[m]}),owner));await syncBackups(owner,c.transport,a.access);assert.equal(c.items.size,2);
+ const b=store(enableBackup(normalizeData({}),owner));await syncBackups(owner,c.transport,b.access);
+ assert.equal(tournamentView(b.get().tournaments[0],b.get().matches).fixtures[0].match?.config.id,m.config.id);
+ b.edit(d=>({...d,tournaments:[updateFixture(d.tournaments[0],d.matches,f.key,{date:'2026-12-22',noResult:true})]}));
+ assert.equal(pendingCount(b.get()),1);await syncBackups(owner,c.transport,b.access);await syncBackups(owner,c.transport,a.access);
+ assert.equal(tournamentView(a.get().tournaments[0],a.get().matches).fixtures[0].status,'no-result');
+});

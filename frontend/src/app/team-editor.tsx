@@ -1,12 +1,48 @@
 import {useState} from 'react';
-import {View,Pressable} from 'react-native';
+import {View,Text,Pressable} from 'react-native';
 import {router,useLocalSearchParams} from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {useData,id as makeId} from '../lib/data';
-import {Action,Back,Body,Card,Chip,Field,Heading,Screen,s,colors} from '../components/ui';
+import {Action,Back,Badge,Body,Card,Chip,Field,Heading,IconButton,Screen,s,colors} from '../components/ui';
 import {useFeedback} from '../components/Feedback';
 import {linkLocalPlayer} from '../lib/local-data';
-export default function TeamEditor(){const {notify}=useFeedback();const {id}=useLocalSearchParams<{id?:string}>();const {data,commit}=useData();const old=data.teams.find(t=>t.id===id);const [name,setName]=useState(old?.name||'');const [players,setPlayers]=useState(old?.players||[]);const [player,setPlayer]=useState('');const [saving,setSaving]=useState(false);const linked=data.playerLinks.find(l=>l.teamId===old?.id);const [me,setMe]=useState(linked?.names.at(-1)??'');
-function add(){const n=player.trim();if(!n)return;if(players.some(p=>p.toLowerCase()===n.toLowerCase()))return notify({title:'Player already added',tone:'warning'});setPlayers([...players,n]);setPlayer('')}
-async function save(){if(!name.trim())return notify({title:'Enter a team name',tone:'warning'});setSaving(true);try{const team={id:old?.id||makeId(),name:name.trim(),players};await commit(d=>({...d,teams:old?d.teams.map(t=>t.id===old.id?team:t):[team,...d.teams],playerLinks:players.includes(me)?linkLocalPlayer(d.playerLinks,team.id,me):d.playerLinks}));notify({title:old?'Team updated':'Team saved',detail:team.name+' · '+team.players.length+' players',tone:'success'});router.back();}catch(e){notify({title:'Could not save team',detail:String(e),tone:'error'})}finally{setSaving(false)}}
-return <Screen><Back title={old?'Edit team':'Create team'}/><Card><Field label="Team name" value={name} onChangeText={setName} placeholder="Enter team name"/></Card><Card><Heading>Players</Heading><Field label="Player name" value={player} onChangeText={setPlayer} onSubmitEditing={add} placeholder="Enter a teammate name"/><Action label="Add player" icon="add" secondary onPress={add}/>{players.map((p,i)=><View style={s.between} key={p}><View style={{flex:1,gap:4}}><Body>{p}</Body>{me===p?<Body muted>✓ Linked to me</Body>:<Chip label="This is me" selected={false} onPress={()=>setMe(p)}/>}</View><Pressable accessibilityLabel={'Remove '+p} onPress={()=>setPlayers(players.filter((_,n)=>n!==i))}><Ionicons name="close-circle-outline" size={25} color={colors.pink}/></Pressable></View>)}{!!me&&<Body muted>Link {me} to your local profile. Earlier linked names for this squad will remain in your career.</Body>}</Card><Action label="Save team" disabled={saving} onPress={()=>void save()}/>{old&&<Action label="View player statistics" icon="stats-chart-outline" secondary onPress={()=>router.push({pathname:'/team-stats',params:{id:old.id}})}/>}</Screen>}
+const norm=(value:string)=>value.trim().toLowerCase();
+export default function TeamEditor(){
+ const {notify}=useFeedback(),{id}=useLocalSearchParams<{id?:string}>(),{data,commit}=useData();
+ const old=data.teams.find(t=>t.id===id),linked=data.playerLinks.find(l=>l.teamId===old?.id);
+ const [name,setName]=useState(old?.name||''),[players,setPlayers]=useState(old?.players||[]),[player,setPlayer]=useState(''),[saving,setSaving]=useState(false),[me,setMe]=useState(linked?.names.at(-1)??''),[search,setSearch]=useState(''),[bulk,setBulk]=useState(false),[editing,setEditing]=useState<string|null>(null),[rename,setRename]=useState(''),[removing,setRemoving]=useState<string|null>(null);
+ const related=data.tournaments.filter(t=>t.teams.some(x=>x.id===old?.id));
+ function add(){
+  const candidates=player.split(/[,\n]/).map(p=>p.trim()).filter(Boolean);
+  if(!candidates.length)return;
+  if(candidates.some(p=>p.length>100))return notify({title:'Player name is too long',tone:'warning'});
+  const known=new Set(players.map(norm)),next=[...players];let skipped=0;
+  for(const p of candidates){if(known.has(norm(p))){skipped++;continue}known.add(norm(p));next.push(p)}
+  if(next.length>100)return notify({title:'Maximum 100 players per local squad',tone:'warning'});
+  if(skipped)notify({title:next.length===players.length?'Players already added':'Players added',detail:skipped+' duplicate name(s) skipped.',tone:'info'});
+  setPlayers(next);setPlayer('');
+ }
+ function saveName(){
+  const next=rename.trim();
+  if(!editing||!next||next.length>100)return notify({title:'Enter a valid player name',tone:'warning'});
+  if(players.some(p=>p!==editing&&norm(p)===norm(next)))return notify({title:'Player already added',tone:'warning'});
+  setPlayers(list=>list.map(p=>p===editing?next:p));if(me===editing)setMe(next);setEditing(null);
+ }
+ async function save(){
+  if(!name.trim()||name.trim().length>70)return notify({title:'Enter a team name (up to 70 characters)',tone:'warning'});
+  setSaving(true);
+  try{const team={id:old?.id||makeId(),name:name.trim(),players};
+   await commit(d=>({...d,teams:old?d.teams.map(t=>t.id===old.id?team:t):[team,...d.teams],playerLinks:players.includes(me)?linkLocalPlayer(d.playerLinks,team.id,me):d.playerLinks}));
+   notify({title:old?'Team updated':'Team saved',detail:team.name+' · '+team.players.length+' players',tone:'success'});router.back();
+  }catch(e){notify({title:'Could not save team',detail:String(e),tone:'error'})}finally{setSaving(false)}
+ }
+ return <Screen><Back title={old?'Manage squad':'Create team'}/><Card><View style={s.row}><Badge team={{id:old?.id??'new',name:name||'Squad',players}} size={56}/><View style={{flex:1}}><Heading>{name.trim()||'Your local squad'}</Heading><Body muted>{players.length} players · Offline ready</Body></View></View><Field label="Team name" value={name} onChangeText={setName} maxLength={70} placeholder="Enter team name"/></Card>
+ <Card><View style={s.between}><Heading>Add players</Heading><Chip label={bulk?'One at a time':'Bulk add'} onPress={()=>{setBulk(v=>!v);setPlayer('')}} selected={bulk}/></View><Field label={bulk?'Player names (one per line or comma)':'Player name'} value={player} onChangeText={setPlayer} multiline={bulk} style={bulk?{minHeight:100,textAlignVertical:'top'}:undefined} maxLength={bulk?10100:100} onSubmitEditing={bulk?undefined:add} placeholder={bulk?'Arun, Kavin, Surya':'Enter a teammate name'}/><Action label={bulk?'Add players':'Add player'} icon="add" secondary onPress={add}/></Card>
+ <Card><View style={s.between}><Heading>Squad ({players.length})</Heading><Ionicons name="people-outline" size={22} color={colors.accent}/></View>{players.length>0&&<Field label="Find player" value={search} onChangeText={setSearch} placeholder="Search your squad"/>}{players.filter(p=>norm(p).includes(norm(search))).map(p=><View key={p} style={{gap:8,borderTopWidth:1,borderColor:'#E9DBF1',paddingVertical:8}}>
+ {editing===p?<><Field label="Edit player name" value={rename} onChangeText={setRename} maxLength={100}/><View style={s.row}><View style={{flex:1}}><Action label="Save name" onPress={saveName}/></View><View style={{flex:1}}><Action label="Cancel" onPress={()=>setEditing(null)} secondary/></View></View></>:<View style={s.row}><View style={{width:36,height:36,borderRadius:18,backgroundColor:'#E8DAF8',alignItems:'center',justifyContent:'center'}}><Text style={{fontWeight:'800',color:colors.accent}}>{p.charAt(0).toUpperCase()}</Text></View><View style={{flex:1,gap:4}}><Text style={s.label}>{p}</Text>{me===p?<Body muted>✓ Linked to me</Body>:<Pressable onPress={()=>setMe(p)}><Text style={{fontSize:12,fontWeight:'700',color:colors.accent}}>This is me</Text></Pressable>}</View><IconButton label={'Edit '+p} icon="create-outline" onPress={()=>{setEditing(p);setRename(p);setRemoving(null)}}/><IconButton label={'Remove '+p} icon="remove-circle-outline" onPress={()=>{setRemoving(p);setEditing(null)}}/></View>}
+ {removing===p&&<><Body>Remove {p} from future squad selections? Past scorecards stay unchanged.</Body><View style={s.row}><View style={{flex:1}}><Action label="Remove player" onPress={()=>{setPlayers(list=>list.filter(x=>x!==p));setRemoving(null);if(me===p)setMe('')}}/></View><View style={{flex:1}}><Action label="Cancel" secondary onPress={()=>setRemoving(null)}/></View></View></>}</View>)}
+ {!players.length&&<Body muted>Add your teammates now or enter their names while scoring.</Body>}{players.length>0&&!players.some(p=>norm(p).includes(norm(search)))&&<Body muted>No matching players.</Body>}
+ {!!me&&<Body muted>{me} is linked to your profile on save. Previous linked names remain in your local career history.</Body>}</Card>
+ <Action label="Save team" disabled={saving||editing!==null||removing!==null} onPress={()=>void save()}/>{old&&<Action label="View player statistics" icon="stats-chart-outline" secondary onPress={()=>router.push({pathname:'/team-stats',params:{id:old.id}})}/>}
+ {!!related.length&&<Card><Heading>Tournaments</Heading>{related.map(t=><Pressable key={t.id} accessibilityRole="button" onPress={()=>router.push({pathname:'/tournaments/[id]',params:{id:t.id}})} style={s.between}><Body>{t.name}</Body><Ionicons name="chevron-forward" color={colors.sub} size={18}/></Pressable>)}<Body muted>Refresh the squad inside a tournament to apply roster edits to future fixtures.</Body></Card>}</Screen>
+}

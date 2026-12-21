@@ -30,7 +30,7 @@ import {watchRouter} from './watch.ts';
 import {PersonalBackup,backupKeySchema,backupListSchema,backupPutSchema,type BackupRepository} from './backup.ts';
 import {clubPrefix} from '../../shared/cricket/types.ts';
 
-const API_VERSION = '0.12.0';
+const API_VERSION = '0.13.0';
 
 type Options = {
   repo: MatchRepository;
@@ -173,6 +173,13 @@ export function buildApp(options?: Options) {
   app.post('/api/v1/cricket/teams/:id/code', async (req, res) =>
     res.set('Cache-Control', 'no-store').json(await cr().rotate(res.locals.userId, parse(clubIdSchema, req.params.id)))
   );
+
+  app.post('/api/v1/cricket/teams/:id/rename', async (req,res) =>
+    res.set('Cache-Control','no-store').json(await cr().rename(res.locals.userId,parse(clubIdSchema,req.params.id),parse(createTeamSchema,req.body).name)));
+  app.post('/api/v1/cricket/teams/:id/remove-member', async (req,res) =>
+    res.set('Cache-Control','no-store').json(await cr().remove(res.locals.userId,parse(clubIdSchema,req.params.id),parse(z.object({memberId:idSchema}).strict(),req.body).memberId)));
+  app.post('/api/v1/cricket/teams/:id/leave', async (req,res) =>
+    res.set('Cache-Control','no-store').json(await cr().leave(res.locals.userId,parse(clubIdSchema,req.params.id))));
 
   app.post('/api/v1/matches', async (req, res) => {
     const p = parse(createMatchSchema, req.body);

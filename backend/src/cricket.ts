@@ -1,6 +1,6 @@
 import {createHmac,randomBytes,randomUUID} from 'node:crypto';
 import {derive,type MatchConfig,type Side} from '../../shared/scoring-engine/index.ts';
-import {clubPrefix,type ClubTeam,type CricketProfile,type PlayerPage,type CareerStats,type PlayerLink,type Performance} from '../../shared/cricket/types.ts';
+import {clubPrefix,type ClubTeam,type ClubTeamDetail,type CricketProfile,type PlayerPage,type CareerStats,type PlayerLink,type Performance} from '../../shared/cricket/types.ts';
 import {ApiError,type Row} from './collaboration.ts';
 
 export type ClubRow={id:string;name:string;owner_id:string};
@@ -15,6 +15,8 @@ export interface CricketRepository{
  createTeam(id:string,owner:string,name:string,hash:string):Promise<void>;
  joinTeam(userId:string,hash:string):Promise<string|null>;
  rotateCode(id:string,owner:string,hash:string):Promise<boolean>;
+ renameTeam(id:string,owner:string,name:string):Promise<boolean>;
+ removeMember(id:string,user:string):Promise<boolean>;
  completedMatchesFor(userId:string):Promise<Row[]>;
 }
 const ensure=(ok:unknown,status:number,message:string):void=>{if(!ok)throw new ApiError(status,message)};
@@ -65,7 +67,16 @@ export class Cricket{
  }
  async save(user:string,profile:CricketProfile){await this.repo.saveProfile(user,profile);return profile}
  async list(user:string){return Promise.all((await this.repo.teamsFor(user)).map(row=>this.summary(row,user)))}
- async team(user:string,id:string){const row=await this.row(id);const view=await this.summary(row,user);ensure(view.isMember,404,'Team not found');return view}
+ async team(user:string,id:string):Promise<ClubTeamDetail>{
+  const row=await this.row(id),roster=rosterLabels(await this.repo.roster(row.id));
+  const isMember=roster.some(m=>m.userId===user),isOwner=row.owner_id===user;
+  ensure(isMember,404,'Team not found');
+  return {id,name:row.name,players:roster.map(m=>m.scoreName),isOwner,isMember,...(isOwner?{members:roster.map(m=>({id:m.userId,scoreName:m.scoreName,isOwner:m.userId===row.owner_id}))}:{})};
+ }
+ async rename(user:string,id:string,name:string){const r=await this.row(id);ensure(r.owner_id===user,403,'Only the team owner can rename the team.');ensure(await this.repo.renameTeam(r.id,user,name),409,'Team changed. Try again.');return this.team(user,id)}
+ async remove(user:string,id:string,target:string){const r=await this.row(id);ensure(r.owner_id===user,403,'Only the team owner can remove members.');ensure(target!==r.owner_id,409,'The owner cannot be removed.');ensure((await this.repo.roster(r.id)).some(m=>m.userId===target),404,'Member not found.');ensure(await this.repo.removeMember(r.id,target),409,'Roster changed. Try again.');return this.team(user,id)}
+ async leave(user:string,id:string){const r=await this.row(id);ensure(r.owner_id!==user,409,'The owner cannot leave the team.');ensure(await this.repo.removeMember(r.id,user),404,'Team not found.');return {left:true}}
+
  async lookup(user:string,code:string){const r=await this.repo.getTeamByHash(this.hash(code));if(!r)throw new ApiError(404,'Invalid team code');return this.summary(r,user)}
  async create(user:string,name:string){await this.requireProfile(user);const id=randomUUID(),code=this.code();await this.repo.createTeam(id,user,name,this.hash(code));return {team:await this.team(user,clubPrefix+id),code}}
  async join(user:string,code:string){await this.requireProfile(user);const id=await this.repo.joinTeam(user,this.hash(code));if(!id)throw new ApiError(404,'Invalid team code');return this.team(user,clubPrefix+id)}

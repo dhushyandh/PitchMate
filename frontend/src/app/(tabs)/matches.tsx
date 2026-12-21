@@ -6,7 +6,7 @@ import {derive} from '../../../../shared/scoring-engine/index';
 import type {MatchFilter} from '../../../../shared/cricket/shared-match';
 import {SharedList} from '../../components/SharedList';
 import {useData} from '../../lib/data';
-import {Body,Chip,Empty,Heading,IconButton,Loading,MatchCard,Screen,Title,s} from '../../components/ui';
+import {Action,Body,Chip,Empty,Heading,IconButton,Loading,MatchCard,Screen,Title,s} from '../../components/ui';
 
 export default function Matches(){
   const {data,ready,error}=useData();
@@ -43,6 +43,7 @@ export default function Matches(){
                 <Chip key={f} label={f} selected={filter===f} onPress={()=>setFilter(f)}/>
               ))}
             </View>
+            <Action label="Tournaments" icon="trophy-outline" secondary onPress={()=>router.push('/tournaments')}/>
             <SharedList filter={filter}/>
             <Heading>{filter==='Completed'?'Completed matches':filter==='Live'?'Live matches':'Local matches'} ({visible.length})</Heading>
           </View>

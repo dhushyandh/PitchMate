@@ -1,0 +1,83 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {append,derive,undo,type Command,type Match,type Side} from '../scoring-engine/index.ts';
+import {createFixtureMatch,fixtureAccess,generateFixtures,hasDependentMatch,tournamentView,updateFixture,validateTournament,validSchedule,type Format,type Tournament} from './index.ts';
+const now='2026-12-21T10:00:00Z';
+const fixture=(format:Format='league',count=4):Tournament=>({id:' cup '.trim(),name:'Sunday Cup',format,teams:Array.from({length:count},(_,n)=>({id:'t'+n,name:'Team '+(n+1),players:['Alex','Ravi']})),overs:1,playersPerSide:2,ground:'Oval',createdAt:now,edits:{}});
+let sequence=0;
+function record(m:Match,c:Command){return append(m,c,'e'+(++sequence),now)}
+function innings(m:Match,runs:number[],allOut=false){
+ m=record(m,{type:'start',striker:'Alex',nonStriker:'Ravi',bowler:'Alex'});
+ for(const n of runs){if(derive(m).phase==='scoring')m=record(m,{type:'delivery',runs:n})}
+ if(allOut&&derive(m).phase==='scoring')m=record(m,{type:'delivery',runs:0,dismissal:'bowled'});
+ return m;
+}
+function result(t:Tournament,matches:Match[],key:string,a:number[],b:number[],battingFirst:Side=0,allOutFirst=false){
+ let m=createFixtureMatch(t,matches,key,battingFirst,now);
+ m=innings(m,a,allOutFirst);assert.equal(derive(m).phase,'innings-break');
+ m=innings(m,b);assert.equal(derive(m).phase,'completed');return m;
+}
+test('round robin pairs every team once, with no double-booked round or phantom bye fixture',()=>{
+ for(const count of [2,3,4,5,16]){
+  const t=fixture('league',count),fixtures=generateFixtures(t);validateTournament(t);
+  assert.equal(fixtures.length,count*(count-1)/2);
+  const pairs=new Set<string>(),rounds=new Map<number,Set<string>>();
+  for(const f of fixtures){assert.ok(f.a&&'teamId' in f.a&&f.b&&'teamId' in f.b);const ids=[f.a.teamId,f.b.teamId];pairs.add(ids.sort().join(':'));const used=rounds.get(f.round)??new Set();for(const id of ids){assert.ok(!used.has(id));used.add(id)}rounds.set(f.round,used)}
+  assert.equal(pairs.size,fixtures.length);assert.equal(new Set(fixtures.map(f=>f.matchId)).size,fixtures.length);
+ }
+});
+test('league points, NRR, player totals and repeated names use actual scorecards',()=>{
+ const t=fixture('league',2),key=generateFixtures(t)[0].key,m=result(t,[],key,[4],[5],0,true);
+ const v=tournamentView(t,[m]);assert.equal(v.completed,1);assert.equal(v.finished,true);
+ assert.equal(v.champion?.id,'t1');assert.equal(v.table[0].points,2);assert.equal(v.table[0].nrr,26);
+ assert.equal(v.table[1].losses,1);assert.equal(v.table[1].nrr,-26);
+ const alex=v.leaders.filter(l=>l.name==='Alex');assert.equal(alex.length,2);assert.equal(alex.find(l=>l.team.id==='t1')?.runs,5);assert.equal(alex.find(l=>l.team.id==='t1')?.wickets,1);assert.equal(alex.find(l=>l.team.id==='t1')?.matches,1);
+ assert.equal(v.leaders.reduce((sum,l)=>sum+l.runs,0),9);
+ assert.equal(tournamentView(t,[undo(m)]).completed,0);
+});
+test('batting first may be side 1 and standings do not reverse the winner',()=>{
+ const t=fixture('league',2),f=generateFixtures(t)[0],m=result(t,[],f.key,[1,1,1,1,1,1],[0,0,0,0,0,0],1);
+ const v=tournamentView(t,[m]);assert.equal(v.champion?.id,'t1');assert.equal(v.table[0].nrr,6);
+});
+test('tied and abandoned league matches share points; partial scorecard is excluded',()=>{
+ let t=fixture('league',2),f=generateFixtures(t)[0];
+ const tied=result(t,[],f.key,[1,1,1,1,1,1],[1,1,1,1,1,1]);
+ let v=tournamentView(t,[tied]);assert.equal(v.table[0].ties,1);assert.equal(v.table[0].points,1);assert.equal(v.table[1].nrr,0);
+ const partial=innings(createFixtureMatch(t,[],f.key,0,now),[4]);
+ t=updateFixture(t,[partial],f.key,{noResult:true});v=tournamentView(t,[partial]);assert.equal(v.fixtures[0].status,'no-result');assert.equal(v.table[0].points,1);assert.equal(v.table[0].noResults,1);assert.equal(v.table[0].nrr,null);assert.equal(v.leaders.length,0);assert.ok(fixtureAccess([t],[partial],partial.config.id).blocked);
+ assert.equal(tournamentView(t,[tied]).fixtures[0].status,'review');
+ t=updateFixture(t,[partial],f.key,{noResult:undefined});assert.equal(tournamentView(t,[partial]).fixtures[0].status,'live');
+});
+test('league + final seeds top two only after league completion and locks qualifying corrections',()=>{
+ const t=fixture('league-final',3),matches:Match[]=[];
+ assert.equal(tournamentView(t,matches).fixtures.at(-1)?.status,'waiting');
+ for(const f of generateFixtures(t).filter(f=>f.stage==='league'))matches.push(result(t,matches,f.key,[4],[5],0,true));
+ const v=tournamentView(t,matches),final=v.fixtures.at(-1)!;
+ assert.equal(final.status,'ready');assert.deepEqual(final.teams.map(t=>t?.id),v.table.slice(0,2).map(r=>r.team.id));
+ const m=createFixtureMatch(t,matches,final.key,0,now);assert.equal(createFixtureMatch(t,[...matches,m],final.key,1,now),m);
+ assert.ok(hasDependentMatch(tournamentView(t,[...matches,m]),matches[0].config.id.split('-').slice(-2).join('-')));
+ assert.ok(fixtureAccess([t],[...matches,m],matches[0].config.id).undoBlocked);
+});
+test('knockout byes advance without scorecards; a tie waits for a recorded on-field tiebreak',()=>{
+ let t=fixture('knockout',3),v=tournamentView(t,[]);
+ assert.equal(v.fixtures.filter(f=>f.status==='bye').length,1);assert.equal(v.total,2);
+ const semi=v.fixtures.find(f=>f.status==='ready')!;
+ const m=result(t,[],semi.key,[1,1,1,1,1,1],[1,1,1,1,1,1]);
+ v=tournamentView(t,[m]);assert.equal(v.fixtures.find(f=>f.key===semi.key)?.status,'tie-break');assert.equal(v.fixtures.at(-1)?.status,'waiting');
+ t=updateFixture(t,[m],semi.key,{tieWinnerId:semi.teams[0]!.id});v=tournamentView(t,[m]);assert.equal(v.fixtures.find(f=>f.key===semi.key)?.winnerId,semi.teams[0]!.id);assert.equal(v.fixtures.at(-1)?.status,'ready');assert.ok(fixtureAccess([t],[m],m.config.id).undoBlocked);
+ const final=result(t,[m],v.fixtures.at(-1)!.key,[4],[5],0,true);
+ v=tournamentView(t,[m,final]);assert.equal(v.finished,true);assert.ok(v.champion);assert.equal(v.completed,2);
+});
+test('invalid linked scorecards are excluded and schedules are validated, including leap days',()=>{
+ const t=fixture('league',2),f=generateFixtures(t)[0],m=result(t,[],f.key,[4],[5],0,true),bad={...m,config:{...m.config,overs:2}};
+ assert.equal(tournamentView(t,[bad]).fixtures[0].status,'review');assert.equal(tournamentView(t,[bad]).table[0].points,0);
+ assert.ok(fixtureAccess([t],[bad],bad.config.id).blocked);
+ assert.equal(validSchedule({date:'2028-02-29',time:'18:35'}),true);assert.equal(validSchedule({date:'2027-02-29'}),false);assert.equal(validSchedule({time:'15:00'}),false);
+ assert.throws(()=>updateFixture(t,[m],f.key,{date:'2026-12-99'}));
+ assert.throws(()=>createFixtureMatch({...t,archived:true},[],f.key,0,now));
+ assert.throws(()=>validateTournament({...t,teams:[t.teams[0],t.teams[0]]}));
+});
+test('NRR is unavailable if a chase ends with zero legal balls',()=>{
+ const t=fixture('league',2),key=generateFixtures(t)[0].key;let m=createFixtureMatch(t,[],key,0,now);m=innings(m,[0,0,0,0,0,0]);m=record(m,{type:'start',striker:'Alex',nonStriker:'Ravi',bowler:'Alex'});m=record(m,{type:'delivery',runs:0,extra:'wide'});
+ assert.equal(derive(m).phase,'completed');const v=tournamentView(t,[m]);assert.equal(v.table[0].points,2);assert.equal(v.table[0].nrr,null);assert.equal(v.table[1].nrr,null);
+});

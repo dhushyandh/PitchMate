@@ -1,3 +1,4 @@
+import type {Tournament} from '../../../shared/tournament/index.ts';
 import type {Event,MatchConfig,Team} from '../../../shared/scoring-engine/index.ts';
 import {EMPTY,normalizeData,type Data} from './local-data.ts';
 type Bind=string|number|null;
@@ -11,17 +12,19 @@ export const schema=`
  CREATE TABLE IF NOT EXISTS app_data (id INTEGER PRIMARY KEY CHECK(id=1), body TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS pm_meta (id INTEGER PRIMARY KEY CHECK(id=1),body TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS pm_teams (id TEXT PRIMARY KEY, position INTEGER NOT NULL, body TEXT NOT NULL);
+ CREATE TABLE IF NOT EXISTS pm_tournaments (id TEXT PRIMARY KEY, position INTEGER NOT NULL, body TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS pm_matches (id TEXT PRIMARY KEY, position INTEGER NOT NULL, config TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS pm_events (match_id TEXT NOT NULL, seq INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY(match_id,seq));
 `;
 export async function readRows(db:LocalSQL):Promise<Data|null>{
  const meta=await db.getFirstAsync<{body:string}>('SELECT body FROM pm_meta WHERE id=1');if(!meta)return null;
  const teams=await db.getAllAsync<{body:string}>('SELECT body FROM pm_teams ORDER BY position');
+ const tournaments=await db.getAllAsync<{body:string}>('SELECT body FROM pm_tournaments ORDER BY position');
  const matches=await db.getAllAsync<{id:string;config:string}>('SELECT id,config FROM pm_matches ORDER BY position');
  const events=await db.getAllAsync<{match_id:string;body:string}>('SELECT match_id,body FROM pm_events ORDER BY match_id,seq');
  const grouped=new Map<string,Event[]>();
  for(const e of events){const list=grouped.get(e.match_id)??[];list.push(JSON.parse(e.body));grouped.set(e.match_id,list)}
- return normalizeData({...JSON.parse(meta.body),teams:teams.map(x=>JSON.parse(x.body) as Team),matches:matches.map(x=>({config:JSON.parse(x.config) as MatchConfig,events:grouped.get(x.id)??[]}))});
+ return normalizeData({...JSON.parse(meta.body),teams:teams.map(x=>JSON.parse(x.body) as Team),tournaments:tournaments.map(x=>JSON.parse(x.body) as Tournament),matches:matches.map(x=>({config:JSON.parse(x.config) as MatchConfig,events:grouped.get(x.id)??[]}))});
 }
 export async function writeRows(db:LocalSQL,next:Data,previous:Data|null){
  const prior=previous??EMPTY;
@@ -35,6 +38,14 @@ export async function writeRows(db:LocalSQL,next:Data,previous:Data|null){
   for(const old of prior.teams)if(!ids.has(old.id))await db.runAsync('DELETE FROM pm_teams WHERE id=?',old.id);
   for(const [n,t] of next.teams.entries()){const old=olds.get(t.id);if(old?.t===t&&old.n===n)continue;
    await db.runAsync('INSERT INTO pm_teams(id,position,body) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET position=excluded.position,body=excluded.body',t.id,n,JSON.stringify(t));
+  }
+ }
+ if(!previous||next.tournaments!==prior.tournaments){
+  const olds=new Map(prior.tournaments.map((t,n)=>[t.id,{t,n}]));
+  const ids=new Set(next.tournaments.map(t=>t.id));
+  for(const old of prior.tournaments)if(!ids.has(old.id))await db.runAsync('DELETE FROM pm_tournaments WHERE id=?',old.id);
+  for(const [n,t] of next.tournaments.entries()){const old=olds.get(t.id);if(old?.t===t&&old.n===n)continue;
+   await db.runAsync('INSERT INTO pm_tournaments(id,position,body) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET position=excluded.position,body=excluded.body',t.id,n,JSON.stringify(t));
   }
  }
  if(previous&&next.matches===prior.matches)return;

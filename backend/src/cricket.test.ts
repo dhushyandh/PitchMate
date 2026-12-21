@@ -15,6 +15,8 @@ function fixture(){
   async teamsFor(u){return [...clubs.values()].filter(t=>members.get(t.id)?.has(u))},async roster(id){return [...(members.get(id)??[])].map(u=>({userId:u,displayName:profiles.get(u)!.displayName}))},
   async createTeam(id,owner,name,hash){clubs.set(id,{id,owner_id:owner,name,hash});members.set(id,new Set([owner]))},
   async joinTeam(u,h){const c=[...clubs.values()].find(c=>c.hash===h);if(!c)return null;members.get(c.id)!.add(u);return c.id},
+  async renameTeam(id,u,name){const c=clubs.get(id);if(!c||c.owner_id!==u)return false;c.name=name;return true},
+  async removeMember(id,u){return members.get(id)?.delete(u)??false},
   async rotateCode(id,u,h){const c=clubs.get(id);if(!c||c.owner_id!==u)return false;c.hash=h;return true},
   async completedMatchesFor(u){return [...rows.values()].filter(r=>r.player_links?.some(l=>l.userId===u))}
  };
@@ -83,4 +85,21 @@ test('the same registered account cannot participate on both sides',async()=>{
  const m=await f.req.post('/api/v1/matches').set(f.auth('A')).send({config:cfg,representativeSide:0});assert.equal(m.status,201);
  const r=await f.req.post('/api/v1/matches/overlap-match/events').set(f.auth('A')).send({eventId:'overlap',expectedVersion:m.body.version,scoringEpoch:m.body.scoringEpoch,command:{type:'start',striker:'Arun',nonStriker:'Guest',bowler:'Arun'}});
  assert.equal(r.status,400);assert.match(r.body.error,/both teams/);
+});
+test('only owners can rename or remove non-owners; members can leave without exposing membership ids',async()=>{
+ const f=fixture();await f.profile('A','Arun');await f.profile('B','Bala');await f.profile('C','Chetan');
+ const c=await f.create('A','Royal XI'),path=f.path+'/teams/'+encodeURIComponent(c.team.id);
+ await f.join('B',c.code);await f.join('C',c.code);
+ assert.equal((await f.req.get(path).set(f.auth('B'))).body.members,undefined);
+ assert.equal((await f.req.post(f.path+'/teams/lookup').set(f.auth('A')).send({code:c.code})).body.members,undefined);
+ const detail=await f.req.get(path).set(f.auth('A'));assert.equal(detail.body.members.length,3);
+ assert.equal((await f.req.post(path+'/rename').set(f.auth('B')).send({name:'Fake'})).status,403);
+ assert.equal((await f.req.post(path+'/rename').set(f.auth('A')).send({name:'New XI'})).body.name,'New XI');
+ assert.equal((await f.req.post(path+'/remove-member').set(f.auth('B')).send({memberId:'C'})).status,403);
+ assert.equal((await f.req.post(path+'/remove-member').set(f.auth('A')).send({memberId:'A'})).status,409);
+ assert.equal((await f.req.post(path+'/remove-member').set(f.auth('A')).send({memberId:'C'})).body.players.length,2);
+ assert.equal((await f.req.get(path).set(f.auth('C'))).status,404);
+ assert.equal((await f.req.post(path+'/leave').set(f.auth('A'))).status,409);
+ assert.equal((await f.req.post(path+'/leave').set(f.auth('B'))).status,200);
+ assert.equal((await f.get('B')).teams.length,0);
 });

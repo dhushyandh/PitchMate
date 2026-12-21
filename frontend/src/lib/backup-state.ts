@@ -18,6 +18,7 @@ export function records(data:Data):Map<string,BackupRecord>{
  const put=(record:BackupRecord)=>out.set(backupKey(record),record);
  for(const match of data.matches)put({kind:'match',match});
  for(const team of data.teams)put({kind:'team',team});
+ for(const tournament of data.tournaments)put({kind:'tournament',tournament});
  for(const link of data.playerLinks)put({kind:'identity',link});
  if(data.name.trim()||data.backup.markers['profile:local'])put({kind:'profile',name:data.name});
  return out;
@@ -32,9 +33,10 @@ export function recordAt(data:Data,key:string):BackupRecord|undefined{
  const idx=key.indexOf(':'),kind=key.slice(0,idx),id=key.slice(idx+1);
  if(kind==='match'){const match=findById(data.matches,id,m=>m.config.id);return match?{kind,match}:undefined}
  if(kind==='team'){const team=findById(data.teams,id,t=>t.id);return team?{kind,team}:undefined}
+ if(kind==='tournament'){const tournament=findById(data.tournaments,id,t=>t.id);return tournament?{kind,tournament}:undefined}
  if(kind==='identity'){const link=findById(data.playerLinks,id,l=>l.teamId);return link?{kind,link}:undefined}
 }
-const value=(r:BackupRecord|undefined)=>r?.kind==='match'?r.match:r?.kind==='team'?r.team:r?.kind==='identity'?r.link:r?.name;
+const value=(r:BackupRecord|undefined)=>r?.kind==='match'?r.match:r?.kind==='team'?r.team:r?.kind==='identity'?r.link:r?.kind==='tournament'?r.tournament:r?.name;
 export const sameReference=(a:BackupRecord|undefined,b:BackupRecord|undefined)=>value(a)===value(b);
 export function enableBackup(data:Data,ownerId:string):Data{
  if(data.backup.ownerId&&data.backup.ownerId!==ownerId)throw new Error('These records are connected to another account.');
@@ -44,7 +46,7 @@ export function enableBackup(data:Data,ownerId:string):Data{
 }
 export function markLocalChanges(prior:Data,next:Data):Data{
  if(!next.backup.ownerId||next.backup.ownerId!==prior.backup.ownerId||
-  (prior.matches===next.matches&&prior.teams===next.teams&&prior.playerLinks===next.playerLinks&&prior.name===next.name))return next;
+  (prior.matches===next.matches&&prior.teams===next.teams&&prior.tournaments===next.tournaments&&prior.playerLinks===next.playerLinks&&prior.name===next.name))return next;
  const changed:string[]=[];
  const compare=<T,>(kind:string,before:T[],after:T[],key:(item:T)=>string)=>{
   if(before===after)return;const old=new Map(before.map(item=>[key(item),item]));
@@ -52,6 +54,7 @@ export function markLocalChanges(prior:Data,next:Data):Data{
  };
  compare('match',prior.matches,next.matches,m=>m.config.id);
  compare('team',prior.teams,next.teams,t=>t.id);
+ compare('tournament',prior.tournaments,next.tournaments,t=>t.id);
  compare('identity',prior.playerLinks,next.playerLinks,l=>l.teamId);
  if(prior.name!==next.name)changed.push('profile:local');
  let markers=next.backup.markers;
@@ -80,9 +83,10 @@ export function importRemote(data:Data,owner:string,item:BackupItem,observed:Bac
  let next=data;const r=item.record;
  if(r.kind==='match')next={...data,matches:[r.match,...data.matches.filter(m=>m.config.id!==r.match.config.id)].sort((a,b)=>b.config.createdAt.localeCompare(a.config.createdAt))};
  if(r.kind==='team')next={...data,teams:[r.team,...data.teams.filter(t=>t.id!==r.team.id)]};
+ if(r.kind==='tournament')next={...data,tournaments:[r.tournament,...data.tournaments.filter(t=>t.id!==r.tournament.id)]};
  if(r.kind==='identity')next={...data,playerLinks:[r.link,...data.playerLinks.filter(l=>l.teamId!==r.link.teamId)]};
  if(r.kind==='profile')next={...data,name:r.name};
  return setMarker(next,item.key,item.version,false);
 }
-export const backupTitle=(r:BackupRecord)=>r.kind==='match'?r.match.config.teams.map(t=>t.name).join(' vs '):r.kind==='team'?r.team.name:r.kind==='identity'?'Squad identity: '+r.link.names.join(', '):'Local profile name';
+export const backupTitle=(r:BackupRecord)=>r.kind==='match'?r.match.config.teams.map(t=>t.name).join(' vs '):r.kind==='team'?r.team.name:r.kind==='identity'?'Squad identity: '+r.link.names.join(', '):r.kind==='tournament'?r.tournament.name:'Local profile name';
 export function pendingCount(data:Data){return Object.entries(data.backup.markers).filter(([k,m])=>m.dirty&&recordAt(data,k)).length}

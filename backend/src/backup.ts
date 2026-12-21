@@ -1,6 +1,7 @@
 import {z} from 'zod';
 import {ApiError} from './collaboration.ts';
 import {commandSchema,matchConfigSchema,teamSchema,idSchema,nameSchema} from './schemas.ts';
+import {validateTournament} from '../../shared/tournament/index.ts';
 import {derive,type Event} from '../../shared/scoring-engine/index.ts';
 import {backupKey,sameBackup,validBackupKey,type BackupRecord,type BackupItem,type BackupHead,type BackupPage} from '../../shared/backup/types.ts';
 
@@ -12,9 +13,12 @@ const eventSchema=z.object({id:idSchema,at:z.string().max(40)}).passthrough().su
  const {id,at,...command}=e;void id;void at;
  if(!localCommand.safeParse(command).success)ctx.addIssue({code:'custom',message:'Invalid local event'});
 }).transform(e=>e as Event);
+const fixtureEdit=z.object({date:z.string().max(10).optional(),time:z.string().max(5).optional(),ground:z.string().max(150).optional(),noResult:z.literal(true).optional(),tieWinnerId:idSchema.optional()}).strict();
+const tournamentSchema=z.object({id:z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),name:z.string().trim().min(1).max(70),format:z.enum(['league','league-final','knockout']),teams:z.array(localTeam).min(2).max(16),overs:z.number().int().min(1).max(100),playersPerSide:z.number().int().min(2).max(30),ground:z.string().max(150),createdAt:z.string().max(40),edits:z.record(z.string().max(30),fixtureEdit),archived:z.literal(true).optional()}).strict();
 const recordSchema=z.discriminatedUnion('kind',[
  z.object({kind:z.literal('match'),match:z.object({config:localConfig,events:z.array(eventSchema).max(8000)}).strict()}).strict(),
  z.object({kind:z.literal('team'),team:localTeam}).strict(),
+ z.object({kind:z.literal('tournament'),tournament:tournamentSchema}).strict(),
  z.object({kind:z.literal('identity'),link:z.object({teamId:idSchema,names:z.array(nameSchema).min(1).max(100)}).strict()}).strict(),
  z.object({kind:z.literal('profile'),name:z.string().max(100)}).strict()
 ]);
@@ -43,6 +47,7 @@ export class PersonalBackup {
  }
  async put(user:string,key:string,record:BackupRecord,expectedVersion:number):Promise<BackupItem>{
   if(backupKey(record)!==key||!validBackupKey(key))throw new ApiError(400,'Backup record does not match its key');
+  if(record.kind==='tournament'){try{validateTournament(record.tournament)}catch{throw new ApiError(400,'Invalid tournament fixture data')}}
   if(record.kind==='match'){
    if(new Set(record.match.events.map(e=>e.id)).size!==record.match.events.length)throw new ApiError(400,'Duplicate match event ID');
    try{derive(record.match)}catch{throw new ApiError(400,'Invalid recorded match history')}

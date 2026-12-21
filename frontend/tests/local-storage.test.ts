@@ -49,3 +49,12 @@ test('account binding and dirty backup revisions survive a SQLite reopen',async(
  assert.deepEqual(restored?.backup.markers['match:legacy'],{dirty:true,version:3});assert.equal(restored?.matches[0].events.length,2);
  db.close();
 });
+test('tournaments migrate alongside existing scorecards and persist independently',async()=>{
+ const db=new DatabaseSync(':memory:'),calls:string[]=[],a=adapter(db,calls);await a.execAsync(schema);
+ const prior=normalizeData({matches:[legacyMatch]});await writeRows(a,prior,null);
+ const tournament={id:'cup',name:'Cup',format:'league' as const,teams:legacyMatch.config.teams,overs:2,playersPerSide:3,ground:'',createdAt:'now',edits:{}};
+ const next={...prior,tournaments:[tournament]};calls.length=0;await writeRows(a,next,prior);
+ assert.equal(calls.length,1);assert.match(calls[0],/pm_tournaments/);assert.deepEqual(await readRows(a),next);
+ const archived={...next,tournaments:[{...tournament,archived:true as const}]};await writeRows(a,archived,next);assert.deepEqual(await readRows(a),archived);
+ db.close();
+});

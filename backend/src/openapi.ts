@@ -12,7 +12,7 @@ const errorResponse = (description: string) => ({
 
 const bearerSecurity = [{bearerAuth: []}];
 
-export function buildOpenApiSpec(version = '0.12.0') {
+export function buildOpenApiSpec(version = '0.13.0') {
   return {
     openapi: '3.1.0',
     info: {
@@ -192,7 +192,7 @@ export function buildOpenApiSpec(version = '0.12.0') {
         parameters:[{name:'key',in:'path',required:true,schema:{type:'string'}}],
         get:{tags:['Backup'],summary:'Read a private record',security:bearerSecurity,responses:{200:{description:'Record, version and last updated time'},404:errorResponse('Not found')}},
         put:{tags:['Backup'],summary:'Save a personal record with revision check',security:bearerSecurity,
-          requestBody:{required:true,content:{'application/json':{schema:{type:'object',required:['record','expectedVersion'],properties:{expectedVersion:{type:'integer',minimum:0},record:{type:'object',description:'One local match, squad, identity link or local profile name'}}}}}},
+          requestBody:{required:true,content:{'application/json':{schema:{type:'object',required:['record','expectedVersion'],properties:{expectedVersion:{type:'integer',minimum:0},record:{type:'object',description:'One local match, squad, tournament, identity link or local profile name'}}}}}},
           responses:{200:{description:'Saved record and version'},400:errorResponse('Invalid request'),409:errorResponse('Backup conflict')}}
       },
       '/watch/{id}': {get:{tags:['Public'],summary:'Read-only browser scorecard; requires viewer invite in URL fragment',parameters:[{name:'id',in:'path',required:true,schema:{type:'string'}}],responses:{200:{description:'Static viewer HTML; credential sent separately to spectator API'}}}},
@@ -315,6 +315,23 @@ export function buildOpenApiSpec(version = '0.12.0') {
           parameters: [{name: 'id', in: 'path', required: true, schema: {type: 'string'}}],
           responses: {'200': {description: 'New code'}, '403': errorResponse('Only the team owner can create a new code.'), '404': errorResponse('Team not found')}
         }
+      },
+      '/api/v1/cricket/teams/{id}/rename': {
+        post: {tags:['Cricket'],summary:'Rename a registered team (owner only)',security:bearerSecurity,
+          parameters:[{name:'id',in:'path',required:true,schema:{type:'string'}}],
+          requestBody:{required:true,content:{'application/json':{schema:{type:'object',required:['name'],properties:{name:{type:'string',maxLength:70}}}}}},
+          responses:{'200':{description:'Updated team'},'403':errorResponse('Owner required')}}
+      },
+      '/api/v1/cricket/teams/{id}/remove-member': {
+        post: {tags:['Cricket'],summary:'Remove a non-owner member (owner only)',security:bearerSecurity,
+          parameters:[{name:'id',in:'path',required:true,schema:{type:'string'}}],
+          requestBody:{required:true,content:{'application/json':{schema:{type:'object',required:['memberId'],properties:{memberId:{type:'string'}}}}}},
+          responses:{'200':{description:'Updated roster'},'403':errorResponse('Owner required'),'409':errorResponse('Cannot remove owner')}}
+      },
+      '/api/v1/cricket/teams/{id}/leave': {
+        post: {tags:['Cricket'],summary:'Leave a team as a non-owner member',security:bearerSecurity,
+          parameters:[{name:'id',in:'path',required:true,schema:{type:'string'}}],
+          responses:{'200':{description:'Membership removed'},'409':errorResponse('Owner cannot leave')}}
       },
       '/api/v1/matches': {
         post: {
