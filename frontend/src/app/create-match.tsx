@@ -31,6 +31,14 @@ export default function CreateMatch(){
  function select(value:string,which:Side){if(which===0){setA(value);setAID('')}else{setB(value);setBID('')}}
  function pick(t:Team,which:Side){if(which===0){setA(t.name);setAID(t.id)}else{setB(t.name);setBID(t.id)}}
 
+ function toTeam(found:Team|undefined,fallbackName:string):Team{
+  if(!found)return {id:id(),name:fallbackName,players:[]};
+  const clean:Team={id:found.id,name:found.name,players:[...found.players]};
+  if(found.captain)clean.captain=found.captain;
+  if(found.keeper)clean.keeper=found.keeper;
+  return clean;
+ }
+
  const teamALabel=a.trim()||'Team A';
  const teamBLabel=b.trim()||'Team B';
 
@@ -42,7 +50,7 @@ export default function CreateMatch(){
    }
    const cfg:MatchConfig={
     id:id(),
-    teams:[available.find(t=>t.id===aID)||{id:id(),name:a.trim(),players:[]},available.find(t=>t.id===bID)||{id:id(),name:b.trim(),players:[]}],
+    teams:[toTeam(available.find(t=>t.id===aID),a.trim()),toTeam(available.find(t=>t.id===bID),b.trim())],
     overs:Number(overs),
     playersPerSide:11,
     ground:'',
