@@ -2,6 +2,7 @@ import {timingSafeEqual} from 'node:crypto';
 import express, {type Router} from 'express';
 import {logger} from '../../logger.ts';
 import type {AppCache} from '../../core/cache.ts';
+import type {RealtimeBus} from '../../core/realtime.ts';
 import type {RequestMetrics} from '../../core/metrics.ts';
 
 function tokensEqual(a: string, b: string): boolean {
@@ -16,6 +17,7 @@ export function createHealthRouter(options: {
   readyCheck?: () => Promise<void>;
   metrics: RequestMetrics;
   appCache?: AppCache;
+  realtimeBus?: RealtimeBus;
   enableMetrics: boolean;
   metricsToken: string | null;
 }): Router {
@@ -54,7 +56,8 @@ export function createHealthRouter(options: {
       res.set('Cache-Control', 'no-store').json({
         version: options.version,
         ...options.metrics.snapshot(),
-        ...(options.appCache ? {cache: options.appCache.getStats()} : {})
+        ...(options.appCache ? {cache: options.appCache.getStats()} : {}),
+        ...(options.realtimeBus ? {realtime: options.realtimeBus.stats()} : {})
       });
     });
   }

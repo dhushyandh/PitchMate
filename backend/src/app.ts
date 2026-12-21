@@ -9,6 +9,7 @@ import {Cricket, type CricketRepository} from './cricket.ts';
 import {LiveTournaments, type LiveRepository} from './live-tournament.ts';
 import {createCachedAuthenticator} from './core/auth-cache.ts';
 import {AppCache, MemoryCacheStore, type CacheStore} from './core/cache.ts';
+import {LocalRealtimeBus, type RealtimeBus} from './core/realtime.ts';
 import {RequestMetrics} from './core/metrics.ts';
 import {accessLoggerMiddleware, errorHandler, requestIdMiddleware, requireAuth} from './middleware.ts';
 import {createDocsRouter} from './openapi.ts';
@@ -24,7 +25,7 @@ import {createPublicTournamentsRouter, createTournamentsRouter} from './modules/
 import {createBackupsRouter} from './modules/backups/routes.ts';
 import {createSpectatorsRouter} from './modules/spectators/routes.ts';
 
-const API_VERSION = '0.16.0';
+const API_VERSION = '0.17.0';
 
 type Options = {
   repo: MatchRepository;
@@ -35,6 +36,7 @@ type Options = {
   liveRepo?: LiveRepository;
   readyCheck?: () => Promise<void>;
   cache?: CacheStore;
+  realtimeBus?: RealtimeBus;
   env?: NodeJS.ProcessEnv;
 };
 
@@ -49,6 +51,7 @@ export function buildApp(options?: Options) {
   const readyCheck = options?.readyCheck ?? prod?.ping;
   const cache = options?.cache ?? new MemoryCacheStore();
   const appCache = new AppCache(cache);
+  const realtimeBus = options?.realtimeBus ?? new LocalRealtimeBus();
   const metrics = new RequestMetrics();
 
   const live = deps?.liveRepo ? new LiveTournaments(deps.liveRepo, deps.pepper) : null;
@@ -107,6 +110,7 @@ export function buildApp(options?: Options) {
       readyCheck,
       metrics,
       appCache,
+      realtimeBus,
       enableMetrics: config.enableMetrics,
       metricsToken: config.metricsToken
     })
@@ -117,8 +121,8 @@ export function buildApp(options?: Options) {
   );
   app.use('/watch', watchRouter());
   app.use('/tournament', tournamentWatchRouter());
-  app.use('/api/v1/public/tournaments', createPublicTournamentsRouter(live, appCache));
-  app.use('/api/v1/public/matches', createSpectatorsRouter(collab, invitesLimiter));
+  app.use('/api/v1/public/tournaments', createPublicTournamentsRouter(live, appCache, realtimeBus));
+  app.use('/api/v1/public/matches', createSpectatorsRouter(collab, invitesLimiter, realtimeBus));
 
   // Authenticated API boundary
   app.use('/api/v1', (_req, res, next) => {
@@ -137,11 +141,11 @@ export function buildApp(options?: Options) {
 
   // Domain modules
   app.use('/api/v1/backups', createBackupsRouter(backup));
-  app.use('/api/v1/live-tournaments', createTournamentsRouter(live, invitesLimiter, appCache));
+  app.use('/api/v1/live-tournaments', createTournamentsRouter(live, invitesLimiter, appCache, realtimeBus));
   app.use('/api/v1/cricket', createPlayersRouter(cricket));
   app.use('/api/v1/cricket/teams', createTeamsRouter(cricket, invitesLimiter));
   app.use('/api/v1/matches', createMatchesRouter(collab, cricket, invitesLimiter));
-  app.use('/api/v1/matches', createScoringRouter(collab, appCache));
+  app.use('/api/v1/matches', createScoringRouter(collab, appCache, realtimeBus));
 
   app.use((_req, res) => res.status(404).json({error: 'Not found'}));
   app.use(errorHandler);
