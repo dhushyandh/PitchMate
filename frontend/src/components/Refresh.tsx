@@ -3,6 +3,7 @@ import {Animated,Platform,RefreshControl,View} from 'react-native';
 import {useFocusEffect} from 'expo-router';
 import {useData} from '../lib/data';
 import {useFeedback,useReducedMotion} from './Feedback';
+import {useTheme} from '../lib/theme';
 
 type Listener=()=>Promise<unknown>|void;
 const active=new Set<Listener>();
@@ -47,13 +48,15 @@ export function usePull(enabled=true){
  return {refreshControl:<RefreshControl refreshing={busy} onRefresh={()=>void refresh()} tintColor="#7642B9" colors={['#7642B9']}/>};
 }
 export function Skeleton(){
+ const {palette,isDark}=useTheme();
  const [opacity]=useState(()=>new Animated.Value(.65)),reduced=useReducedMotion();
  useEffect(()=>{
   if(reduced)return;
   const loop=Animated.loop(Animated.sequence([.35,.95].map(toValue=>Animated.timing(opacity,{toValue,duration:650,useNativeDriver:Platform.OS!=='web',isInteraction:false}))));
   loop.start();return()=>loop.stop();
  },[opacity,reduced]);
- return <Animated.View accessible accessibilityLabel="Loading" style={{opacity,padding:18,borderRadius:24,gap:14,backgroundColor:'#FFFFFFBC'}}>
- <View style={{flexDirection:'row',alignItems:'center',gap:12}}><View style={{backgroundColor:'#DCC9EE',width:48,height:48,borderRadius:24}}/><View style={{flex:1,gap:9}}>{[65,38].map(n=><View key={n} style={{backgroundColor:'#DCC9EE',height:12,borderRadius:9,width:n===65?'65%':'38%'}}/>)}</View></View>
- <View style={{backgroundColor:'#E9DCF5',height:60,borderRadius:16}}/></Animated.View>
+ const bar=isDark?'#35254C':'#DCC9EE';
+ return <Animated.View accessible accessibilityLabel="Loading" style={{opacity,padding:18,borderRadius:24,gap:14,backgroundColor:palette.card,borderWidth:1,borderColor:palette.cardBorder}}>
+ <View style={{flexDirection:'row',alignItems:'center',gap:12}}><View style={{backgroundColor:bar,width:48,height:48,borderRadius:24}}/><View style={{flex:1,gap:9}}>{[65,38].map(n=><View key={n} style={{backgroundColor:bar,height:12,borderRadius:9,width:n===65?'65%':'38%'}}/>)}</View></View>
+ <View style={{backgroundColor:palette.chipBg,height:60,borderRadius:16}}/></Animated.View>
 }

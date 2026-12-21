@@ -22,7 +22,6 @@ export default function CreateMatch(){
  const [a,setA]=useState('');const [b,setB]=useState('');
  const [aID,setAID]=useState('');const [bID,setBID]=useState('');
  const [overs,setOvers]=useState('10');const [custom,setCustom]=useState(false);
- const [players,setPlayers]=useState('11');const [ground,setGround]=useState('');
  const [batting,setBatting]=useState<Side>(0);const [saving,setSaving]=useState(false);
  const available:Team[]=[...data.teams,...(online&&session?[...clubs.teams,...(opponent&&!clubs.teams.some(t=>t.id===opponent.id)?[opponent]:[])]:[])];
 
@@ -31,19 +30,22 @@ export default function CreateMatch(){
  async function findOpponent(){if(!session||lookupLock.current)return;if(!/^[A-Fa-f0-9]{12}$/.test(code.trim())){notify({title:'Enter a valid team code',tone:'warning'});return}lookupLock.current=true;setFinding(true);try{const t=await api<ClubTeam>('/cricket/teams/lookup',{method:'POST',token:session.access_token,body:{code:code.trim()}});setOpponent(t);pick(t,repSide===0?1:0);notify({title:'Registered opponent selected',detail:t.name,tone:'success'})}catch(e){notify({title:'Team not found',detail:e instanceof Error?e.message:String(e),tone:'error'})}finally{lookupLock.current=false;setFinding(false)}}
  function select(value:string,which:Side){if(which===0){setA(value);setAID('')}else{setB(value);setBID('')}}
  function pick(t:Team,which:Side){if(which===0){setA(t.name);setAID(t.id)}else{setB(t.name);setBID(t.id)}}
+
+ const teamALabel=a.trim()||'Team A';
+ const teamBLabel=b.trim()||'Team B';
+
  async function save(){
   try{
-   const opponentScore=Number(targetText.trim());
-   const parsedTarget=chaseOnly?opponentScore+1:undefined;
-   if(chaseOnly&&(!targetText.trim()||!Number.isInteger(opponentScore)||opponentScore<0||opponentScore>1999)){
-    throw new Error('Enter the opponent’s completed score (e.g. 85).');
+   const parsedTarget=chaseOnly?Number(targetText.trim()):undefined;
+   if(chaseOnly&&(!targetText.trim()||!Number.isInteger(parsedTarget)||parsedTarget!<1||parsedTarget!>2000)){
+    throw new Error('Enter a valid target score (e.g. 86).');
    }
    const cfg:MatchConfig={
     id:id(),
     teams:[available.find(t=>t.id===aID)||{id:id(),name:a.trim(),players:[]},available.find(t=>t.id===bID)||{id:id(),name:b.trim(),players:[]}],
     overs:Number(overs),
-    playersPerSide:Number(players),
-    ground:ground.trim(),
+    playersPerSide:11,
+    ground:'',
     battingFirst:ourInnings?0:batting,
     createdAt:new Date().toISOString(),
     ...(chaseOnly?{initialTarget:parsedTarget}:battingOnly?{battingOnly:true as const}:{})
@@ -64,23 +66,22 @@ export default function CreateMatch(){
    notify({title:'Check match details',detail:e instanceof Error?e.message:String(e),tone:'error'});
   }finally{setSaving(false)}
  }
+
  return (
   <Screen compact footer={<Action label="Create match" disabled={saving} onPress={()=>void save()}/>}>
    <Back title="Create match"/>
    <Card>
     <Heading>What are you scoring?</Heading>
-    <View style={{gap:8}}>
-     <Chip label="Both teams" selected={!ourInnings} onPress={()=>selectScope('full')}/>
-     <Chip label="Our batting innings" selected={ourInnings} onPress={()=>selectScope('bat-first')}/>
+    <View style={[s.row,{flexWrap:'wrap',gap:8}]}>
+     <Chip label="Both teams" selected={scope==='full'} onPress={()=>selectScope('full')}/>
+     <Chip label="1st innings" selected={battingOnly} onPress={()=>selectScope('bat-first')}/>
+     <Chip label="2nd innings" selected={chaseOnly} onPress={()=>selectScope('chase')}/>
     </View>
-    {ourInnings&&<><Body muted>When are you batting?</Body><View style={s.row}>
-     <Chip label="First" selected={battingOnly} onPress={()=>selectScope('bat-first')}/>
-     <Chip label="Second" selected={chaseOnly} onPress={()=>selectScope('chase')}/>
-    </View>{battingOnly&&<Body muted>Score your innings now. Enter the opposition’s final total when the match ends.</Body>}</>}
+    {battingOnly&&<Body muted>Score your innings now. Enter the opposition’s final total when the match ends.</Body>}
     {chaseOnly&&(
      <>
       <Body muted>Score only your batting innings. Pitchmate automatically tracks runs needed, balls left, required rate, and match result.</Body>
-      <Field label="Opponent’s final score" value={targetText} onChangeText={setTargetText} keyboardType="number-pad" placeholder="e.g. 85"/>{targetText.trim()&&Number.isInteger(Number(targetText))&&Number(targetText)>=0&&Number(targetText)<2000&&<Heading>Target to win: {Number(targetText)+1}</Heading>}
+      <Field label="Target score" value={targetText} onChangeText={setTargetText} keyboardType="number-pad" placeholder="e.g. 86"/>
      </>
     )}
    </Card>
@@ -124,14 +125,13 @@ export default function CreateMatch(){
      <Chip label="Custom" selected={custom} onPress={()=>setCustom(true)}/>
     </View>
     {custom&&<Field label="Overs" keyboardType="number-pad" value={overs} onChangeText={setOvers}/>}
-    <Field label="Players per team" value={players} onChangeText={setPlayers} keyboardType="number-pad"/>
-    <Field label="Ground (optional)" value={ground} onChangeText={setGround} placeholder="Enter ground"/>
    </Card>
    {!ourInnings&&(
     <Card>
      <Heading>Toss / batting first</Heading>
      <View style={{gap:8}}>
-      {([0,1] as const).map(side=><Chip key={side} label={side===0?a||'Team A':b||'Team B'} selected={batting===side} onPress={()=>setBatting(side)}/>)}
+      <Chip label={teamALabel} selected={batting===0} onPress={()=>setBatting(0)}/>
+      <Chip label={teamBLabel} selected={batting===1} onPress={()=>setBatting(1)}/>
      </View>
     </Card>
    )}
@@ -139,8 +139,8 @@ export default function CreateMatch(){
     <Card>
      <Heading>Scoring access</Heading>
      <Body>Which team do you represent?</Body>
-     <Chip label={a||'Team A'} selected={repSide===0} onPress={()=>setRepSide(0)}/>
-     <Chip label={b||'Team B'} selected={repSide===1} onPress={()=>setRepSide(1)}/>
+     <Chip label={teamALabel} selected={repSide===0} onPress={()=>setRepSide(0)}/>
+     <Chip label={teamBLabel} selected={repSide===1} onPress={()=>setRepSide(1)}/>
     </Card>
    )}
   </Screen>

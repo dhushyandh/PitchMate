@@ -1,7 +1,8 @@
 import {useState} from 'react';
 import {Pressable,Text} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import {Back,Body,Card,Heading,Screen,colors,s} from '../components/ui';
+import {Back,Body,Card,Heading,Screen,s} from '../components/ui';
+import {useTheme} from '../lib/theme';
 const questions=[
  {title:'Can I score without internet?',answer:'Yes. Create a local match, enter both team names, select overs and start scoring. The scorecard is saved on this device. Shared matches, registered teams and verified career records need internet.'},
  {title:'Do I need to create a team?',answer:'No. Enter team and player names directly during scoring, or select an existing team to reuse its roster.'},
@@ -13,6 +14,7 @@ const questions=[
  {title:'How can I share my result?',answer:'Open the finished scorecard and tap Share. Choose a match result, scorecard or player-award poster, then save or share the image.'},
 ];
 export default function Help(){
+ const {palette}=useTheme();
  const [selected,setSelected]=useState<number|null>(0);
- return <Screen compact><Back title="Scoring guide"/><Heading>How Pitchmate works</Heading>{questions.map((item,i)=><Card key={item.title} style={{gap:10}}><Pressable accessibilityRole="button" accessibilityState={{expanded:selected===i}} onPress={()=>setSelected(n=>n===i?null:i)} style={s.row}><Text style={[s.label,{flex:1}]}>{item.title}</Text><Ionicons name={selected===i?'chevron-up':'chevron-down'} size={19} color={colors.accent}/></Pressable>{selected===i&&<Body>{item.answer}</Body>}</Card>)}</Screen>;
+ return <Screen compact><Back title="Scoring guide"/><Heading>How Pitchmate works</Heading>{questions.map((item,i)=><Card key={item.title} style={{gap:10}}><Pressable accessibilityRole="button" accessibilityState={{expanded:selected===i}} onPress={()=>setSelected(n=>n===i?null:i)} style={s.row}><Text style={[s.label,{color:palette.ink,flex:1}]}>{item.title}</Text><Ionicons name={selected===i?'chevron-up':'chevron-down'} size={19} color={palette.accent}/></Pressable>{selected===i&&<Body>{item.answer}</Body>}</Card>)}</Screen>;
 }

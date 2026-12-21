@@ -2,9 +2,9 @@ import {useCloud} from '../../lib/cloud';
 import {recentMatches} from '../../lib/recent';
 import {RecentRow} from '../../components/Highlights';
 import {usePull} from '../../components/Refresh';
-import {useMemo,useState} from 'react';
+import {useCallback,useMemo,useRef,useState} from 'react';
 import {FlatList,View} from 'react-native';
-import {router,useLocalSearchParams} from 'expo-router';
+import {router,useFocusEffect,useLocalSearchParams} from 'expo-router';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {derive} from '../../../../shared/scoring-engine/index';
 import type {MatchFilter} from '../../../../shared/cricket/shared-match';
@@ -20,6 +20,10 @@ export default function Matches(){
   const {data,ready,error}=useData();
   const [filter,setFilter]=useState<MatchFilter>('All');
   const {bottom}=useSafeAreaInsets();
+  const listRef=useRef<FlatList<{match:typeof data.matches[number];state:ReturnType<typeof derive>}>>(null);
+  useFocusEffect(useCallback(()=>{
+    listRef.current?.scrollToOffset({offset:0,animated:false});
+  },[]));
   const visible=useMemo(()=>{
     return recentMatches(data.matches)
       .map(match=>({match,state:derive(match)}))
@@ -31,7 +35,7 @@ export default function Matches(){
 
   return (
     <Screen scroll={false}>
-      <FlatList {...pull}
+      <FlatList ref={listRef} {...pull}
         data={shared?[]:visible}
         keyExtractor={item=>item.match.config.id}
         initialNumToRender={6}

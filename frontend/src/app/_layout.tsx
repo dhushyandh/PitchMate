@@ -1,6 +1,5 @@
 import {useEffect} from 'react';
 import {Stack} from 'expo-router';
-import {StatusBar} from 'expo-status-bar';
 import {useFonts} from 'expo-font';
 import {PlusJakartaSans_400Regular} from '@expo-google-fonts/plus-jakarta-sans/400Regular';
 import {PlusJakartaSans_600SemiBold} from '@expo-google-fonts/plus-jakarta-sans/600SemiBold';
@@ -9,13 +8,37 @@ import * as SplashScreen from 'expo-splash-screen';
 import {CloudProvider} from '../lib/cloud';
 import {BackupProvider} from '../lib/backup';
 import {DataProvider} from '../lib/data';
+import {ThemeProvider,useTheme} from '../lib/theme';
 import {FeedbackProvider} from '../components/Feedback';
 import {ShareStudioProvider} from '../lib/share-studio';
+import {installNavigationGuard} from '../lib/nav-guard';
+
+installNavigationGuard();
 void SplashScreen.preventAutoHideAsync().catch(()=>{});
 SplashScreen.setOptions({duration:320,fade:true});
+
+function RootStack(){
+  const {palette}=useTheme();
+  return <Stack screenOptions={{headerShown:false,contentStyle:{backgroundColor:palette.bg}}}/>;
+}
+
 export default function Root(){
- const [loaded,error]=useFonts({PlusJakartaSans_400Regular,PlusJakartaSans_600SemiBold,PlusJakartaSans_800ExtraBold});
- useEffect(()=>{if(loaded||error)void SplashScreen.hideAsync().catch(()=>{})},[loaded,error]);
- if(!loaded&&!error)return null;
- return <CloudProvider><DataProvider><BackupProvider><FeedbackProvider><ShareStudioProvider><StatusBar style="dark"/><Stack screenOptions={{headerShown:false,contentStyle:{backgroundColor:'#F1E8FF'}}}/></ShareStudioProvider></FeedbackProvider></BackupProvider></DataProvider></CloudProvider>
+  const [loaded,error]=useFonts({PlusJakartaSans_400Regular,PlusJakartaSans_600SemiBold,PlusJakartaSans_800ExtraBold});
+  useEffect(()=>{if(loaded||error)void SplashScreen.hideAsync().catch(()=>{})},[loaded,error]);
+  if(!loaded&&!error)return null;
+  return (
+    <CloudProvider>
+      <DataProvider>
+        <ThemeProvider>
+          <BackupProvider>
+            <FeedbackProvider>
+              <ShareStudioProvider>
+                <RootStack/>
+              </ShareStudioProvider>
+            </FeedbackProvider>
+          </BackupProvider>
+        </ThemeProvider>
+      </DataProvider>
+    </CloudProvider>
+  );
 }

@@ -4,7 +4,8 @@ import {router} from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {LinearGradient} from 'expo-linear-gradient';
 import {BrandLockup} from '../components/Brand';
-import {Action,Body,Card,Field,Heading,Loading,Screen,colors} from '../components/ui';
+import {Action,Body,Card,Field,Heading,Loading,Screen} from '../components/ui';
+import {useTheme} from '../lib/theme';
 import {useFeedback} from '../components/Feedback';
 import {useCloud} from '../lib/cloud';
 import {useData} from '../lib/data';
@@ -19,6 +20,7 @@ export default function Onboarding(){
  const {data,ready,error,commit}=useData();
  const {configured,session,loading,signIn,signingIn}=useCloud();
  const {notify}=useFeedback();
+ const {palette}=useTheme();
  const [draft,setName]=useState<string|null>(null),[busy,setBusy]=useState(false);
  const name=draft??data.name;
  const lock=useRef(false);
@@ -54,7 +56,7 @@ export default function Onboarding(){
     <Text style={{color:'#F2E6FF',fontSize:13,lineHeight:19,maxWidth:250}}>Score every ball. Keep your cricket story.</Text>
    </LinearGradient>
   </ImageBackground>
-  <View style={{flexDirection:'row',gap:7}}>{benefits.map(b=><View key={b.title} style={{flex:1,backgroundColor:'#FFF9',borderRadius:17,padding:11,alignItems:'center',gap:6}}><Ionicons name={b.icon} size={21} color={colors.accent}/><Text style={{fontSize:11,fontWeight:'700',color:colors.ink,textAlign:'center'}}>{b.title}</Text></View>)}</View>
+  <View style={{flexDirection:'row',gap:7}}>{benefits.map(b=><View key={b.title} style={{flex:1,backgroundColor:palette.card,borderColor:palette.cardBorder,borderWidth:1,borderRadius:17,padding:11,alignItems:'center',gap:6}}><Ionicons name={b.icon} size={21} color={palette.accent}/><Text style={{fontSize:11,fontWeight:'700',color:palette.ink,textAlign:'center'}}>{b.title}</Text></View>)}</View>
   <Card><Heading>Let’s get started</Heading><Field label="Your name (optional)" value={name} onChangeText={setName} maxLength={70} placeholder="Enter your name" editable={!busy}/>
    {!session&&<Action label={signingIn?'Connecting…':'Continue with Google'} icon="logo-google" disabled={busy||loading||!configured||signingIn} onPress={()=>void google()}/>}
    <Action label={session?'Continue to Pitchmate':'Continue offline'} icon={session?'arrow-forward':'phone-portrait-outline'} secondary={!session&&configured} disabled={busy||signingIn} onPress={()=>void continueLocal()}/>

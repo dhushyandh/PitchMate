@@ -3,6 +3,7 @@ import {FlatList,KeyboardAvoidingView,Modal,Platform,Pressable,Text,TextInput,Vi
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {oversText,runRate,type Bowler} from '../../../shared/scoring-engine/index';
 import {colors,Heading,s} from './ui';
+import {useTheme} from '../lib/theme';
 
 type PlayerPickerProps = {
   label: string;
@@ -27,6 +28,7 @@ export function PlayerPickerField({
   excludeNames = [],
   placeholder
 }: PlayerPickerProps) {
+  const {palette,isDark} = useTheme();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
 
@@ -97,7 +99,7 @@ export function PlayerPickerField({
 
   return (
     <View style={{gap: 6}}>
-      <Text style={s.label}>{label}</Text>
+      <Text style={[s.label,{color:palette.ink}]}>{label}</Text>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Select ${label}`}
@@ -106,8 +108,8 @@ export function PlayerPickerField({
           setOpen(true);
         }}
         style={({pressed}) => ({
-          backgroundColor: 'rgba(255,255,255,0.78)',
-          borderColor: '#FFFFFF',
+          backgroundColor: palette.fieldBg,
+          borderColor: palette.fieldBorder,
           borderWidth: 1,
           borderRadius: 17,
           minHeight: 52,
@@ -126,37 +128,37 @@ export function PlayerPickerField({
             flex: 1,
             fontSize: 15,
             fontWeight: value ? '700' : '500',
-            color: value ? colors.ink : '#75667E'
+            color: value ? palette.ink : palette.placeholder
           }}
         >
           {value || placeholder || (mode === 'bowler' ? 'Tap to select bowler' : 'Tap to select batter')}
         </Text>
         {mode === 'bowler' && selectedStats && selectedStats.balls > 0 && (
-          <Text style={{fontSize: 12, fontWeight: '700', color: colors.accent, fontVariant: ['tabular-nums']}}>
+          <Text style={{fontSize: 12, fontWeight: '700', color: palette.accent, fontVariant: ['tabular-nums']}}>
             {`${oversText(selectedStats.balls)} - ${selectedStats.runs} - ${selectedStats.wickets} - ${runRate(selectedStats.runs, selectedStats.balls)}`}
           </Text>
         )}
-        <Ionicons name="chevron-down" size={18} color={colors.accent} />
+        <Ionicons name="chevron-down" size={18} color={palette.accent} />
       </Pressable>
 
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
-        <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':'height'} style={{flex: 1, justifyContent: 'flex-end', backgroundColor: '#24133366'}}>
+        <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':'height'} style={{flex: 1, justifyContent: 'flex-end', backgroundColor: isDark ? '#090412CC' : '#24133366'}}>
           <Pressable style={{flex: 1}} onPress={() => setOpen(false)} />
           <View
             style={{
               maxHeight: '78%',
-              backgroundColor: '#F8EFFD',
+              backgroundColor: isDark ? '#1A1127' : '#F8EFFD',
               borderTopLeftRadius: 28,
               borderTopRightRadius: 28,
               padding: 18,
               gap: 12
             }}
           >
-            <View style={{alignSelf: 'center', width: 38, height: 4, borderRadius: 2, backgroundColor: '#CEC0DB'}} />
+            <View style={{alignSelf: 'center', width: 38, height: 4, borderRadius: 2, backgroundColor: palette.divider}} />
             <View style={s.between}>
               <Heading>{label}</Heading>
               <Pressable accessibilityLabel="Close picker" onPress={() => setOpen(false)} style={{padding: 4}}>
-                <Ionicons name="close" size={22} color={colors.ink} />
+                <Ionicons name="close" size={22} color={palette.ink} />
               </Pressable>
             </View>
 
@@ -165,26 +167,26 @@ export function PlayerPickerField({
                 flexDirection: 'row',
                 alignItems: 'center',
                 gap: 8,
-                backgroundColor: '#FFFFFF',
+                backgroundColor: palette.fieldBg,
                 borderRadius: 16,
                 paddingHorizontal: 12,
                 minHeight: 46,
                 borderWidth: 1,
-                borderColor: '#E5D6F2'
+                borderColor: palette.fieldBorder
               }}
             >
-              <Ionicons name="search-outline" size={18} color={colors.sub} />
+              <Ionicons name="search-outline" size={18} color={palette.sub} />
               <TextInput
                 value={query}
                 onChangeText={setQuery}
                 placeholder={`Search or type ${mode} name`}
-                placeholderTextColor="#8B7C96"
+                placeholderTextColor={palette.placeholder}
                 autoCorrect={false}
                 returnKeyType="done"
                 onSubmitEditing={() => {
                   if(eligible(trimmedQuery)){const exact=rows.find(r=>r.name.toLocaleLowerCase()===queryKey);choose(exact?.name??trimmedQuery)}
                 }}
-                style={{flex: 1, fontSize: 15, color: colors.ink, paddingVertical: 8}}
+                style={{flex: 1, fontSize: 15, color: palette.ink, paddingVertical: 8}}
               />
               {!!query && (
                 <Pressable onPress={() => setQuery('')}>
@@ -246,8 +248,8 @@ export function PlayerPickerField({
                     disabled={disabled}
                     onPress={() => choose(item.name)}
                     style={({pressed}) => ({
-                      backgroundColor: selected ? '#E5D1F8' : '#FFFFFF',
-                      borderColor: selected ? '#9D6FD4' : '#ECE2F4',
+                      backgroundColor: selected ? palette.accentSoft : palette.card,
+                      borderColor: selected ? palette.accent : palette.cardBorder,
                       borderWidth: 1,
                       borderRadius: 15,
                       paddingHorizontal: 14,
@@ -260,16 +262,16 @@ export function PlayerPickerField({
                     })}
                   >
                     <View style={{flex: 1, gap: 2}}>
-                      <Text numberOfLines={1} style={{fontSize: 15, fontWeight: '700', color: colors.ink}}>
+                      <Text numberOfLines={1} style={{fontSize: 15, fontWeight: '700', color: palette.ink}}>
                         {item.name}
                       </Text>
                       {item.isLast && (
-                        <Text style={{fontSize: 11, fontWeight: '600', color: colors.pink}}>
+                        <Text style={{fontSize: 11, fontWeight: '600', color: palette.pink}}>
                           Bowled previous over
                         </Text>
                       )}
                       {item.excluded && !item.isLast && (
-                        <Text style={{fontSize: 11, fontWeight: '600', color: colors.sub}}>
+                        <Text style={{fontSize: 11, fontWeight: '600', color: palette.sub}}>
                           {mode === 'batter' ? 'Already batted' : 'Unavailable'}
                         </Text>
                       )}
@@ -280,19 +282,19 @@ export function PlayerPickerField({
                           style={{
                             fontSize: 13,
                             fontWeight: '700',
-                            color: item.stats.wickets > 0 ? colors.accent : colors.ink,
+                            color: item.stats.wickets > 0 ? palette.accent : palette.ink,
                             fontVariant: ['tabular-nums']
                           }}
                         >
                           {`${oversText(item.stats.balls)} - ${item.stats.runs} - ${item.stats.wickets} - ${runRate(item.stats.runs, item.stats.balls)}`}
                         </Text>
                       ) : (
-                        <Text style={{fontSize: 12, fontWeight: '600', color: colors.sub}}>Yet to bowl</Text>
+                        <Text style={{fontSize: 12, fontWeight: '600', color: palette.sub}}>Yet to bowl</Text>
                       )
                     ) : selected ? (
-                      <Ionicons name="checkmark-circle" size={19} color={colors.accent} />
+                      <Ionicons name="checkmark-circle" size={19} color={palette.accent} />
                     ) : (
-                      <Ionicons name="chevron-forward" size={16} color={colors.sub} />
+                      <Ionicons name="chevron-forward" size={16} color={palette.sub} />
                     )}
                   </Pressable>
                 );

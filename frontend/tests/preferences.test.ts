@@ -10,8 +10,9 @@ test('legacy preferences preserve current scoring behavior',()=>{
  assert.equal(readPreferences({autoCelebrations:false}).autoCelebrations,false);
 });
 test('preferences survive a saved JSON round trip',()=>{
- const selected={welcomeSeen:true,scoringHighlights:false,autoCelebrations:false,scoringVibration:true};
+ const selected={welcomeSeen:true,scoringHighlights:false,autoCelebrations:false,scoringVibration:true,theme:'dark'};
  assert.deepEqual(readPreferences(JSON.parse(JSON.stringify(selected))),selected);
+ assert.equal(readPreferences({theme:'neon'}).theme,'system');
 });
 test('welcome is shown only to a fresh, unsigned-in installation',()=>{
  assert.equal(shouldShowWelcome(defaultPreferences,empty,false),true);
