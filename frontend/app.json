@@ -11,6 +11,7 @@
     },
     "android": {
       "predictiveBackGestureEnabled": false,
+      "softwareKeyboardLayoutMode": "resize",
       "package": "com.pitchmate.local",
       "adaptiveIcon": {
         "foregroundImage": "./assets/android-icon-foreground.png",

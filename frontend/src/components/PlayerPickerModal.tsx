@@ -140,7 +140,7 @@ export function PlayerPickerField({
       </Pressable>
 
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
-        <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={{flex: 1, justifyContent: 'flex-end', backgroundColor: '#24133366'}}>
+        <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':'height'} style={{flex: 1, justifyContent: 'flex-end', backgroundColor: '#24133366'}}>
           <Pressable style={{flex: 1}} onPress={() => setOpen(false)} />
           <View
             style={{

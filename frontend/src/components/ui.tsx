@@ -1,6 +1,6 @@
 import {Skeleton,usePull} from './Refresh';
 import React, {type ReactNode} from 'react';
-import {View,Text,StyleSheet,Pressable,TextInput,ScrollView,type TextInputProps,type ViewStyle} from 'react-native';
+import {View,Text,StyleSheet,Pressable,TextInput,ScrollView,KeyboardAvoidingView,Platform,type TextInputProps,type ViewStyle} from 'react-native';
 import {SafeAreaView,useSafeAreaInsets} from 'react-native-safe-area-context';
 import {LinearGradient} from 'expo-linear-gradient';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -15,8 +15,10 @@ export function Screen({children,scroll=true,footer,compact=false}:{children:Rea
       <LinearGradient colors={['#FCF6FA','#E8DAFE','#F6DCEF','#F2E9FB']} locations={[0,.35,.72,1]} start={{x:0,y:0}} end={{x:1,y:1}} style={StyleSheet.absoluteFill}/>
     </View>
     <SafeAreaView style={{flex:1}} edges={footer?['top','left','right','bottom']:['top','left','right']}>
-      {scroll?<ScrollView {...pull} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{padding:compact?14:20,paddingBottom:footer?12:compact?28+bottom:112+bottom,gap:compact?12:18}}>{children}</ScrollView>:<View style={{flex:1,padding:20,gap:12}}>{children}</View>}
-      {footer&&<View style={{paddingHorizontal:12,paddingBottom:8,paddingTop:5}}>{footer}</View>}
+      <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':'height'}>
+        {scroll?<ScrollView {...pull} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false} contentContainerStyle={{padding:compact?14:20,paddingBottom:footer?24:compact?40+bottom:112+bottom,gap:compact?12:18}}>{children}</ScrollView>:<View style={{flex:1,padding:20,gap:12}}>{children}</View>}
+        {footer&&<View style={{paddingHorizontal:12,paddingBottom:8,paddingTop:5}}>{footer}</View>}
+      </KeyboardAvoidingView>
     </SafeAreaView>
   </View>;
 }
