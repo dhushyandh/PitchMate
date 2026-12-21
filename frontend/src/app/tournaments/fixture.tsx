@@ -5,6 +5,7 @@ import {createFixtureMatch,hasDependentMatch,tournamentView,updateFixture,validS
 import type {Side} from '../../../../shared/scoring-engine/index';
 import {useData} from '../../lib/data';
 import {Action,Back,Badge,Body,Card,Chip,Field,Heading,Loading,Screen} from '../../components/ui';
+import {DateField,TimeField} from '../../components/ScheduleFields';
 import {useFeedback} from '../../components/Feedback';
 import {useTheme} from '../../lib/theme';
 export default function FixtureScreen(){
@@ -50,7 +51,7 @@ function FixtureForm({t,f}:{t:Tournament;f:FixtureView}){
  }
  return <Screen compact><Back title={f.roundLabel+' fixture'}/>
   <Card style={{gap:15}}><View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-around',gap:10}}>{f.teams.map((team,n)=><View key={n} style={{flex:1,alignItems:'center',gap:6}}>{team?<Badge team={team} size={60}/>:<View style={{width:60,height:60,borderRadius:30,backgroundColor:palette.accentSoft}}/>}<Text style={{fontWeight:'800',fontSize:14,color:palette.ink,textAlign:'center'}}>{team?.name??(f.status==='bye'?'Bye':'To be decided')}</Text></View>)}<Text style={{position:'absolute',fontWeight:'800',color:palette.sub}}>VS</Text></View><Body muted>{t.overs} overs · {t.playersPerSide} players per side</Body>{f.score?.result&&<Heading>{f.score.result}</Heading>}{f.reason&&<Body>{f.reason}</Body>}</Card>
-  {editable&&<Card><Heading>Schedule fixture</Heading><Field label="Date (optional)" placeholder="YYYY-MM-DD" value={date} onChangeText={setDate} maxLength={10}/><Field label="Time (optional, 24-hour)" placeholder="HH:mm" value={time} onChangeText={setTime} maxLength={5}/><Field label="Venue" placeholder="Cricket ground" value={ground} onChangeText={setGround} maxLength={150}/><Action label="Save fixture details" icon="calendar-outline" secondary disabled={busy} onPress={()=>void save({date:date.trim()||undefined,time:time.trim()||undefined,ground:ground.trim()||undefined},'Fixture scheduled','schedule')}/></Card>}
+  {editable&&<Card><Heading>Schedule fixture</Heading><DateField value={date} onChangeText={setDate}/><TimeField value={time} onChangeText={setTime}/><Field label="Venue" placeholder="Cricket ground" value={ground} onChangeText={setGround} maxLength={150}/><Action label="Save fixture details" icon="calendar-outline" secondary disabled={busy} onPress={()=>void save({date:date.trim()||undefined,time:time.trim()||undefined,ground:ground.trim()||undefined},'Fixture scheduled','schedule')}/></Card>}
   {canStart&&!f.match&&<Card><Heading>Who bats first?</Heading><View style={{gap:8}}>{([0,1] as const).map(n=><Chip key={n} label={f.teams[n]?.name??'Team '+(n+1)} selected={n===batting} onPress={()=>setBatting(n)}/>)}</View><Body muted>Choose the toss result. Both innings will be scored.</Body><Action label="Start scoring" icon="play-outline" disabled={busy} onPress={()=>void start()}/></Card>}
   {f.match&&<Action label={f.status==='live'||f.status==='ready'?'Open scorecard':'View scorecard'} icon="clipboard-outline" onPress={()=>router.push({pathname:'/match/[id]',params:{id:f.matchId}})}/>}
   {f.status==='waiting'&&<Card><Body muted>Teams are assigned automatically when the qualifying fixtures finish.</Body></Card>}
