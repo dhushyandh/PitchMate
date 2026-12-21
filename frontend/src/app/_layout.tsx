@@ -1,7 +1,10 @@
 import {useEffect} from 'react';
 import {Stack} from 'expo-router';
 import {StatusBar} from 'expo-status-bar';
-import {useFonts,PlusJakartaSans_400Regular,PlusJakartaSans_600SemiBold,PlusJakartaSans_800ExtraBold} from '@expo-google-fonts/plus-jakarta-sans';
+import {useFonts} from 'expo-font';
+import {PlusJakartaSans_400Regular} from '@expo-google-fonts/plus-jakarta-sans/400Regular';
+import {PlusJakartaSans_600SemiBold} from '@expo-google-fonts/plus-jakarta-sans/600SemiBold';
+import {PlusJakartaSans_800ExtraBold} from '@expo-google-fonts/plus-jakarta-sans/800ExtraBold';
 import * as SplashScreen from 'expo-splash-screen';
 import {CloudProvider} from '../lib/cloud';
 import {BackupProvider} from '../lib/backup';

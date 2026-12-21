@@ -16,6 +16,8 @@ export interface AppConfig {
   trustProxy: TrustProxy;
   enableDocs: boolean;
   docsToken: string | null;
+  enableMetrics: boolean;
+  metricsToken: string | null;
   cloud: CloudConfig | null;
 }
 
@@ -28,7 +30,9 @@ const rawEnvSchema = z.object({
   WEB_ORIGINS: z.string().optional(),
   TRUST_PROXY: z.string().trim().optional(),
   ENABLE_DOCS: z.string().trim().optional(),
-  DOCS_TOKEN: z.string().trim().optional()
+  DOCS_TOKEN: z.string().trim().optional(),
+  ENABLE_METRICS: z.string().trim().optional(),
+  METRICS_TOKEN: z.string().trim().optional()
 });
 
 function parsePort(value?: string): number {
@@ -125,6 +129,16 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     throw new Error('DOCS_TOKEN must be at least 16 characters long when provided.');
   }
 
+  const enableMetrics =
+    e.ENABLE_METRICS !== undefined
+      ? e.ENABLE_METRICS.toLowerCase() === 'true'
+      : !isProduction;
+
+  const metricsToken = e.METRICS_TOKEN && e.METRICS_TOKEN.length > 0 ? e.METRICS_TOKEN : null;
+  if (metricsToken && metricsToken.length < 16) {
+    throw new Error('METRICS_TOKEN must be at least 16 characters long when provided.');
+  }
+
   return {
     nodeEnv,
     isProduction,
@@ -133,6 +147,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     trustProxy: parseTrustProxy(e.TRUST_PROXY),
     enableDocs,
     docsToken,
+    enableMetrics,
+    metricsToken,
     cloud
   };
 }

@@ -120,7 +120,7 @@ export default function CreateMatch(){
     <Heading>Match settings</Heading>
     <Body>Overs per innings</Body>
     <View style={[s.row,{flexWrap:'wrap'}]}>
-     {['5','6','10','20'].map(o=><Chip key={o} label={o} selected={!custom&&overs===o} onPress={()=>{setOvers(o);setCustom(false)}}/>)}
+     {['5','10','15','20'].map(o=><Chip key={o} label={o} selected={!custom&&overs===o} onPress={()=>{setOvers(o);setCustom(false)}}/>)}
      <Chip label="Custom" selected={custom} onPress={()=>setCustom(true)}/>
     </View>
     {custom&&<Field label="Overs" keyboardType="number-pad" value={overs} onChangeText={setOvers}/>}
