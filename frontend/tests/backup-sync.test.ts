@@ -93,3 +93,19 @@ test('tournament and linked match restore together; future fixture edits remain 
  assert.equal(pendingCount(b.get()),1);await syncBackups(owner,c.transport,b.access);await syncBackups(owner,c.transport,a.access);
  assert.equal(tournamentView(a.get().tournaments[0],a.get().matches).fixtures[0].status,'no-result');
 });
+
+test('squad removal survives backup without deleting matches or linked career records',async()=>{
+ const c=cloud(),team={...base.config.teams[0],captain:'Arun',keeper:'Mani'};
+ const phone=store(enableBackup(normalizeData({teams:[team],matches:[started],playerLinks:[{teamId:team.id,names:['Arun']}]}),owner));
+ const other=store(enableBackup(normalizeData({}),owner));
+ await syncBackups(owner,c.transport,phone.access);
+ await syncBackups(owner,c.transport,other.access);
+ assert.deepEqual(other.get().teams[0],team);
+ phone.edit(d=>({...d,teams:[],removedSquads:[{id:team.id,name:'Deleted squad',players:[],deleted:true}]}));
+ await syncBackups(owner,c.transport,phone.access);
+ await syncBackups(owner,c.transport,other.access);
+ assert.equal(other.get().teams.length,0);
+ assert.equal(other.get().matches.length,1);
+ assert.equal(other.get().playerLinks.length,1);
+ assert.deepEqual(other.get().matches[0].config.teams[0].players,team.players);
+});

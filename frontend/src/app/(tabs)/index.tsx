@@ -7,6 +7,7 @@ import {useCallback,useMemo,useRef} from 'react';
 import {useCloud} from '../../lib/cloud';
 import {shouldShowWelcome} from '../../lib/preferences';
 import {derive} from '../../../../shared/scoring-engine/index';
+import {recentMatches} from '../../lib/recent';
 import {useData} from '../../lib/data';
 import {Action,Body,Card,Empty,Heading,IconButton,Loading,MatchCard,Screen,Title,s,colors} from '../../components/ui';
 export default function Home(){
@@ -19,7 +20,7 @@ export default function Home(){
    return()=>clearTimeout(timer);
   }
  },[ready,loading,data,session]));
- const summaries=useMemo(()=>data.matches.map(match=>({match,state:derive(match)})),[data.matches]);
+ const summaries=useMemo(()=>recentMatches(data.matches).map(match=>({match,state:derive(match)})),[data.matches]);
  if(error)return <Screen><Title>Storage unavailable</Title><Body>{error}</Body></Screen>;
  if(!ready)return <Loading/>;
  const ongoing=summaries.filter(m=>m.state.phase!=='completed');

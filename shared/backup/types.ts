@@ -4,7 +4,7 @@ import type {LocalPlayerLink} from '../scoring-engine/analytics.ts';
 
 export type BackupRecord =
  | {kind:'match';match:Match}
- | {kind:'team';team:Team}
+ | {kind:'team';team:Team&{deleted?:true}}
  | {kind:'tournament';tournament:Tournament}
  | {kind:'identity';link:LocalPlayerLink}
  | {kind:'profile';name:string};

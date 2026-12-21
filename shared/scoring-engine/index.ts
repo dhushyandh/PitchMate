@@ -1,7 +1,7 @@
 export type Side = 0 | 1;
 export type Extra = 'wide' | 'no-ball' | 'bye' | 'leg-bye';
 export type Dismissal = 'bowled' | 'caught' | 'lbw' | 'run-out' | 'stumped' | 'hit-wicket';
-export type Team = { id: string; name: string; players: string[] };
+export type Team = { id: string; name: string; players: string[]; captain?:string; keeper?:string };
 export type MatchConfig = {
   id: string;
   teams: [Team, Team];

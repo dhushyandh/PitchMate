@@ -3,7 +3,7 @@ import {derive,type MatchConfig,type Side} from '../../shared/scoring-engine/ind
 import {clubPrefix,type ClubTeam,type ClubTeamDetail,type CricketProfile,type PlayerPage,type CareerStats,type PlayerLink,type Performance} from '../../shared/cricket/types.ts';
 import {ApiError,type Row} from './collaboration.ts';
 
-export type ClubRow={id:string;name:string;owner_id:string};
+export type ClubRow={captain_id?:string|null;keeper_id?:string|null;id:string;name:string;owner_id:string};
 export type RosterMember={userId:string;displayName:string};
 export interface CricketRepository{
  profile(userId:string):Promise<CricketProfile|null>;
@@ -15,6 +15,8 @@ export interface CricketRepository{
  createTeam(id:string,owner:string,name:string,hash:string):Promise<void>;
  joinTeam(userId:string,hash:string):Promise<string|null>;
  rotateCode(id:string,owner:string,hash:string):Promise<boolean>;
+ deleteTeam(id:string,owner:string):Promise<boolean>;
+ setRole(id:string,owner:string,role:'captain'|'keeper',member:string|null):Promise<boolean>;
  renameTeam(id:string,owner:string,name:string):Promise<boolean>;
  removeMember(id:string,user:string):Promise<boolean>;
  completedMatchesFor(userId:string):Promise<Row[]>;
@@ -71,7 +73,21 @@ export class Cricket{
   const row=await this.row(id),roster=rosterLabels(await this.repo.roster(row.id));
   const isMember=roster.some(m=>m.userId===user),isOwner=row.owner_id===user;
   ensure(isMember,404,'Team not found');
-  return {id,name:row.name,players:roster.map(m=>m.scoreName),isOwner,isMember,...(isOwner?{members:roster.map(m=>({id:m.userId,scoreName:m.scoreName,isOwner:m.userId===row.owner_id}))}:{})};
+  return {id,name:row.name,captain:roster.find(m=>m.userId===row.captain_id)?.scoreName,
+   keeper:roster.find(m=>m.userId===row.keeper_id)?.scoreName,players:roster.map(m=>m.scoreName),isOwner,isMember,...(isOwner?{members:roster.map(m=>({id:m.userId,scoreName:m.scoreName,isOwner:m.userId===row.owner_id}))}:{})};
+ }
+ async deleteTeam(user:string,id:string){
+  const team=await this.row(id);
+  ensure(team.owner_id===user,403,'Only the owner can delete this team.');
+  ensure(await this.repo.deleteTeam(team.id,user),409,'Team changed. Refresh and retry.');
+  return {deleted:true};
+ }
+ async assign(user:string,id:string,role:'captain'|'keeper',member:string|null){
+  const team=await this.row(id);
+  ensure(team.owner_id===user,403,'Only the owner can assign roles.');
+  if(member!==null)ensure((await this.repo.roster(team.id)).some(m=>m.userId===member),400,'Choose a current player.');
+  ensure(await this.repo.setRole(team.id,user,role,member),409,'Squad changed. Refresh and retry.');
+  return this.team(user,id);
  }
  async rename(user:string,id:string,name:string){const r=await this.row(id);ensure(r.owner_id===user,403,'Only the team owner can rename the team.');ensure(await this.repo.renameTeam(r.id,user,name),409,'Team changed. Try again.');return this.team(user,id)}
  async remove(user:string,id:string,target:string){const r=await this.row(id);ensure(r.owner_id===user,403,'Only the team owner can remove members.');ensure(target!==r.owner_id,409,'The owner cannot be removed.');ensure((await this.repo.roster(r.id)).some(m=>m.userId===target),404,'Member not found.');ensure(await this.repo.removeMember(r.id,target),409,'Roster changed. Try again.');return this.team(user,id)}
@@ -87,7 +103,9 @@ export class Cricket{
    const t=teams[s];if(!t.id.startsWith(clubPrefix))continue;
    const row=await this.row(t.id), roster=rosterLabels(await this.repo.roster(row.id));
    if(s===side)ensure(roster.some(m=>m.userId===user),403,'You must belong to the registered team you represent.');
-   teams[s]={id:t.id,name:row.name,players:roster.map(m=>m.scoreName)};
+   teams[s]={id:t.id,name:row.name,players:roster.map(m=>m.scoreName),
+    captain:roster.find(m=>m.userId===row.captain_id)?.scoreName,
+    keeper:roster.find(m=>m.userId===row.keeper_id)?.scoreName};
    links.push(...roster.map(m=>({side:s,userId:m.userId,scoreName:m.scoreName})));
   }
   ensure(teams[0].id!==teams[1].id,400,'Choose two different teams.');

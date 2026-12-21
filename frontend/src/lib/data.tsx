@@ -3,7 +3,7 @@ import {loadData,saveData} from './storage';
 import {markLocalChanges} from './backup-state';
 import {EMPTY,type Data} from './local-data';
 export type {SharedRef} from './local-data';
-type Context = { data: Data; ready: boolean; error: string | null; commit: (fn:(d:Data)=>Data)=>Promise<void>;commitBackup:(fn:(d:Data)=>Data)=>Promise<void>;getCurrent:()=>Data };
+type Context = {reload:()=>Promise<void>; data: Data; ready: boolean; error: string | null; commit: (fn:(d:Data)=>Data)=>Promise<void>;commitBackup:(fn:(d:Data)=>Data)=>Promise<void>;getCurrent:()=>Data };
 const C=createContext<Context|null>(null);
 export const id=()=>globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
 export function DataProvider({children}:{children:ReactNode}){
@@ -14,9 +14,17 @@ export function DataProvider({children}:{children:ReactNode}){
     const task=queue.current.then(async()=>{ if(!loaded.current)throw new Error('Wait for saved matches to load.');const next=local?markLocalChanges(value.current,fn(value.current)):fn(value.current); if(next===value.current)return;await saveData(next,value.current); value.current=next;setData(next); });
     queue.current=task.catch(()=>{});return task;
   },[]);
+  const reload=useCallback(()=>{
+    const task=queue.current.then(async()=>{
+      if(!loaded.current)return;
+      const saved=await loadData();
+      value.current=saved;setData(saved);
+    });
+    queue.current=task.catch(()=>{});return task;
+  },[]);
   const commit=useCallback((fn:(d:Data)=>Data)=>enqueue(fn,true),[enqueue]);
   const commitBackup=useCallback((fn:(d:Data)=>Data)=>enqueue(fn,false),[enqueue]);
   const getCurrent=useCallback(()=>value.current,[]);
-  return <C.Provider value={{data,ready,error,commit,commitBackup,getCurrent}}>{children}</C.Provider>;
+  return <C.Provider value={{reload,data,ready,error,commit,commitBackup,getCurrent}}>{children}</C.Provider>;
 }
 export function useData(){const ctx=useContext(C);if(!ctx)throw new Error('DataProvider missing');return ctx;}

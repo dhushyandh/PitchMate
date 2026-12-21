@@ -37,12 +37,21 @@ export function createCloud(url:string,key:string){
  const cricketRepo:CricketRepository={
   async profile(userId){const {data,error}=await client.from('cricket_profiles').select('display_name,role,batting_hand,bowling_style,location').eq('user_id',userId).maybeSingle();if(error)throw error;return data?{displayName:data.display_name,role:data.role,battingHand:data.batting_hand,bowlingStyle:data.bowling_style,location:data.location} as CricketProfile:null},
   async saveProfile(userId,p){const {error}=await client.from('cricket_profiles').upsert({user_id:userId,display_name:p.displayName,role:p.role,batting_hand:p.battingHand,bowling_style:p.bowlingStyle,location:p.location,updated_at:new Date().toISOString()});if(error)throw error},
-  async getTeam(id){const {data,error}=await client.from('cricket_teams').select('id,name,owner_id').eq('id',id).maybeSingle();if(error)throw error;return data as ClubRow|null},
+  async getTeam(id){const {data,error}=await client.from('cricket_teams').select('*').eq('id',id).maybeSingle();if(error)throw error;return data as ClubRow|null},
   async getTeamByHash(hash){const {data,error}=await client.from('cricket_teams').select('id,name,owner_id').eq('code_hash',hash).maybeSingle();if(error)throw error;return data as ClubRow|null},
   async teamsFor(userId){const {data,error}=await client.from('cricket_members').select('team_id').eq('user_id',userId);if(error)throw error;if(!data?.length)return [];const r=await client.from('cricket_teams').select('id,name,owner_id').in('id',data.map(m=>m.team_id)).order('name');if(r.error)throw r.error;return r.data as ClubRow[]},
   async roster(id){const {data,error}=await client.from('cricket_members').select('user_id').eq('team_id',id);if(error)throw error;if(!data?.length)return [];const p=await client.from('cricket_profiles').select('user_id,display_name').in('user_id',data.map(m=>m.user_id));if(p.error)throw p.error;return p.data.map(r=>({userId:r.user_id,displayName:r.display_name})) as RosterMember[]},
   async createTeam(id,owner,name,hash){const {error}=await client.rpc('create_cricket_team',{p_id:id,p_owner:owner,p_name:name,p_hash:hash});if(error)throw error},
   async joinTeam(userId,hash){const {data,error}=await client.rpc('join_cricket_team',{p_user:userId,p_hash:hash});if(error){if(error.code==='P0001')throw new ApiError(409,'Team is full.');throw error}return data as string|null},
+  async deleteTeam(id,owner){
+   const {data,error}=await client.from('cricket_teams').delete().eq('id',id).eq('owner_id',owner).select('id').maybeSingle();
+   if(error)throw error;return !!data;
+  },
+  async setRole(id,owner,role,member){
+   const {data,error}=await client.from('cricket_teams').update({[role+'_id']:member}).eq('id',id).eq('owner_id',owner).select('id').maybeSingle();
+   if(error?.code==='23503')return false;
+   if(error)throw error;return !!data;
+  },
   async renameTeam(id,owner,name){const {data,error}=await client.from('cricket_teams').update({name}).eq('id',id).eq('owner_id',owner).select('id').maybeSingle();if(error)throw error;return !!data},
   async removeMember(id,user){const {data,error}=await client.from('cricket_members').delete().eq('team_id',id).eq('user_id',user).select('user_id').maybeSingle();if(error)throw error;return !!data},
   async rotateCode(id,owner,hash){const {data,error}=await client.from('cricket_teams').update({code_hash:hash}).eq('id',id).eq('owner_id',owner).select('id').maybeSingle();if(error)throw error;return !!data},

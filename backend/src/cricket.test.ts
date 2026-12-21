@@ -15,6 +15,8 @@ function fixture(){
   async teamsFor(u){return [...clubs.values()].filter(t=>members.get(t.id)?.has(u))},async roster(id){return [...(members.get(id)??[])].map(u=>({userId:u,displayName:profiles.get(u)!.displayName}))},
   async createTeam(id,owner,name,hash){clubs.set(id,{id,owner_id:owner,name,hash});members.set(id,new Set([owner]))},
   async joinTeam(u,h){const c=[...clubs.values()].find(c=>c.hash===h);if(!c)return null;members.get(c.id)!.add(u);return c.id},
+  async deleteTeam(id,u){if(clubs.get(id)?.owner_id!==u)return false;members.delete(id);return clubs.delete(id)},
+  async setRole(id,u,role,target){const c=clubs.get(id);if(!c||c.owner_id!==u)return false;c[role==='captain'?'captain_id':'keeper_id']=target;return true},
   async renameTeam(id,u,name){const c=clubs.get(id);if(!c||c.owner_id!==u)return false;c.name=name;return true},
   async removeMember(id,u){return members.get(id)?.delete(u)??false},
   async rotateCode(id,u,h){const c=clubs.get(id);if(!c||c.owner_id!==u)return false;c.hash=h;return true},
@@ -102,4 +104,24 @@ test('only owners can rename or remove non-owners; members can leave without exp
  assert.equal((await f.req.post(path+'/leave').set(f.auth('A'))).status,409);
  assert.equal((await f.req.post(path+'/leave').set(f.auth('B'))).status,200);
  assert.equal((await f.get('B')).teams.length,0);
+});
+
+test('only owners assign squad roles and delete registered teams',async()=>{
+ const f=fixture();await f.profile('A','Arjun');await f.profile('B','Kiran');
+ const {team,code}=await f.create('A','Stars');await f.join('B',code);
+ const path=f.path+'/teams/'+encodeURIComponent(team.id);
+ const post=(u:string,action:string,body={})=>f.req.post(path+'/'+action).set(f.auth(u)).send(body);
+ for(const u of ['B','C']){
+  assert.equal((await post(u,'role',{memberId:'B',role:'captain'})).status,403);
+  assert.equal((await post(u,'delete')).status,403);
+ }
+ assert.equal((await post('A','role',{memberId:'C',role:'keeper'})).status,400);
+ for(const role of ['captain','keeper']){
+  assert.equal((await post('A','role',{memberId:'B',role})).body[role],'Kiran');
+ }
+ const view=(await f.req.get(path).set(f.auth('B'))).body;
+ assert.equal(view.captain,'Kiran');assert.equal(view.members,undefined);
+ assert.equal((await post('A','role',{memberId:null,role:'keeper'})).body.keeper,undefined);
+ assert.equal((await post('A','delete')).body.deleted,true);
+ assert.equal((await f.req.get(path).set(f.auth('A'))).status,404);
 });

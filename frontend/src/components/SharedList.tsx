@@ -1,3 +1,4 @@
+import {Skeleton,useOnPull} from './Refresh';
 import {useCallback,useRef,useState} from 'react';
 import {Pressable,Text,View} from 'react-native';
 import {router,useFocusEffect} from 'expo-router';
@@ -23,6 +24,7 @@ function AccountMatches({userId,token,filter,compact}:{userId:string;token:strin
   }catch{if(seq===sequence.current)setError(true)}
   finally{if(seq===sequence.current){lock.current=false;setLoading(false)}}
  },[token,filter]);
+ useOnPull(refresh);
  useFocusEffect(useCallback(()=>{void refresh();return()=>{sequence.current++;lock.current=false}},[refresh]));
  async function loadMore(){
   if(lock.current)return;
@@ -37,13 +39,13 @@ function AccountMatches({userId,token,filter,compact}:{userId:string;token:strin
  const open=(id:string)=>router.push({pathname:'/shared/[id]',params:{id}});
  return <View style={{gap:10}}>
  <View style={s.between}><View style={[s.row,{gap:7,flex:1}]}><Ionicons name="cloud-outline" size={19} color={colors.accent}/><Heading>Shared matches</Heading></View><Pressable accessibilityRole="button" accessibilityLabel="Refresh shared matches" disabled={loading} onPress={()=>void refresh()} style={{padding:9,borderRadius:16,backgroundColor:'#FFFFFFA8',opacity:loading ? 0.5 : 1}}><Ionicons name="refresh" size={18} color={colors.accent}/></Pressable></View>
- {error?<Body muted>Could not sync. {rows.length?'Showing last loaded scores.':'Check your connection and refresh.'}</Body>:loading&&!rows.length?<Body muted>Syncing your matches…</Body>:!rows.length?<Body muted>No {filter==='All'?'shared':filter.toLowerCase()+' shared'} matches yet.</Body>:null}
+ {error?<Body muted>Could not sync. {rows.length?'Showing last loaded scores.':'Check your connection and refresh.'}</Body>:loading&&!rows.length?<Skeleton/>:!rows.length?<Body muted>No {filter==='All'?'shared':filter.toLowerCase()+' shared'} matches yet.</Body>:null}
  {(compact?rows.slice(0,3):rows).map(m=><Pressable key={m.id} accessibilityRole="button" accessibilityLabel={m.teams.map(t=>t.name).join(' vs ')} onPress={()=>open(m.id)}><Card style={{gap:12,padding:14}}>
  <View style={s.between}><View style={{flexDirection:'row',alignItems:'center',gap:6}}><View style={{width:7,height:7,borderRadius:4,backgroundColor:m.phase==='scoring'?colors.green:colors.accent}}/><Text style={{fontSize:12,fontWeight:'700',color:m.phase==='scoring'?colors.green:colors.sub}}>{m.phase==='completed'?'Completed':m.phase==='innings-break'?'Innings break':m.phase==='setup'?'Ready':'Live'}</Text></View><Text style={{fontSize:12,color:colors.sub}}>{m.overs} overs</Text></View>
  <View style={{flexDirection:'row',gap:10}}>{m.teams.map((t,side)=>{const score=m.scores[side];return <View key={side} style={{flex:1,alignItems:'center',gap:4}}><Badge team={{id:String(side),name:t.name,players:[]}} size={42}/><Text style={[s.label,{fontSize:13}]} numberOfLines={1}>{t.name}</Text><Text style={{fontSize:26,fontWeight:'800',color:colors.ink}}>{score?score.runs+'/'+score.wickets:'—'}</Text><Text style={{fontSize:11,color:colors.sub}}>{score?oversText(score.balls)+' overs':'Yet to bat'}</Text></View>})}</View>
  <View style={{height:1,backgroundColor:'#E3D5EB'}}/><View style={s.between}><View style={{flex:1,gap:3}}><Text style={{fontSize:13,fontWeight:'700',color:colors.ink}}>{m.result??(m.role==='active-scorer'?'You are the scorer':'Open shared scorecard')}</Text><Text style={{fontSize:11,color:colors.sub}}>{m.phase==='completed'?(m.verified?'Verified by both teams':'Awaiting verification'):m.ground||'Shared match'}</Text></View><Ionicons name="chevron-forward" size={19} color={colors.accent}/></View>
  </Card></Pressable>)}
  {fallback.map(m=><Pressable key={m.id} accessibilityRole="button" onPress={()=>open(m.id)}><Card><Heading>{m.teams.join(' vs ')}</Heading><Body muted>Saved match reference · score unavailable</Body></Card></Pressable>)}
- {compact&&(rows.length>3||more)?<Action label="View all shared matches" secondary onPress={()=>router.push('/(tabs)/matches')}/>:!compact&&more?<Action label="Load more matches" secondary disabled={loading} onPress={()=>void loadMore()}/>:null}
+ {compact&&(rows.length>3||more)?<Action label="View all shared matches" secondary onPress={()=>router.push({pathname:'/(tabs)/matches',params:{source:'shared'}})}/>:!compact&&more?<Action label="Load more matches" secondary disabled={loading} onPress={()=>void loadMore()}/>:null}
  </View>
 }

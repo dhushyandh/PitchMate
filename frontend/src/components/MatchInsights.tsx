@@ -1,3 +1,4 @@
+import {Kicker,Panel,WhiteStats} from './Highlights';
 import {useMemo,useState} from 'react';
 import {Pressable,ScrollView,Text,View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -50,10 +51,6 @@ export function OverHistory({innings}:{innings:Innings}){
  {a.overs.length>limit&&<Pressable accessibilityRole="button" onPress={()=>setLimit(v=>v+8)} style={{padding:12,alignItems:'center'}}><Text style={{color:colors.accent,fontWeight:'700'}}>Show {Math.min(8,a.overs.length-limit)} more overs</Text></Pressable>}
  {a.falls.length>0&&<Card style={{gap:12}}><Heading>Fall of wickets</Heading>{a.falls.map(f=><View key={f.wicket} style={s.between}><View style={{flex:1}}><Text style={label}>{f.batter}</Text><Text style={small}>{f.dismissal.replace('-',' ')} · {f.overs} ov</Text></View><Text style={label}>{f.score}/{f.wicket}</Text></View>)}</Card>}
  </View>
-}
-
-function Metric({name,value,detail}:{name:string;value:string|number;detail?:string}){
- return <Card style={{flex:1,padding:12,gap:4,borderRadius:20}}><Text style={small}>{name}</Text><Text style={{fontSize:25,fontWeight:'700',letterSpacing:-.8,color:colors.ink}} numberOfLines={1}>{value}</Text>{detail&&<Text style={small} numberOfLines={1}>{detail}</Text>}</Card>
 }
 
 function RunsChart({overs}:{overs:OverSummary[]}){
@@ -217,9 +214,21 @@ export function MatchAnalytics({state,config}:{state:ScoreState;config:MatchConf
  const chase=isChaseInnings?chaseStats(state.target!,i,config.overs):null;
  return <View style={{gap:12}}><InningsPicker state={state} config={config} selected={index} onChange={setSelected}/>
  {chase&&<Card style={{gap:10,padding:13}}><Heading>Chase tracker</Heading><View style={{flexDirection:'row',justifyContent:'space-between',gap:8}}>{[[chase.remaining,'Runs needed'],[chase.ballsLeft,'Balls left'],[chase.requiredRate===null?'—':chase.requiredRate.toFixed(2),'Required rate']].map(([value,name])=><View key={name} style={{alignItems:'center',flex:1,gap:3}}><Text style={{fontSize:22,fontWeight:'700',color:colors.ink}}>{value}</Text><Text style={{...small,textAlign:'center'}}>{name}</Text></View>)}</View></Card>}
+ <Panel>
+  <View style={s.between}><Kicker>{a.overs.length>10?'LAST 10 OVERS':'SCORING TEMPO'}</Kicker><Text style={{color:'#EADCF8',fontSize:12}}>Runs per over</Text></View>
+  <View style={{flexDirection:'row',alignItems:'baseline',gap:8}}><Text style={{color:'white',fontSize:38,fontWeight:'800',letterSpacing:-1}}>{runRate(i.runs,i.balls)}</Text><Text style={{color:'#ECD9FF',fontSize:13}}>current rate</Text></View>
+  {a.overs.length>0&&<View style={{flexDirection:'row',alignItems:'flex-end',gap:6}}>{a.overs.slice(-10).map(o=><View key={o.over} style={{flex:1,alignItems:'center',gap:4}}>
+    <Text style={{fontSize:11,color:'#FFF',fontWeight:'700'}}>{o.runs}</Text>
+    <View style={{width:'85%',maxWidth:38,borderRadius:6,height:Math.max(3,66*o.runs/Math.max(1,a.bestOver?.runs??0)),backgroundColor:o.over===a.bestOver?.over?'#FEC490':'#CFABFF'}}/>
+    <Text style={{fontSize:11,color:'#EDDFFF'}}>{o.over}{o.complete?'':'*'}</Text>
+  </View>)}</View>}
+  {a.overs.at(-1)?.complete===false&&<Text style={{color:'#EADCF8',fontSize:11}}>* Over in progress</Text>}
+  <WhiteStats items={[[ 'Dot balls',a.dots],['Boundaries',a.fours+a.sixes],['Best over',a.bestOver?.runs??'—']]}/>
+ </Panel>
+ <Card style={{gap:10}}><View style={s.between}><Heading>Run sources</Heading><Text style={small}>{i.runs} runs</Text></View>
+ <View style={{flexDirection:'row',gap:3,height:12,borderRadius:8,overflow:'hidden',backgroundColor:'#EADFF4'}}>{[a.fours*4,a.sixes*6,Math.max(0,i.runs-a.fours*4-a.sixes*6)].map((v,n)=>v>0?<View key={n} style={{flex:v,backgroundColor:['#7543BB','#C25793','#469591'][n]}}/>:null)}</View>
+ <View style={s.between}>{[a.fours+' fours',a.sixes+' sixes','Other runs'].map((text,n)=><View key={text} style={{gap:3}}><Text style={small}>{text}</Text><Text style={label}>{[a.fours*4,a.sixes*6,i.runs-a.fours*4-a.sixes*6][n]}</Text></View>)}</View></Card>
  <InningsComparison state={state} config={config}/>
- <View style={{flexDirection:'row',gap:9}}><Metric name="Run rate" value={runRate(i.runs,i.balls)}/><Metric name="Dot balls" value={a.dots} detail="Legal balls, zero runs"/></View>
- <View style={{flexDirection:'row',gap:9}}><Metric name="Boundaries" value={a.fours+a.sixes} detail={a.fours+' fours · '+a.sixes+' sixes'}/><Metric name="Best over" value={a.bestOver?a.bestOver.runs+' runs':'—'} detail={a.bestOver?'Over '+a.bestOver.over:undefined}/></View>
  <RunsChart overs={a.overs}/>
  <Card style={{gap:12}}><Heading>Partnerships</Heading>{a.partnerships.length?a.partnerships.map((p,n)=><View key={n} style={{gap:6}}><View style={s.between}><View style={{flex:1}}><Text style={label} numberOfLines={1}>{p.players.join(' & ')}</Text><Text style={small}>{p.balls} legal balls{p.ended?'':' · Ongoing'}</Text></View><Text style={{...label,color:colors.accent}}>{p.runs} runs</Text></View><View style={{height:7,borderRadius:4,backgroundColor:'#E5D6F3',overflow:'hidden'}}><View style={{height:7,width:`${p.runs/Math.max(1,...a.partnerships.map(x=>x.runs))*100}%`,backgroundColor:'#A46BCF',borderRadius:4}}/></View></View>):<Body muted>No deliveries yet.</Body>}</Card>
  {i.history?.length>0&&<Card style={{gap:12}}><Heading>Innings highlights</Heading>{a.topBatter&&<View style={s.between}><View style={{flex:1}}><Text style={small}>Leading batter</Text><Text style={label}>{a.topBatter.name}</Text></View><Text style={label}>{a.topBatter.runs} ({a.topBatter.balls})</Text></View>}{a.bestBowler&&<View style={s.between}><View style={{flex:1}}><Text style={small}>Leading bowler</Text><Text style={label}>{a.bestBowler.name}</Text></View><Text style={label}>{a.bestBowler.wickets}/{a.bestBowler.runs}</Text></View>}</Card>}

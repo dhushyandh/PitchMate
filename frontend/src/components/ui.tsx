@@ -1,5 +1,6 @@
+import {Skeleton,usePull} from './Refresh';
 import React, {type ReactNode} from 'react';
-import {View,Text,StyleSheet,Pressable,TextInput,ScrollView,ActivityIndicator,type TextInputProps,type ViewStyle} from 'react-native';
+import {View,Text,StyleSheet,Pressable,TextInput,ScrollView,type TextInputProps,type ViewStyle} from 'react-native';
 import {SafeAreaView,useSafeAreaInsets} from 'react-native-safe-area-context';
 import {LinearGradient} from 'expo-linear-gradient';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -7,13 +8,14 @@ import {router} from 'expo-router';
 import {derive,oversText,recordedTotal,type Side,type Match,type ScoreState,type Team} from '../../../shared/scoring-engine/index';
 export const colors={ink:'#241C32',sub:'#74667F',accent:'#7642B9',line:'#FFFFFF',card:'rgba(255,255,255,0.66)',green:'#16834A',pink:'#C84267'};
 export function Screen({children,scroll=true,footer,compact=false}:{children:ReactNode;scroll?:boolean;footer?:ReactNode;compact?:boolean}){
+  const pull=usePull(scroll);
   const {bottom}=useSafeAreaInsets();
   return <View style={{flex:1,backgroundColor:'#F2E7FC'}}>
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <LinearGradient colors={['#FCF6FA','#E8DAFE','#F6DCEF','#F2E9FB']} locations={[0,.35,.72,1]} start={{x:0,y:0}} end={{x:1,y:1}} style={StyleSheet.absoluteFill}/>
     </View>
     <SafeAreaView style={{flex:1}} edges={footer?['top','left','right','bottom']:['top','left','right']}>
-      {scroll?<ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{padding:compact?14:20,paddingBottom:footer?12:compact?28+bottom:112+bottom,gap:compact?12:18}}>{children}</ScrollView>:<View style={{flex:1,padding:20,gap:12}}>{children}</View>}
+      {scroll?<ScrollView {...pull} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{padding:compact?14:20,paddingBottom:footer?12:compact?28+bottom:112+bottom,gap:compact?12:18}}>{children}</ScrollView>:<View style={{flex:1,padding:20,gap:12}}>{children}</View>}
       {footer&&<View style={{paddingHorizontal:12,paddingBottom:8,paddingTop:5}}>{footer}</View>}
     </SafeAreaView>
   </View>;
@@ -48,5 +50,5 @@ export const MatchCard=React.memo(function MatchCard({match,precomputedState}:{m
  </LinearGradient></View></Pressable>;
 });
 export function Empty({title,detail}:{title:string;detail:string}){return <Card style={{alignItems:'center',paddingVertical:28}}><Ionicons name="clipboard-outline" size={36} color={colors.accent}/><Heading>{title}</Heading><Body muted>{detail}</Body></Card>}
-export function Loading(){return <Screen scroll={false}><ActivityIndicator size="large" color={colors.accent}/></Screen>}
+export function Loading(){return <Screen scroll={false}><Skeleton/><Skeleton/><Skeleton/></Screen>}
 export const s=StyleSheet.create({title:{fontSize:28,fontFamily:'PlusJakartaSans_800ExtraBold',letterSpacing:-1,color:colors.ink},heading:{fontSize:18,fontFamily:'PlusJakartaSans_600SemiBold',letterSpacing:-.4,color:colors.ink},body:{fontSize:15,color:colors.ink,lineHeight:21},label:{fontSize:14,fontWeight:'700',color:colors.ink},card:{backgroundColor:colors.card,borderColor:colors.line,borderWidth:1,borderRadius:26,padding:16,gap:14},row:{flexDirection:'row',alignItems:'center',gap:12},between:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:10},actionBase:{borderRadius:24,overflow:'hidden'},actionInner:{minHeight:52,paddingHorizontal:12,paddingVertical:13,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:9},actionText:{color:'white',fontWeight:'700',fontSize:15},secondary:{backgroundColor:'rgba(255,255,255,0.7)',borderColor:'#fff',borderWidth:1},secondaryText:{fontSize:15,fontWeight:'700',color:colors.ink},field:{backgroundColor:'rgba(255,255,255,.72)',borderColor:'#fff',borderWidth:1,borderRadius:17,fontSize:16,color:colors.ink,padding:14,minHeight:50},chip:{backgroundColor:'rgba(255,255,255,.73)',paddingHorizontal:16,paddingVertical:10,borderRadius:20},circle:{width:44,height:44,borderRadius:22,backgroundColor:'#fff',alignItems:'center',justifyContent:'center'},status:{fontWeight:'700',fontSize:12},score:{fontSize:31,fontWeight:'800',color:colors.ink,letterSpacing:-1},team:{fontSize:13,fontWeight:'700',color:colors.ink,textAlign:'center'}});

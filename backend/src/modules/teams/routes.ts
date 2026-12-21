@@ -29,6 +29,13 @@ export function createTeamsRouter(cricket: Cricket | null, invitesLimiter: Reque
   router.post('/:id/code', async (req, res) =>
     res.set('Cache-Control', 'no-store').json(await cr().rotate(res.locals.userId, parse(clubIdSchema, req.params.id)))
   );
+  router.post('/:id/delete', async (req,res) =>
+    res.json(await cr().deleteTeam(res.locals.userId,parse(clubIdSchema,req.params.id)))
+  );
+  router.post('/:id/role',async(req,res)=>{
+    const {role,memberId}=parse(z.object({role:z.enum(['captain','keeper']),memberId:idSchema.nullable()}).strict(),req.body);
+    res.json(await cr().assign(res.locals.userId,parse(clubIdSchema,req.params.id),role,memberId));
+  });
   router.post('/:id/rename', async (req, res) =>
     res
       .set('Cache-Control', 'no-store')

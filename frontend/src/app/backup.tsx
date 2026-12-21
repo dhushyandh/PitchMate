@@ -1,3 +1,4 @@
+import {useOnPull} from '../components/Refresh';
 import {useState} from 'react';
 import {Text,View} from 'react-native';
 import {router} from 'expo-router';
@@ -15,7 +16,7 @@ import type {BackupConflict} from '../lib/backup-sync';
 
 function describe(r:BackupRecord){
  if(r.kind==='match'){const state=derive(r.match);return state.innings.length?state.innings.map(i=>r.match.config.teams[i.batting].name+' '+i.runs+'/'+i.wickets+' ('+oversText(i.balls)+' ov)').join(' · '):'Not started'}
- if(r.kind==='team')return r.team.players.join(', ')||'No saved players';
+ if(r.kind==='team')return r.team.deleted?'Squad deleted. Match history kept.':r.team.players.join(', ')||'No saved players';
  if(r.kind==='tournament')return r.tournament.teams.length+' squads · '+r.tournament.format+' · '+Object.keys(r.tournament.edits).length+' fixture edits';
  if(r.kind==='identity')return r.link.names.join(', ');
  return r.name||'No local name';
@@ -23,6 +24,7 @@ function describe(r:BackupRecord){
 export default function BackupScreen(){
  const {data,ready}=useData();const {session}=useCloud();const {status,message,conflicts,syncNow,enable,pause,resolve}=useBackup();const {notify}=useFeedback();
  const [confirm,setConfirm]=useState<{conflict:BackupConflict;choice:'local'|'cloud'}|null>(null),[consent,setConsent]=useState(false),[busy,setBusy]=useState(false);
+ useOnPull(syncNow);
  if(!ready)return <Loading/>;
  const connected=!!session&&data.backup.ownerId===session.user.id;
  const locked=!!data.backup.ownerId&&!connected;

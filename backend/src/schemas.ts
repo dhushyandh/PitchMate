@@ -12,7 +12,7 @@ export const teamSchema = z
   .object({
     id: idSchema,
     name: nameSchema,
-    players: z.array(nameSchema).max(30)
+    players: z.array(nameSchema).max(30), captain:nameSchema.optional(), keeper:nameSchema.optional()
   })
   .strict();
 
