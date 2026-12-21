@@ -90,13 +90,19 @@ export default function TabLayout(){
 
   const [activeIndex,setActiveIndex]=useState(routeIndex);
   const [keyboardOpen,setKeyboardOpen]=useState(false);
+  const lastPathnameRef=useRef(pathname);
 
-  // Sync pager when another screen navigates directly to a tab route (e.g. /(tabs)/profile).
+  // Sync pager ONLY when the route pathname itself changes externally
+  // (e.g. router.push('/(tabs)/profile')), never when the user swipes.
   useEffect(()=>{
-    if(routeIndex!==activeIndex&&pathname!=='/'){
+    if(pathname===lastPathnameRef.current)return;
+    lastPathnameRef.current=pathname;
+    if(pathname==='/'){
+      pagerRef.current?.setPage(0);
+    }else if(routeIndex>0){
       pagerRef.current?.setPage(routeIndex);
     }
-  },[routeIndex,pathname,activeIndex]);
+  },[pathname,routeIndex]);
 
   useEffect(()=>{
     const show=Keyboard.addListener('keyboardDidShow',()=>setKeyboardOpen(true));
