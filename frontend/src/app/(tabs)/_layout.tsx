@@ -175,14 +175,16 @@ export default function TabLayout(){
                   accessibilityLabel={t.title}
                   accessibilityState={{selected:focused}}
                   onPress={()=>selectTab(index)}
-                  style={{
+                  android_ripple={{color:'#E1BFFF26',borderless:true,radius:activeSize/2}}
+                  style={({pressed})=>({
                     width:activeSize,
                     height:activeSize,
                     borderRadius:activeSize/2,
-                    backgroundColor:focused?activeCircle:'transparent',
+                    overflow:'hidden',
+                    backgroundColor:focused?activeCircle:pressed?'#FFFFFF18':'transparent',
                     alignItems:'center',
                     justifyContent:'center'
-                  }}
+                  })}
                 >
                   <NavIcon
                     name={t.name}
@@ -195,20 +197,12 @@ export default function TabLayout(){
           </View>
 
           {/* Detached floating Profile circle */}
-          <Pressable
-            accessibilityRole="tab"
-            accessibilityLabel="Profile"
-            accessibilityState={{selected:activeIndex===3}}
-            onPress={()=>selectTab(3)}
+          <View
             style={{
               width:barHeight,
               height:barHeight,
               borderRadius:barHeight/2,
               backgroundColor:barBg,
-              borderWidth:1,
-              borderColor:barBorder,
-              alignItems:'center',
-              justifyContent:'center',
               shadowColor:'#0A0414',
               shadowOpacity:isDark?.45:.28,
               shadowRadius:16,
@@ -216,23 +210,45 @@ export default function TabLayout(){
               elevation:8
             }}
           >
-            <View
-              style={{
-                width:activeSize,
-                height:activeSize,
-                borderRadius:activeSize/2,
-                backgroundColor:activeIndex===3?activeCircle:'transparent',
+            <Pressable
+              accessibilityRole="tab"
+              accessibilityLabel="Profile"
+              accessibilityState={{selected:activeIndex===3}}
+              onPress={()=>selectTab(3)}
+              android_ripple={{color:'#E1BFFF26',borderless:true,radius:barHeight/2}}
+              style={({pressed})=>({
+                width:barHeight,
+                height:barHeight,
+                borderRadius:barHeight/2,
+                overflow:'hidden',
+                backgroundColor:barBg,
+                borderWidth:1,
+                borderColor:barBorder,
                 alignItems:'center',
-                justifyContent:'center'
-              }}
+                justifyContent:'center',
+                opacity:pressed?.9:1
+              })}
             >
-              <NavIcon
-                name="profile"
-                focused={activeIndex===3}
-                color={activeIndex===3?activeIconColor:inactiveIconColor}
-              />
-            </View>
-          </Pressable>
+              <View
+                pointerEvents="none"
+                style={{
+                  width:activeSize,
+                  height:activeSize,
+                  borderRadius:activeSize/2,
+                  overflow:'hidden',
+                  backgroundColor:activeIndex===3?activeCircle:'transparent',
+                  alignItems:'center',
+                  justifyContent:'center'
+                }}
+              >
+                <NavIcon
+                  name="profile"
+                  focused={activeIndex===3}
+                  color={activeIndex===3?activeIconColor:inactiveIconColor}
+                />
+              </View>
+            </Pressable>
+          </View>
         </View>
       )}
     </View>
