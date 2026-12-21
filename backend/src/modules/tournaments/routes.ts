@@ -11,14 +11,25 @@ import {
   publishSchema,
   type LiveTournaments
 } from '../../live-tournament.ts';
+import type {AppCache} from '../../core/cache.ts';
 import {ApiError, parse} from '../../core/errors.ts';
 import {uuidSchema} from '../../schemas.ts';
 
-export function createTournamentsRouter(live: LiveTournaments | null, invitesLimiter: RequestHandler): Router {
+const PUBLIC_TOURNAMENT_TTL_MS = 4_000;
+const tournamentCacheKey = (id: string) => `public:tournament:${id}`;
+
+export function createTournamentsRouter(
+  live: LiveTournaments | null,
+  invitesLimiter: RequestHandler,
+  appCache?: AppCache
+): Router {
   const router = express.Router();
   const lt = () => {
     if (!live) throw new ApiError(503, 'Live tournaments are not configured');
     return live;
+  };
+  const invalidate = async (id: string) => {
+    if (appCache) await appCache.invalidate(tournamentCacheKey(id));
   };
 
   router.get('/', async (req, res) =>
@@ -34,8 +45,11 @@ export function createTournamentsRouter(live: LiveTournaments | null, invitesLim
     res.set('Cache-Control', 'no-store').json(await lt().read(parse(uuidSchema, req.params.id), res.locals.userId))
   );
   router.post('/:id/visibility', async (req, res) => {
+    const id = parse(uuidSchema, req.params.id);
     const p = parse(liveVisibilitySchema, req.body);
-    res.json(await lt().visibility(parse(uuidSchema, req.params.id), res.locals.userId, p.revision, p.published));
+    const result = await lt().visibility(id, res.locals.userId, p.revision, p.published);
+    await invalidate(id);
+    res.json(result);
   });
 
   const fixturePath = '/:id/fixtures/:fixture';
@@ -54,65 +68,55 @@ export function createTournamentsRouter(live: LiveTournaments | null, invitesLim
       )
     )
   );
-  router.post(fixturePath + '/revoke', async (req, res) =>
-    res.json(await lt().revoke(parse(uuidSchema, req.params.id), parse(fixtureKeySchema, req.params.fixture), res.locals.userId))
-  );
-  router.post(fixturePath + '/configure', async (req, res) =>
-    res.json(
-      await lt().configure(
-        parse(uuidSchema, req.params.id),
-        parse(fixtureKeySchema, req.params.fixture),
-        res.locals.userId,
-        parse(liveEditSchema, req.body)
-      )
-    )
-  );
+  router.post(fixturePath + '/revoke', async (req, res) => {
+    const id = parse(uuidSchema, req.params.id);
+    const result = await lt().revoke(id, parse(fixtureKeySchema, req.params.fixture), res.locals.userId);
+    await invalidate(id);
+    res.json(result);
+  });
+  router.post(fixturePath + '/configure', async (req, res) => {
+    const id = parse(uuidSchema, req.params.id);
+    const result = await lt().configure(id, parse(fixtureKeySchema, req.params.fixture), res.locals.userId, parse(liveEditSchema, req.body));
+    await invalidate(id);
+    res.json(result);
+  });
   router.post(fixturePath + '/start', async (req, res) => {
+    const id = parse(uuidSchema, req.params.id);
     const p = parse(liveStartSchema, req.body);
-    res.json(
-      await lt().start(
-        parse(uuidSchema, req.params.id),
-        parse(fixtureKeySchema, req.params.fixture),
-        res.locals.userId,
-        p.version,
-        p.battingFirst
-      )
-    );
+    const result = await lt().start(id, parse(fixtureKeySchema, req.params.fixture), res.locals.userId, p.version, p.battingFirst);
+    await invalidate(id);
+    res.json(result);
   });
   router.get(fixturePath + '/match', async (req, res) =>
     res
       .set('Cache-Control', 'no-store')
       .json(await lt().match(parse(uuidSchema, req.params.id), parse(fixtureKeySchema, req.params.fixture), res.locals.userId))
   );
-  router.post(fixturePath + '/events', async (req, res) =>
-    res.json(
-      await lt().event(
-        parse(uuidSchema, req.params.id),
-        parse(fixtureKeySchema, req.params.fixture),
-        res.locals.userId,
-        parse(liveEventSchema, req.body)
-      )
-    )
-  );
-  router.post(fixturePath + '/undo', async (req, res) =>
-    res.json(
-      await lt().undo(
-        parse(uuidSchema, req.params.id),
-        parse(fixtureKeySchema, req.params.fixture),
-        res.locals.userId,
-        parse(liveUndoSchema, req.body)
-      )
-    )
-  );
+  router.post(fixturePath + '/events', async (req, res) => {
+    const id = parse(uuidSchema, req.params.id);
+    const result = await lt().event(id, parse(fixtureKeySchema, req.params.fixture), res.locals.userId, parse(liveEventSchema, req.body));
+    await invalidate(id);
+    res.json(result);
+  });
+  router.post(fixturePath + '/undo', async (req, res) => {
+    const id = parse(uuidSchema, req.params.id);
+    const result = await lt().undo(id, parse(fixtureKeySchema, req.params.fixture), res.locals.userId, parse(liveUndoSchema, req.body));
+    await invalidate(id);
+    res.json(result);
+  });
 
   return router;
 }
 
-export function createPublicTournamentsRouter(live: LiveTournaments | null): Router {
+export function createPublicTournamentsRouter(live: LiveTournaments | null, appCache?: AppCache): Router {
   const router = express.Router();
   router.get('/:id', async (req, res) => {
     if (!live) throw new ApiError(503, 'Live tournaments are not configured');
-    res.set('Cache-Control', 'no-store').json(await live.public(parse(uuidSchema, req.params.id)));
+    const id = parse(uuidSchema, req.params.id);
+    const data = appCache
+      ? await appCache.getOrSet(tournamentCacheKey(id), PUBLIC_TOURNAMENT_TTL_MS, () => live.public(id))
+      : await live.public(id);
+    res.set('Cache-Control', 'no-store').json(data);
   });
   return router;
 }

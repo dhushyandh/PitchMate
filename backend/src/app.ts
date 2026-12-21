@@ -8,7 +8,7 @@ import {PersonalBackup, type BackupRepository} from './backup.ts';
 import {Cricket, type CricketRepository} from './cricket.ts';
 import {LiveTournaments, type LiveRepository} from './live-tournament.ts';
 import {createCachedAuthenticator} from './core/auth-cache.ts';
-import {MemoryCacheStore, type CacheStore} from './core/cache.ts';
+import {AppCache, MemoryCacheStore, type CacheStore} from './core/cache.ts';
 import {RequestMetrics} from './core/metrics.ts';
 import {accessLoggerMiddleware, errorHandler, requestIdMiddleware, requireAuth} from './middleware.ts';
 import {createDocsRouter} from './openapi.ts';
@@ -24,7 +24,7 @@ import {createPublicTournamentsRouter, createTournamentsRouter} from './modules/
 import {createBackupsRouter} from './modules/backups/routes.ts';
 import {createSpectatorsRouter} from './modules/spectators/routes.ts';
 
-const API_VERSION = '0.15.0';
+const API_VERSION = '0.16.0';
 
 type Options = {
   repo: MatchRepository;
@@ -48,6 +48,7 @@ export function buildApp(options?: Options) {
   const deps = options ?? prod;
   const readyCheck = options?.readyCheck ?? prod?.ping;
   const cache = options?.cache ?? new MemoryCacheStore();
+  const appCache = new AppCache(cache);
   const metrics = new RequestMetrics();
 
   const live = deps?.liveRepo ? new LiveTournaments(deps.liveRepo, deps.pepper) : null;
@@ -105,6 +106,7 @@ export function buildApp(options?: Options) {
       cloudConfigured: !!collab,
       readyCheck,
       metrics,
+      appCache,
       enableMetrics: config.enableMetrics,
       metricsToken: config.metricsToken
     })
@@ -115,7 +117,7 @@ export function buildApp(options?: Options) {
   );
   app.use('/watch', watchRouter());
   app.use('/tournament', tournamentWatchRouter());
-  app.use('/api/v1/public/tournaments', createPublicTournamentsRouter(live));
+  app.use('/api/v1/public/tournaments', createPublicTournamentsRouter(live, appCache));
   app.use('/api/v1/public/matches', createSpectatorsRouter(collab, invitesLimiter));
 
   // Authenticated API boundary
@@ -135,11 +137,11 @@ export function buildApp(options?: Options) {
 
   // Domain modules
   app.use('/api/v1/backups', createBackupsRouter(backup));
-  app.use('/api/v1/live-tournaments', createTournamentsRouter(live, invitesLimiter));
+  app.use('/api/v1/live-tournaments', createTournamentsRouter(live, invitesLimiter, appCache));
   app.use('/api/v1/cricket', createPlayersRouter(cricket));
   app.use('/api/v1/cricket/teams', createTeamsRouter(cricket, invitesLimiter));
   app.use('/api/v1/matches', createMatchesRouter(collab, cricket, invitesLimiter));
-  app.use('/api/v1/matches', createScoringRouter(collab));
+  app.use('/api/v1/matches', createScoringRouter(collab, appCache));
 
   app.use((_req, res) => res.status(404).json({error: 'Not found'}));
   app.use(errorHandler);
