@@ -72,6 +72,6 @@ test('/metrics includes cache stats', async () => {
   });
   const res = await request(app).get('/metrics');
   assert.equal(res.status, 200);
-  assert.equal(res.body.version, '0.18.0');
+  assert.equal(res.body.version, '0.18.1');
   assert.deepEqual(res.body.cache, {hits: 0, misses: 0, coalesced: 0, errors: 0});
 });

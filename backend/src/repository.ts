@@ -17,7 +17,17 @@ export function createCloud(url:string,key:string){
    if(error)throw error;return data as MatchListRow[];
   },
   async create(row){const {error}=await client.from('matches').insert(row);if(error?.code==='23505')return false;if(error)throw error;return true},
-  async save(row,version){
+  async save(row,version,delta){
+   if(delta){
+    const {data,error}=await client.rpc('commit_match_score',{
+     p_id:row.id,p_version:version,p_epoch:row.scoring_epoch,p_actor:row.active_scorer_id,
+     p_event:delta.event??null,p_correction:delta.correction??null,
+     p_scorecard:row.scorecard,p_updated:row.updated_at
+    });
+    if(error?.code==='23505')return false;
+    if(error)throw error;
+    return data===true;
+   }
    const {id,owner_id,...patch}=row;void owner_id;
    const {data,error}=await client.from('matches').update(patch).eq('id',id).eq('version',version).select('version').maybeSingle();
    if(error)throw error;return !!data

@@ -22,7 +22,7 @@ npx expo start --web
 The milestone screenshots are from the actual Expo web UI. Registered-profile previews use a test-only authenticated session and the real Express endpoints with an in-memory repository; match statistics derive from recorded test-match events. No fixture credentials, seeded demo data, or live service secrets are shipped.
 
 ## Enable cloud collaboration
-1. Create a Supabase project and apply SQL migrations 0001 through 0008 in order. Review and test the private Realtime policy in a staging project.
+1. Create a Supabase project and apply SQL migrations 0001 through 0010 in order. Review and test the private Realtime policy in a staging project.
 2. Follow [Google sign-in setup](GOOGLE_AUTH_SETUP.md). Copy `supabase/.env.example` to `supabase/.env`, add your private Google Web OAuth client credentials and configure the hosted Supabase Auth provider using the dry-run/apply script or dashboard. Allow `pitchmate://auth-callback` and the exact web auth callback URL. A development build is needed for the native custom scheme.
 3. Copy backend/.env.example to backend/.env, configure SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, and a unique MATCH_INVITE_PEPPER (at least 32 characters; generate a secure random value locally). Do **not** put these server secrets in the mobile application or share them in public repos.
 4. Run the backend:
