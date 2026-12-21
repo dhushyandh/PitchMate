@@ -24,7 +24,8 @@ export const matchConfigSchema = z
     playersPerSide: z.number().int().min(2).max(30),
     battingFirst: sideSchema,
     ground: z.string().max(150),
-    createdAt: z.string().max(40)
+    createdAt: z.string().max(40),
+    initialTarget: z.number().int().min(1).max(2000).optional()
   })
   .strict();
 
@@ -35,7 +36,8 @@ export const commandSchema = z.discriminatedUnion('type', [
       type: z.literal('delivery'),
       runs: z.number().int().min(0).max(7),
       extra: z.enum(['wide', 'no-ball', 'bye', 'leg-bye']).optional(),
-      dismissal: z.enum(['bowled', 'caught', 'lbw', 'run-out', 'stumped', 'hit-wicket']).optional()
+      dismissal: z.enum(['bowled', 'caught', 'lbw', 'run-out', 'stumped', 'hit-wicket']).optional(),
+      outBatter: z.enum(['striker', 'nonStriker']).optional()
     })
     .strict(),
   z.object({type: z.literal('new-batter'), name: nameSchema}).strict(),

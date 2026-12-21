@@ -17,3 +17,54 @@ test('run out is not awarded to bowler',()=>{const i=derive(add(started(),{type:
 test('all out ends an innings before overs are exhausted',()=>{let m=started();m=add(m,{type:'delivery',runs:0,dismissal:'bowled'});m=add(m,{type:'new-batter',name:'Deepak'});m=add(m,{type:'delivery',runs:0,dismissal:'caught'});assert.equal(derive(m).phase,'innings-break');assert.equal(derive(m).target,1);});
 test('wicket at end of over places incoming batter at non-striker',()=>{let m=started(2);for(let k=0;k<5;k++)m=add(m,{type:'delivery',runs:0});m=add(m,{type:'delivery',runs:0,dismissal:'bowled'});const i=derive(m).innings[0];assert.equal(i.vacancy,'nonStriker');assert.equal(i.striker,'Bala');assert.equal(i.bowler,null);});
 test('match tied after both innings end with equal totals',()=>{let m=started();for(let k=0;k<6;k++)m=add(m,{type:'delivery',runs:0});m=add(m,{type:'start',striker:'D',nonStriker:'E',bowler:'F'});for(let k=0;k<6;k++)m=add(m,{type:'delivery',runs:0});assert.equal(derive(m).result,'Match tied');});
+test('run-out supports additional runs (1,2,3) and non-striker dismissal',()=>{
+  let m=add(started(2),{type:'delivery',runs:1,dismissal:'run-out',outBatter:'striker'});
+  let i=derive(m).innings[0];
+  assert.equal(i.runs,1);
+  assert.equal(i.wickets,1);
+  assert.equal(i.bowlers[0].wickets,0);
+  assert.equal(i.batters[0].runs,1);
+  assert.equal(i.batters[1].dismissal,'run-out');
+  assert.equal(i.vacancy,'striker');
+  assert.equal(i.striker,null);
+  assert.equal(i.nonStriker,'Arun');
+  assert.equal(i.deliveries[0],'1+W');
+  assert.equal(i.history[0].outBatterName,'Bala');
+  let m2=add(started(2),{type:'delivery',runs:2,dismissal:'run-out',outBatter:'nonStriker'});
+  let i2=derive(m2).innings[0];
+  assert.equal(i2.runs,2);
+  assert.equal(i2.batters[0].runs,2);
+  assert.equal(i2.batters[1].dismissal,'run-out');
+  assert.equal(i2.vacancy,'nonStriker');
+  assert.equal(i2.deliveries[0],'2+W');
+});
+test('run-out with 3 completed runs on non-zero-run final ball of over rotates correctly',()=>{
+  let m=started(2);
+  for(let k=0;k<5;k++)m=add(m,{type:'delivery',runs:0});
+  m=add(m,{type:'delivery',runs:3,dismissal:'run-out',outBatter:'striker'});
+  const i=derive(m).innings[0];
+  assert.equal(i.runs,3);
+  assert.equal(i.bowler,null);
+  assert.equal(i.striker,'Arun');
+  assert.equal(i.vacancy,'nonStriker');
+});
+test('single-innings chase mode tracks target, wins, ties, and losses',()=>{
+  const base=():Match=>({config:{id:'chase',teams:[{id:'a',name:'My XI',players:[]},{id:'b',name:'Opp XI',players:[]}],overs:1,playersPerSide:3,battingFirst:0,ground:'',createdAt:'2026-12-21',initialTarget:10},events:[]});
+  let win=add(base(),{type:'start',striker:'D',nonStriker:'A',bowler:'B'});
+  win=add(win,{type:'delivery',runs:6});
+  assert.equal(derive(win).target,10);
+  assert.equal(derive(win).phase,'scoring');
+  win=add(win,{type:'delivery',runs:4});
+  assert.equal(derive(win).phase,'completed');
+  assert.equal(derive(win).result,'My XI won by 2 wicket(s)');
+
+  let tie=add(base(),{type:'start',striker:'D',nonStriker:'A',bowler:'B'});
+  for(const r of [1,2,2,2,1,1])tie=add(tie,{type:'delivery',runs:r});
+  assert.equal(derive(tie).phase,'completed');
+  assert.equal(derive(tie).result,'Match tied');
+
+  let loss=add(base(),{type:'start',striker:'D',nonStriker:'A',bowler:'B'});
+  for(const r of [1,1,1,1,1,1])loss=add(loss,{type:'delivery',runs:r});
+  assert.equal(derive(loss).phase,'completed');
+  assert.equal(derive(loss).result,'Opp XI won by 3 run(s)');
+});

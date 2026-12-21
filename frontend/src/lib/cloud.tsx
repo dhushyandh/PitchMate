@@ -47,7 +47,7 @@ export function CloudProvider({children}:{children:ReactNode}){
    const result=await signInWithNativeGoogle(googleWebClientId);
    if(result.status==='cancelled')return 'cancelled' as const;
    const {error}=await supabase.auth.signInWithIdToken({provider:'google',token:result.idToken});
-   if(error)throw new Error('Could not complete Google sign-in with Supabase. Check your Google Web Client ID in Supabase.');
+   if(error)throw new Error('Could not complete Google sign-in with Supabase: '+error.message);
    return 'signed-in' as const;
   }finally{signInLock.current=false;setSigningIn(false)}
  }

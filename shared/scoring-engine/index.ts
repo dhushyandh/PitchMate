@@ -2,10 +2,19 @@ export type Side = 0 | 1;
 export type Extra = 'wide' | 'no-ball' | 'bye' | 'leg-bye';
 export type Dismissal = 'bowled' | 'caught' | 'lbw' | 'run-out' | 'stumped' | 'hit-wicket';
 export type Team = { id: string; name: string; players: string[] };
-export type MatchConfig = { id: string; teams: [Team, Team]; overs: number; playersPerSide: number; battingFirst: Side; ground: string; createdAt: string };
+export type MatchConfig = {
+  id: string;
+  teams: [Team, Team];
+  overs: number;
+  playersPerSide: number;
+  battingFirst: Side;
+  ground: string;
+  createdAt: string;
+  initialTarget?: number;
+};
 export type Command =
   | { type: 'start'; striker: string; nonStriker: string; bowler: string }
-  | { type: 'delivery'; runs: number; extra?: Extra; dismissal?: Dismissal }
+  | { type: 'delivery'; runs: number; extra?: Extra; dismissal?: Dismissal; outBatter?: 'striker' | 'nonStriker' }
   | { type: 'new-batter'; name: string }
   | { type: 'new-bowler'; name: string }
   | { type: 'swap' };
@@ -16,9 +25,15 @@ export type Bowler = { name: string; balls: number; runs: number; wickets: numbe
 export type DeliveryRecord = {
   number: number; over: number; ball: number; legal: boolean; label: string;
   batter: string; nonStriker: string; bowler: string; runs: number; batRuns: number;
-  extra?: Extra; dismissal?: Dismissal; totalAfter: number; wicketsAfter: number; ballsAfter: number;
+  extra?: Extra; dismissal?: Dismissal; outBatterName?: string;
+  totalAfter: number; wicketsAfter: number; ballsAfter: number;
 };
-export type Innings = { batting: Side; runs: number; wickets: number; balls: number; extras: Record<Extra, number>; batters: Batter[]; bowlers: Bowler[]; striker: string | null; nonStriker: string | null; bowler: string | null; lastBowler: string | null; deliveries: string[]; history: DeliveryRecord[]; ended: boolean; vacancy?: 'striker' | 'nonStriker' };
+export type Innings = {
+  batting: Side; runs: number; wickets: number; balls: number; extras: Record<Extra, number>;
+  batters: Batter[]; bowlers: Bowler[]; striker: string | null; nonStriker: string | null;
+  bowler: string | null; lastBowler: string | null; deliveries: string[]; history: DeliveryRecord[];
+  ended: boolean; vacancy?: 'striker' | 'nonStriker';
+};
 export type ScoreState = { phase: 'setup' | 'scoring' | 'innings-break' | 'completed'; innings: Innings[]; result?: string; target?: number; batting: Side };
 export type Match = { config: MatchConfig; events: Event[] };
 
@@ -33,6 +48,10 @@ export function validateConfig(c: MatchConfig) {
   assert(Number.isInteger(c.overs) && c.overs >= 1 && c.overs <= 100, 'Overs must be between 1 and 100.');
   assert(Number.isInteger(c.playersPerSide) && c.playersPerSide >= 2 && c.playersPerSide <= 30, 'Players per side must be between 2 and 30.');
   assert(c.battingFirst === 0 || c.battingFirst === 1, 'Choose the batting team.');
+  assert(
+    c.initialTarget === undefined || (Number.isInteger(c.initialTarget) && c.initialTarget >= 1 && c.initialTarget <= 2000),
+    'Target must be a whole number between 1 and 2000.'
+  );
 }
 const batter = (name: string): Batter => ({ name, runs: 0, balls: 0, fours: 0, sixes: 0 });
 const bowler = (name: string): Bowler => ({ name, balls: 0, runs: 0, wickets: 0 });
@@ -48,9 +67,24 @@ const inningsState = (batting: Side, a: string, b: string, c: string): Innings =
 export function derive(match: Match): ScoreState {
   const c = match.config;
   validateConfig(c);
-  const s: ScoreState = { phase: 'setup', innings: [], batting: c.battingFirst };
+  const chaseOnly = c.initialTarget !== undefined;
+  const s: ScoreState = {
+    phase: 'setup',
+    innings: [],
+    batting: c.battingFirst,
+    ...(chaseOnly ? { target: c.initialTarget } : {})
+  };
   const finish = (i: Innings) => {
     i.ended = true;
+    if (chaseOnly) {
+      s.phase = 'completed';
+      const target = c.initialTarget!;
+      const oppName = c.teams[1 - i.batting].name;
+      if (i.runs >= target) s.result = `${c.teams[i.batting].name} won by ${c.playersPerSide - 1 - i.wickets} wicket(s)`;
+      else if (i.runs === target - 1) s.result = 'Match tied';
+      else s.result = `${oppName} won by ${target - 1 - i.runs} run(s)`;
+      return;
+    }
     if (s.innings.length === 1) {
       s.target = i.runs + 1; s.phase = 'innings-break'; s.batting = (1 - i.batting) as Side;
     } else {
@@ -86,7 +120,11 @@ export function derive(match: Match): ScoreState {
     }
     assert(ev.type === 'delivery' && i.striker && i.nonStriker && i.bowler && !i.vacancy, 'Select batters and a bowler before scoring.');
     assert(Number.isInteger(ev.runs) && ev.runs >= 0 && ev.runs <= 7, 'Invalid runs.');
-    assert(!ev.dismissal || (!ev.extra && ev.runs === 0), 'This version records zero-run wickets only.');
+    const isRunOut = ev.dismissal === 'run-out';
+    assert(
+      !ev.dismissal || (isRunOut ? !ev.extra && ev.runs >= 0 && ev.runs <= 6 : !ev.extra && ev.runs === 0),
+      isRunOut ? 'Run-out supports 0 to 6 completed runs on a legal ball.' : 'This version records zero-run wickets only.'
+    );
     assert(!ev.extra || ev.extra !== 'wide' || ev.runs <= 6, 'Invalid wide runs.');
     const bat = i.batters.find(b => b.name === i.striker)!;
     const bw = i.bowlers.find(b => b.name === i.bowler)!;
@@ -108,19 +146,40 @@ export function derive(match: Match): ScoreState {
       i.extras[ev.extra] += total;
       if (ev.extra === 'wide') bw.runs += total;
     }
+    let outBatterName: string | undefined;
     if (ev.dismissal) {
-      bat.dismissal = ev.dismissal; i.wickets++;
-      if (ev.dismissal !== 'run-out') bw.wickets++;
-      i.striker = null; i.vacancy = 'striker';
-    } else if (ev.runs % 2) swap(i);
+      if (isRunOut) {
+        // Rotate strike on odd completed runs before recording which end is run out.
+        if (ev.runs % 2) swap(i);
+        const end = ev.outBatter === 'nonStriker' ? 'nonStriker' : 'striker';
+        outBatterName = i[end]!;
+        const dismissed = i.batters.find(b => b.name === outBatterName)!;
+        dismissed.dismissal = 'run-out';
+        i.wickets++;
+        i[end] = null;
+        i.vacancy = end;
+      } else {
+        outBatterName = bat.name;
+        bat.dismissal = ev.dismissal;
+        i.wickets++;
+        bw.wickets++;
+        i.striker = null;
+        i.vacancy = 'striker';
+      }
+    } else if (ev.runs % 2) {
+      swap(i);
+    }
     const labels: Record<Extra,string> = {wide:'Wd','no-ball':'Nb',bye:'B','leg-bye':'Lb'};
-    const label = ev.dismissal ? 'W' : ev.extra ? (total + labels[ev.extra]) : String(ev.runs);
+    const label = ev.dismissal
+      ? (isRunOut && ev.runs > 0 ? `${ev.runs}+W` : 'W')
+      : ev.extra ? (total + labels[ev.extra]) : String(ev.runs);
     i.deliveries.push(label);
     i.history.push({
       number: i.history.length + 1, over: Math.floor(before / 6) + 1, ball: before % 6 + 1, legal, label,
       batter: receiver, nonStriker: partner, bowler: deliveryBowler, runs: total,
       batRuns: !ev.extra || ev.extra === 'no-ball' ? ev.runs : 0,
       ...(ev.extra ? {extra:ev.extra} : {}), ...(ev.dismissal ? {dismissal:ev.dismissal} : {}),
+      ...(outBatterName ? {outBatterName} : {}),
       totalAfter:i.runs, wicketsAfter:i.wickets, ballsAfter:i.balls
     });
     if (i.wickets >= c.playersPerSide - 1 || i.balls >= c.overs * 6 || (s.target !== undefined && i.runs >= s.target)) { finish(i); continue; }

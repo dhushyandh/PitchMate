@@ -1,38 +1,53 @@
-import {
-  GoogleSignin,
-  isCancelledResponse,
-  isErrorWithCode,
-  isSuccessResponse,
-  statusCodes
-} from '@react-native-google-signin/google-signin';
+import {TurboModuleRegistry} from 'react-native';
 
 export type NativeGoogleResult =
   | {status: 'success'; idToken: string}
   | {status: 'cancelled'};
 
-let configuredFor: string | null = null;
+type GoogleModule = typeof import('@react-native-google-signin/google-signin');
 
-function ensureConfigured(webClientId: string): void {
-  if (configuredFor === webClientId) return;
-  GoogleSignin.configure({
-    webClientId,
-    offlineAccess: false
-  });
-  configuredFor = webClientId;
+let configuredFor: string | null = null;
+let cachedModule: GoogleModule | null = null;
+
+function isNativeModuleAvailable(): boolean {
+  try {
+    return TurboModuleRegistry.get('RNGoogleSignin') != null;
+  } catch {
+    return false;
+  }
+}
+
+function loadGoogleModule(): GoogleModule {
+  if (!isNativeModuleAvailable()) {
+    throw new Error(
+      'Native Google Sign-In requires an installed Pitchmate APK (development or preview build), not Expo Go.'
+    );
+  }
+  if (!cachedModule) {
+    // Lazy require avoids crashing Expo Go at module evaluation time.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    cachedModule = require('@react-native-google-signin/google-signin') as GoogleModule;
+  }
+  return cachedModule;
 }
 
 export async function signInWithNativeGoogle(webClientId: string): Promise<NativeGoogleResult> {
   if (!webClientId || !/^[\w.-]+\.apps\.googleusercontent\.com$/.test(webClientId)) {
     throw new Error('Set EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID to your Google Web application Client ID.');
   }
-  ensureConfigured(webClientId);
+  const {GoogleSignin, isCancelledResponse, isErrorWithCode, isSuccessResponse, statusCodes} =
+    loadGoogleModule();
+  if (configuredFor !== webClientId) {
+    GoogleSignin.configure({
+      webClientId,
+      offlineAccess: false
+    });
+    configuredFor = webClientId;
+  }
   try {
     await GoogleSignin.hasPlayServices({showPlayServicesUpdateDialog: true});
     const response = await GoogleSignin.signIn();
-    if (isCancelledResponse(response)) {
-      return {status: 'cancelled'};
-    }
-    if (!isSuccessResponse(response)) {
+    if (isCancelledResponse(response) || !isSuccessResponse(response)) {
       return {status: 'cancelled'};
     }
     const idToken = response.data.idToken;
@@ -42,10 +57,7 @@ export async function signInWithNativeGoogle(webClientId: string): Promise<Nativ
     return {status: 'success', idToken};
   } catch (err) {
     if (isErrorWithCode(err)) {
-      if (err.code === statusCodes.SIGN_IN_CANCELLED) {
-        return {status: 'cancelled'};
-      }
-      if (err.code === statusCodes.IN_PROGRESS) {
+      if (err.code === statusCodes.SIGN_IN_CANCELLED || err.code === statusCodes.IN_PROGRESS) {
         return {status: 'cancelled'};
       }
       if (err.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE) {
@@ -58,8 +70,8 @@ export async function signInWithNativeGoogle(webClientId: string): Promise<Nativ
 
 export async function signOutNativeGoogle(): Promise<void> {
   try {
-    if (configuredFor) {
-      await GoogleSignin.signOut();
+    if (configuredFor && cachedModule) {
+      await cachedModule.GoogleSignin.signOut();
     }
   } catch {
     // Ignore native sign-out errors so Supabase sign-out always completes.
