@@ -25,7 +25,7 @@ import {createPublicTournamentsRouter, createTournamentsRouter} from './modules/
 import {createBackupsRouter} from './modules/backups/routes.ts';
 import {createSpectatorsRouter} from './modules/spectators/routes.ts';
 
-const API_VERSION = '0.17.0';
+const API_VERSION = '0.18.0';
 
 type Options = {
   repo: MatchRepository;

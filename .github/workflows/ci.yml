@@ -7,6 +7,25 @@ on:
     branches: [main]
 
 jobs:
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check no .env files committed
+        run: |
+          BAD=$(git ls-files | grep -E '(^|/)\.env($|\.)' | grep -v '\.env\.example$' || true)
+          if [ -n "$BAD" ]; then
+            echo "Forbidden .env files tracked:"
+            echo "$BAD"
+            exit 1
+          fi
+      - name: Scan tracked files for common secret patterns
+        run: |
+          if git grep -nE "GOCSPX-|sb_secret_|BEGIN (RSA |EC )?PRIVATE KEY"; then
+            echo "Potential secret detected in repository!"
+            exit 1
+          fi
+
   verify:
     runs-on: ubuntu-latest
     steps:
@@ -15,19 +34,21 @@ jobs:
         with:
           node-version-file: .nvmrc
 
-      - name: Run shared & supabase tests
+      - name: Run shared, tournament & supabase tests
         run: node --experimental-strip-types --test shared/scoring-engine/*.test.ts shared/tournament/*.test.ts supabase/*.test.ts
 
-      - name: Backend typecheck & tests
+      - name: Backend audit, typecheck & tests
         working-directory: backend
         run: |
           npm ci
+          npm audit --omit=dev --audit-level=high
           npm run typecheck
           npm test
 
-      - name: Frontend typecheck & lint
+      - name: Frontend audit, typecheck & lint
         working-directory: frontend
         run: |
           npm ci
+          npm audit --omit=dev --audit-level=high
           npm run typecheck
           npm run lint

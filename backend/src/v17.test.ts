@@ -81,7 +81,7 @@ test('spectator SSE stream rejects missing credential and /metrics reports realt
 
   const metrics = await request(app).get('/metrics');
   assert.equal(metrics.status, 200);
-  assert.equal(metrics.body.version, '0.17.0');
+  assert.equal(metrics.body.version, '0.18.0');
   assert.deepEqual(metrics.body.realtime, {
     activeTopics: 0,
     activeSubscribers: 0,
