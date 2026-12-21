@@ -5,13 +5,14 @@ import type {MatchFilter,SharedMatchSummary,SharedMatchPage} from '../../shared/
 import type {PlayerLink} from '../../shared/cricket/types.ts';
 export type Invite={kind:'representative'|'viewer';side?:Side;tokenHash:string;pinHash:string;expiresAt:string};
 export type Correction={id:string;actorId:string;event:Event;at:string;version:number};
-export type Row={id:string;owner_id:string;active_scorer_id:string;representative_a_id:string|null;representative_b_id:string|null;config:MatchConfig;events:Match['events'];scorecard:ReturnType<typeof derive>;version:number;scoring_epoch:number;first_innings_confirmed:boolean;previous_scorer_id:string|null;representative_invite:Invite|null;viewer_invite:Invite|null;confirmations:string[];updated_at:string;player_links?:PlayerLink[];corrections?:Correction[]};
+export type ScoringDelta = {event:Event; correction?:never} | {correction:Correction; event?:never};
+export type Row={scoring_version?:number|null;id:string;owner_id:string;active_scorer_id:string;representative_a_id:string|null;representative_b_id:string|null;config:MatchConfig;events:Match['events'];scorecard:ReturnType<typeof derive>;version:number;scoring_epoch:number;first_innings_confirmed:boolean;previous_scorer_id:string|null;representative_invite:Invite|null;viewer_invite:Invite|null;confirmations:string[];updated_at:string;player_links?:PlayerLink[];corrections?:Correction[]};
 export type MatchListRow=Pick<Row,'id'|'config'|'scorecard'|'active_scorer_id'|'representative_a_id'|'representative_b_id'|'confirmations'|'updated_at'>;
 export interface MatchRepository {
  get(id:string):Promise<Row|null>;
  list(user:string,filter:MatchFilter,offset:number,limit:number):Promise<MatchListRow[]>;
  create(row:Row):Promise<boolean>;
- save(row:Row,expectedVersion:number):Promise<boolean>;
+ save(row:Row,expectedVersion:number,delta?:ScoringDelta):Promise<boolean>;
 }
 export class ApiError extends Error {status:number;constructor(status:number,message:string){super(message);this.status=status}}
 function requireCondition(ok:unknown,status:number,msg:string):asserts ok {if(!ok)throw new ApiError(status,msg)}
@@ -55,7 +56,7 @@ export class Collaboration {
  private requireRepresentative?:(user:string,cfg:MatchConfig,side:Side)=>Promise<void>;
  constructor(repo:MatchRepository,pepper:string,requireRepresentative?:(user:string,cfg:MatchConfig,side:Side)=>Promise<void>){requireCondition(pepper.length>=32,503,'Invitation security is not configured');this.repo=repo;this.pepper=pepper;this.requireRepresentative=requireRepresentative}
  private async row(id:string){const r=await this.repo.get(id);requireCondition(r,404,'Match not found');return r}
- private async change(old:Row,next:Row){const version=old.version;next={...next,version:version+1,updated_at:now()};requireCondition(await this.repo.save(next,version),409,'Match changed. Refresh and retry.');return next}
+ private async change(old:Row,next:Row,delta?:ScoringDelta){const version=old.version;next={...next,version:version+1,updated_at:now()};requireCondition(await this.repo.save(next,version,delta),409,'Match changed. Refresh and retry.');return next}
  private inviteMatches(r:Row,invite:Invite|null,kind:'representative'|'viewer',credential:string){
   requireCondition(invite&&invite.kind===kind&&Date.parse(invite.expiresAt)>Date.now(),403,'Invalid or expired invitation');
   const hashed=hash(this.pepper,`${r.id}:${kind}:${credential}`);
@@ -105,11 +106,11 @@ export class Collaboration {
   if(old){const {id:_id,at:_at,...prior}=old;void _id;void _at;const same=JSON.stringify(Object.entries(prior).sort(([a],[b])=>a.localeCompare(b)))===JSON.stringify(Object.entries(params.command).sort(([a],[b])=>a.localeCompare(b)));requireCondition(same,409,'Event ID already used for a different command');return snapshot(r,user)}
   requireScorer(r,user);expectVersion(r,params.expectedVersion);expectEpoch(r,params.scoringEpoch);
   if(r.scorecard.phase==='innings-break'&&params.command.type==='start')requireCondition(r.first_innings_confirmed,409,'Confirm first innings to transfer scoring access');
-  let m:Match;try{m=append({config:r.config,events:r.events},params.command,params.eventId,now())}catch(e){throw new ApiError(400,(e as Error).message)}
+  let m:Match;try{m=append({config:r.config,events:r.events},params.command,params.eventId,now(),r.scoring_version===r.version?r.scorecard:undefined)}catch(e){throw new ApiError(400,(e as Error).message)}
   const scorecard=derive(m);
   const participants=new Map<string,Side>();
   for(const link of r.player_links??[]){const own=scorecard.innings.find(i=>i.batting===link.side),other=scorecard.innings.find(i=>i.batting!==link.side);const norm=(v:string)=>v.trim().toLocaleLowerCase();if(!own?.batters.some(b=>norm(b.name)===norm(link.scoreName))&&!other?.bowlers.some(b=>norm(b.name)===norm(link.scoreName)))continue;const prior=participants.get(link.userId);requireCondition(prior===undefined||prior===link.side,400,'A registered player cannot play for both teams in one match.');participants.set(link.userId,link.side)}
-  const next=await this.change(r,{...r,events:m.events,scorecard});
+  const next=await this.change(r,{...r,events:m.events,scorecard},{event:m.events.at(-1)!});
   return snapshot(next,user)
  }
  async undoLast(id:string,user:string,params:{correctionId:string;targetEventId:string;expectedVersion:number;scoringEpoch:number}){
@@ -121,7 +122,7 @@ export class Collaboration {
   const event=r.events.at(-1)!;requireCondition(event.id===params.targetEventId,409,'Last action changed. Review the scorecard before undoing.');
   const m=undo({config:r.config,events:r.events});
   const correction:Correction={id:params.correctionId,actorId:user,event,at:now(),version:r.version+1};
-  const next=await this.change(r,{...r,events:m.events,scorecard:derive(m),corrections:[...(r.corrections??[]),correction]});
+  const next=await this.change(r,{...r,events:m.events,scorecard:derive(m),corrections:[...(r.corrections??[]),correction]},{correction});
   return snapshot(next,user);
  }
  async confirmInnings(id:string,user:string,expectedVersion:number,epoch:number){

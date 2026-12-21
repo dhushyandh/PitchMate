@@ -228,10 +228,11 @@ function replay(c:MatchConfig, events:Event[], previous?:ScoreState):ScoreState 
   }
   return s;
 }
-export function append(match: Match, command: Command, id: string, at: string): Match {
+// Only the backend may supply a persisted state from the same versioned row.
+export function append(match: Match, command: Command, id: string, at: string, persisted?: ScoreState): Match {
   if (match.events.some(e => e.id === id)) return match;
   const candidate: Match = { ...match, events: [...match.events, {...command,id,at}] };
-  const state=replay(match.config,[candidate.events.at(-1)!],derive(match));
+  const state=replay(match.config,[candidate.events.at(-1)!],persisted ?? derive(match));
   cache.set(candidate.events,{config:match.config,state});return candidate;
 }
 // Local prototype undo: replays the remaining commands. Production will use audited reversals.

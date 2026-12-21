@@ -21,7 +21,9 @@ jobs:
           fi
       - name: Scan tracked files for common secret patterns
         run: |
-          if git grep -nE "GOCSPX-|sb_secret_|BEGIN (RSA |EC )?PRIVATE KEY"; then
+          status=0
+          git grep -lE "GOCSP[X]-|sb_secre[t]_|BEGIN (RSA |EC )?PRIVATE KE[Y]" || status=$?
+          if [ "$status" -ne 1 ]; then
             echo "Potential secret detected in repository!"
             exit 1
           fi
