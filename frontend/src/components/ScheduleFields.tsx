@@ -99,8 +99,8 @@ export function DateField({
         style={{
           flexDirection:'row',
           alignItems:'center',
-          backgroundColor:palette.inputBg,
-          borderColor:palette.inputBorder,
+          backgroundColor:palette.fieldBg,
+          borderColor:palette.fieldBorder,
           borderWidth:1,
           borderRadius:16,
           paddingLeft:14,
@@ -312,8 +312,8 @@ export function TimeField({
         style={{
           flexDirection:'row',
           alignItems:'center',
-          backgroundColor:palette.inputBg,
-          borderColor:palette.inputBorder,
+          backgroundColor:palette.fieldBg,
+          borderColor:palette.fieldBorder,
           borderWidth:1,
           borderRadius:16,
           paddingLeft:14,
