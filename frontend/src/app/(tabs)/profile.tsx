@@ -128,9 +128,9 @@ function LocalProfile(){const {notify}=useFeedback();const {palette}=useTheme();
  const subtitle=lp?[lp.role,lp.location].filter(Boolean).join(' · ')||'Local player · On this device':'Local player · On this device';
  const tags=lp?[lp.battingHand!=='Not set'?lp.battingHand:'',lp.bowlingStyle].filter(Boolean):[];
  return <Screen><View style={s.between}><Title>Profile</Title><IconButton icon="settings-outline" label="Settings" onPress={()=>router.push('/settings')}/></View><PlayerPanel name={displayName} detail={subtitle} items={[[ 'Matches',data.matches.length],['Completed',completed],['Teams',data.teams.length]]}/>
- <View style={[s.row,{gap:8}]}><View style={{flex:1}}><Action label={lp?'Edit skills':'Add cricket skills'} icon="create-outline" secondary onPress={()=>router.push('/player-editor')}/></View><View style={{flex:1}}><Action label="My teams" icon="people-outline" secondary onPress={()=>router.push('/(tabs)/teams')}/></View></View>
+ <View style={[s.row,{gap:8}]}><View style={{flex:1}}><Action label={lp?'Edit Profile':'Add cricket Profile'} icon="create-outline" secondary onPress={()=>router.push('/player-editor')}/></View><View style={{flex:1}}><Action label="My teams" icon="people-outline" secondary onPress={()=>router.push('/(tabs)/teams')}/></View></View>
  <Card style={{gap:10}}>
-  <View style={s.between}><Heading>Cricket skills</Heading><Text style={{fontSize:11,color:palette.accent,fontWeight:'700'}}>Offline profile</Text></View>
+  <View style={s.between}><Heading>Cricket Profile</Heading><Text style={{fontSize:11,color:palette.accent,fontWeight:'700'}}>Offline profile</Text></View>
   {tags.length>0||lp?<View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{[lp?.role,lp?.battingHand==='Not set'?'':lp?.battingHand,lp?.bowlingStyle||'Bowling style not set'].filter(Boolean).map(tag=><Text key={tag} style={{fontSize:12,fontWeight:'600',color:palette.accent,backgroundColor:palette.accentSoft,paddingHorizontal:10,paddingVertical:7,borderRadius:12}}>{tag}</Text>)}</View>:<Body muted>Add your playing role, batting hand, bowling style (e.g. Right-arm medium), and city — works completely offline.</Body>}
   <Action label={lp?'Edit cricket profile':'Add playing role & bowling style'} icon="create-outline" secondary onPress={()=>router.push('/player-editor')}/>
  </Card>

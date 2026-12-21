@@ -113,7 +113,7 @@ function LocalEditor(){
     <ProfileForm
       initial={initial}
       busy={busy}
-      note="Your local profile and cricket skills are saved on this device. Sign in with Google anytime to build a verified cloud record."
+      note="Your local profile is saved on this device. Sign in with Google anytime to build a verified cloud record."
       onSave={draft=>void save(draft)}
     />
   );
