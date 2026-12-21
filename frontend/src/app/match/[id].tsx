@@ -5,7 +5,7 @@ import {useData,id as eventId} from '../../lib/data';
 import {Back,Body,Loading,Screen} from '../../components/ui';
 import {MatchBoard} from '../../components/MatchBoard';
 import {useFeedback} from '../../components/Feedback';
-import {scoringMessage} from '../../lib/scoring-feedback';
+import {scoringMessage,vibrateScoring} from '../../lib/scoring-feedback';
 export default function MatchScreen(){
  const {id}=useLocalSearchParams<{id:string}>();const {data,ready,error,commit}=useData();
  const m=data.matches.find(x=>x.config.id===id);const [busy,setBusy]=useState(false),lock=useRef(false);
@@ -20,7 +20,8 @@ export default function MatchScreen(){
     const next=append(x,c,eventId(),new Date().toISOString());
     updated.message=scoringMessage(c,derive(next),next.config);return next;
    })}));
-   if(updated.message)notify(updated.message);
+   if(updated.message&&data.preferences.scoringHighlights)notify(updated.message);
+   vibrateScoring(c,data.preferences);
    return true;
   }catch(e){notify({title:'Scoring not saved',detail:e instanceof Error?e.message:String(e),tone:'error'});return false}
   finally{lock.current=false;setBusy(false)}

@@ -2,12 +2,23 @@ import {View,Text,Pressable} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {BrandLockup} from '../../components/Brand';
 import {SharedList} from '../../components/SharedList';
-import {router} from 'expo-router';
+import {router,useFocusEffect} from 'expo-router';
+import {useCallback,useRef} from 'react';
+import {useCloud} from '../../lib/cloud';
+import {shouldShowWelcome} from '../../lib/preferences';
 import {derive} from '../../../../shared/scoring-engine/index';
 import {useData} from '../../lib/data';
 import {Action,Body,Card,Empty,Heading,IconButton,Loading,MatchCard,Screen,Title,s,colors} from '../../components/ui';
 export default function Home(){
  const {data,ready,error}=useData();
+ const {session,loading}=useCloud();
+ const offerShown=useRef(false);
+ useFocusEffect(useCallback(()=>{
+  if(ready&&!loading&&!offerShown.current&&shouldShowWelcome(data.preferences,data,!!session)){
+   const timer=setTimeout(()=>{offerShown.current=true;router.push('/onboarding')},0);
+   return()=>clearTimeout(timer);
+  }
+ },[ready,loading,data,session]));
  if(error)return <Screen><Title>Storage unavailable</Title><Body>{error}</Body></Screen>;
  if(!ready)return <Loading/>;
  const ongoing=data.matches.filter(m=>derive(m).phase!=='completed');

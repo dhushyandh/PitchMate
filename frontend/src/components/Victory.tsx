@@ -7,21 +7,24 @@ import {useFocusEffect} from 'expo-router';
 import {oversText,type MatchConfig,type ScoreState} from '../../../shared/scoring-engine/index';
 import {Action,Badge,colors,s} from './ui';
 import {nativeDriver,useFeedback,useReducedMotion} from './Feedback';
+import {useData} from '../lib/data';
 
 export function useVictory(matchId:string,phase:ScoreState['phase'],auto=true){
  const previous=useRef({matchId,phase}),[open,setOpen]=useState(false);
  const {dismiss}=useFeedback();
+ const {data}=useData();
+ const automatic=auto&&data.preferences.autoCelebrations;
  const focused=useRef(false);
  useFocusEffect(useCallback(()=>{focused.current=true;return()=>{focused.current=false;setOpen(false)}},[]));
  useEffect(()=>{
   const before=previous.current;previous.current={matchId,phase};
   // Only a transition from an already-open live match triggers the automatic celebration.
-  if(before.matchId===matchId&&before.phase!=='completed'&&phase==='completed'&&auto&&focused.current){
+  if(before.matchId===matchId&&before.phase!=='completed'&&phase==='completed'&&automatic&&focused.current){
    const t=setTimeout(()=>{if(focused.current){dismiss();setOpen(true)}},0);
    return()=>clearTimeout(t);
   }
   if(phase!=='completed'||before.matchId!==matchId){const t=setTimeout(()=>setOpen(false),0);return()=>clearTimeout(t)}
- },[matchId,phase,auto,dismiss]);
+ },[matchId,phase,automatic,dismiss]);
  return {visible:open&&phase==='completed',open:useCallback(()=>{dismiss();setOpen(true)},[dismiss]),close:useCallback(()=>setOpen(false),[])};
 }
 export function resultText(result:string){

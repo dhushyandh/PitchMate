@@ -4,11 +4,11 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {useLocalSearchParams} from 'expo-router';
 import QRCode from 'react-native-qrcode-svg';
 import {api,ApiHttpError,supabase,useCloud,type Invitation,type SharedSnapshot} from '../../lib/cloud';
-import {id as eventId} from '../../lib/data';
+import {id as eventId,useData} from '../../lib/data';
 import {Action,Back,Body,Card,Heading,Loading,Screen,s,colors} from '../../components/ui';
 import {MatchBoard} from '../../components/MatchBoard';
 import {useFeedback} from '../../components/Feedback';
-import {scoringMessage} from '../../lib/scoring-feedback';
+import {scoringMessage,vibrateScoring} from '../../lib/scoring-feedback';
 import type {Session} from '@supabase/supabase-js';
 import type {Command} from '../../../../shared/scoring-engine/index';
 type PendingUpdate={path:'/events'|'/undo';body:Record<string,unknown>;command?:Command};
@@ -19,7 +19,7 @@ export default function SharedMatch(){
  return <AccountMatch key={session.user.id+':'+id} id={id} session={session}/>;
 }
 function AccountMatch({id,session}:{id:string;session:Session}){
- const {notify}=useFeedback();const [snap,setSnap]=useState<SharedSnapshot|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[showInvite,setShowInvite]=useState(false),[invite,setInvite]=useState<Invitation|null>(null);const current=useRef<SharedSnapshot|null>(null);const writeLock=useRef(false),readLock=useRef(false);
+ const {notify}=useFeedback();const {data}=useData();const [snap,setSnap]=useState<SharedSnapshot|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[showInvite,setShowInvite]=useState(false),[invite,setInvite]=useState<Invitation|null>(null);const current=useRef<SharedSnapshot|null>(null);const writeLock=useRef(false),readLock=useRef(false);
  const [pending,setPending]=useState<PendingUpdate|null>(null);const pendingRef=useRef<PendingUpdate|null>(null);
  function storePending(p:PendingUpdate|null){pendingRef.current=p;setPending(p)}
  const apply=useCallback((value:SharedSnapshot)=>{if(!current.current||value.version>=current.current.version){current.current=value;setSnap(value)}},[]);
@@ -38,7 +38,7 @@ function AccountMatch({id,session}:{id:string;session:Session}){
   try{
    const r=await api<SharedSnapshot>('/matches/'+encodeURIComponent(id)+update.path,{method:'POST',token:session.access_token,body:update.body});
    apply(r);setError('');storePending(null);
-   if(update.command){const latest=current.current;if(latest){const message=scoringMessage(update.command,latest.scorecard,latest.config);if(message)notify(message)}}
+   if(update.command){const latest=current.current;if(latest){const message=scoringMessage(update.command,latest.scorecard,latest.config);if(message&&data.preferences.scoringHighlights)notify(message)}vibrateScoring(update.command,data.preferences)}
    else notify({title:'Last action undone',detail:'Both scorecards have been updated.',tone:'info',icon:'arrow-undo-outline'});
    return true;
   }catch(e){
