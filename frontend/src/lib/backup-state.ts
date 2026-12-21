@@ -17,6 +17,7 @@ export function records(data:Data):Map<string,BackupRecord>{
  const out=new Map<string,BackupRecord>();
  const put=(record:BackupRecord)=>out.set(backupKey(record),record);
  for(const match of data.matches)put({kind:'match',match});
+ for(const team of data.removedSquads??[])put({kind:'team',team});
  for(const team of data.teams)put({kind:'team',team});
  for(const tournament of data.tournaments)put({kind:'tournament',tournament});
  for(const link of data.playerLinks)put({kind:'identity',link});
@@ -32,7 +33,7 @@ export function recordAt(data:Data,key:string):BackupRecord|undefined{
  if(key==='profile:local')return data.name.trim()||data.backup.markers[key]?{kind:'profile',name:data.name}:undefined;
  const idx=key.indexOf(':'),kind=key.slice(0,idx),id=key.slice(idx+1);
  if(kind==='match'){const match=findById(data.matches,id,m=>m.config.id);return match?{kind,match}:undefined}
- if(kind==='team'){const team=findById(data.teams,id,t=>t.id);return team?{kind,team}:undefined}
+ if(kind==='team'){const team=findById(data.teams,id,t=>t.id)??findById(data.removedSquads??[],id,t=>t.id);return team?{kind,team}:undefined}
  if(kind==='tournament'){const tournament=findById(data.tournaments,id,t=>t.id);return tournament?{kind,tournament}:undefined}
  if(kind==='identity'){const link=findById(data.playerLinks,id,l=>l.teamId);return link?{kind,link}:undefined}
 }
@@ -53,6 +54,7 @@ export function markLocalChanges(prior:Data,next:Data):Data{
   for(const item of after)if(old.get(key(item))!==item)changed.push(kind+':'+key(item));
  };
  compare('match',prior.matches,next.matches,m=>m.config.id);
+ compare('team',prior.removedSquads??[],next.removedSquads??[],t=>t.id);
  compare('team',prior.teams,next.teams,t=>t.id);
  compare('tournament',prior.tournaments,next.tournaments,t=>t.id);
  compare('identity',prior.playerLinks,next.playerLinks,l=>l.teamId);
@@ -82,7 +84,10 @@ export function importRemote(data:Data,owner:string,item:BackupItem,observed:Bac
  if(current&&marker?.dirty&&!force)return data;
  let next=data;const r=item.record;
  if(r.kind==='match')next={...data,matches:[r.match,...data.matches.filter(m=>m.config.id!==r.match.config.id)].sort((a,b)=>b.config.createdAt.localeCompare(a.config.createdAt))};
- if(r.kind==='team')next={...data,teams:[r.team,...data.teams.filter(t=>t.id!==r.team.id)]};
+ if(r.kind==='team'){
+  const teams=data.teams.filter(t=>t.id!==r.team.id),removed=(data.removedSquads??[]).filter(t=>t.id!==r.team.id);
+  next={...data,teams:r.team.deleted?teams:[r.team,...teams],removedSquads:r.team.deleted?[...removed,{...r.team,deleted:true}]:removed};
+ }
  if(r.kind==='tournament')next={...data,tournaments:[r.tournament,...data.tournaments.filter(t=>t.id!==r.tournament.id)]};
  if(r.kind==='identity')next={...data,playerLinks:[r.link,...data.playerLinks.filter(l=>l.teamId!==r.link.teamId)]};
  if(r.kind==='profile')next={...data,name:r.name};

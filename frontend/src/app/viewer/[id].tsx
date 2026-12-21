@@ -1,3 +1,4 @@
+import {useOnPull} from '../../components/Refresh';
 import {useCallback,useEffect,useState} from 'react';
 import {useLocalSearchParams} from 'expo-router';
 import {api,useCloud,type ViewerSnapshot} from '../../lib/cloud';
@@ -8,6 +9,7 @@ import {useVictory,VictoryDialog} from '../../components/Victory';
 import {useShareStudio} from '../../lib/share-studio';
 export default function Viewer(){const {id}=useLocalSearchParams<{id:string}>();const {viewerCredential}=useCloud();const credential=viewerCredential(id);const [snap,setSnap]=useState<ViewerSnapshot|null>(null),[error,setError]=useState(''),[tab,setTab]=useState<MatchTab>('Scorecard');
  const refresh=useCallback(async()=>{if(!credential)return;try{const r=await api<ViewerSnapshot>('/public/matches/'+encodeURIComponent(id),{viewerCredential:credential});setSnap(old=>!old||r.version>=old.version?r:old);setError('')}catch(e){setError(String(e))}},[id,credential]);
+ useOnPull(refresh);
  useEffect(()=>{const first=setTimeout(()=>void refresh(),0);const tick=setInterval(()=>void refresh(),5000);return()=>{clearTimeout(first);clearInterval(tick)}},[refresh]);
  if(!credential)return <Screen><Back title="Viewer"/><Body>Open the invitation again to follow this match.</Body></Screen>;
  if(!snap)return error?<Screen><Back title="Viewer"/><Body>{error}</Body></Screen>:<Loading/>;

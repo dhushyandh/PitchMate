@@ -1,3 +1,4 @@
+import {useOnPull} from '../../components/Refresh';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {Alert,Modal,Share,View,Text,ScrollView} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -24,6 +25,7 @@ function AccountMatch({id,session}:{id:string;session:Session}){
  function storePending(p:PendingUpdate|null){pendingRef.current=p;setPending(p)}
  const apply=useCallback((value:SharedSnapshot)=>{if(!current.current||value.version>current.current.version||value.version===current.current.version&&JSON.stringify(value.access)!==JSON.stringify(current.current.access)){current.current=value;setSnap(value)}},[]);
  const refresh=useCallback(async()=>{if(!id||readLock.current)return;readLock.current=true;try{const s=await api<SharedSnapshot>('/matches/'+encodeURIComponent(id),{token:session.access_token});apply(s);setError('')}catch(e){setError(e instanceof Error?e.message:String(e))}finally{readLock.current=false}},[id,session,apply]);
+ useOnPull(refresh);
  useEffect(()=>{
  if(!session||!id)return;
  const initial=setTimeout(()=>void refresh(),0);const timer=setInterval(()=>void refresh(),8000);

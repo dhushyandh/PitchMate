@@ -1,19 +1,27 @@
+import {useCloud} from '../../lib/cloud';
+import {recentMatches} from '../../lib/recent';
+import {RecentRow} from '../../components/Highlights';
+import {usePull} from '../../components/Refresh';
 import {useMemo,useState} from 'react';
 import {FlatList,View} from 'react-native';
-import {router} from 'expo-router';
+import {router,useLocalSearchParams} from 'expo-router';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {derive} from '../../../../shared/scoring-engine/index';
 import type {MatchFilter} from '../../../../shared/cricket/shared-match';
 import {SharedList} from '../../components/SharedList';
 import {useData} from '../../lib/data';
-import {Action,Body,Chip,Empty,Heading,IconButton,Loading,MatchCard,Screen,Title,s} from '../../components/ui';
+import {Action,Body,Chip,Empty,Heading,IconButton,Loading,Screen,Title,s} from '../../components/ui';
 
 export default function Matches(){
+ const pull=usePull();
+ const {session}=useCloud();
+ const {source}=useLocalSearchParams<{source?:string}>();
+ const shared=!!session&&source==='shared';
   const {data,ready,error}=useData();
   const [filter,setFilter]=useState<MatchFilter>('All');
   const {bottom}=useSafeAreaInsets();
   const visible=useMemo(()=>{
-    return data.matches
+    return recentMatches(data.matches)
       .map(match=>({match,state:derive(match)}))
       .filter(({state})=>filter==='All'||(filter==='Completed'?state.phase==='completed':state.phase!=='completed'));
   },[data.matches,filter]);
@@ -23,8 +31,8 @@ export default function Matches(){
 
   return (
     <Screen scroll={false}>
-      <FlatList
-        data={visible}
+      <FlatList {...pull}
+        data={shared?[]:visible}
         keyExtractor={item=>item.match.config.id}
         initialNumToRender={6}
         maxToRenderPerBatch={8}
@@ -38,18 +46,20 @@ export default function Matches(){
               <Title>Matches</Title>
               <IconButton label="Create match" icon="add" onPress={()=>router.push('/create-match')}/>
             </View>
-            <View style={s.row}>
+            {session&&<View style={s.row}><Chip label="On device" selected={!shared} onPress={()=>router.setParams({source:'local'})}/><Chip label="Shared" selected={shared} onPress={()=>router.setParams({source:'shared'})}/></View>}
+            <View style={[s.row,{gap:6,flexWrap:'wrap'}]}>
               {(['All','Live','Completed'] as const).map(f=>(
                 <Chip key={f} label={f} selected={filter===f} onPress={()=>setFilter(f)}/>
               ))}
             </View>
             <Action label="Tournaments" icon="trophy-outline" secondary onPress={()=>router.push('/tournaments')}/>
-            <SharedList filter={filter}/>
-            <Heading>{filter==='Completed'?'Completed matches':filter==='Live'?'Live matches':'Local matches'} ({visible.length})</Heading>
+
+            {shared?<SharedList filter={filter}/>:<Heading>{filter==='Completed'?'Completed matches':filter==='Live'?'Live matches':'Recent matches'} ({visible.length})</Heading>}
           </View>
         }
-        renderItem={({item})=><MatchCard match={item.match} precomputedState={item.state}/>}
-        ListEmptyComponent={<Empty title="No matches yet" detail="Your matches will appear here."/>}
+        renderItem={({item})=><RecentRow match={item.match} state={item.state}/>}
+
+        ListEmptyComponent={shared?undefined:<Empty title="No matches yet" detail="Your matches will appear here."/>}
       />
     </Screen>
   );

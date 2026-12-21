@@ -1,3 +1,4 @@
+import {useOnPull} from '../components/Refresh';
 import {useCallback,useRef,useState} from 'react';
 import {AppState} from 'react-native';
 import {useFocusEffect} from 'expo-router';
@@ -16,6 +17,7 @@ export function useLiveResource<T>(path:string,token:string,interval=8000,equal?
   catch(e){if(active.current&&seq===generation.current){if(e instanceof ApiHttpError&&[401,403,404].includes(e.status)){setValue(null);current.current=null}setError(e instanceof Error?e.message:String(e));setLoading(false)}}
   finally{if(reading.current===seq)reading.current=null}
  },[path,token,equal]);
+ useOnPull(refresh);
  useFocusEffect(useCallback(()=>{active.current=true;void refresh();const timer=setInterval(()=>{if(AppState.currentState==='active'||!AppState.currentState)void refresh()},interval);const listener=AppState.addEventListener('change',s=>{if(s==='active')void refresh()});return()=>{active.current=false;generation.current++;reading.current=null;listener.remove();clearInterval(timer)}},[refresh,interval]));
  return {value,error,loading,refresh,apply,current};
 }

@@ -18,7 +18,7 @@ export const tournamentSchema=z.object({id:z.string().regex(/^[A-Za-z0-9_-]{1,64
 export const localMatchSchema=z.object({config:localConfig,events:z.array(eventSchema).max(8000)}).strict();
 const recordSchema=z.discriminatedUnion('kind',[
  z.object({kind:z.literal('match'),match:localMatchSchema}).strict(),
- z.object({kind:z.literal('team'),team:localTeam}).strict(),
+ z.object({kind:z.literal('team'),team:localTeam.extend({deleted:z.literal(true).optional()})}).strict(),
  z.object({kind:z.literal('tournament'),tournament:tournamentSchema}).strict(),
  z.object({kind:z.literal('identity'),link:z.object({teamId:idSchema,names:z.array(nameSchema).min(1).max(100)}).strict()}).strict(),
  z.object({kind:z.literal('profile'),name:z.string().max(100)}).strict()
