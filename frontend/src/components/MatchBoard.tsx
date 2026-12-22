@@ -30,7 +30,57 @@ export function ScorecardDetails({state,config}:{state:ScoreState;config:MatchCo
 export function RecentBalls({i}:{i:Innings}){
  const {palette,isDark}=useTheme();
  const sm={fontSize:12,fontWeight:'600' as const,color:palette.sub};
- return <Card style={{padding:10,gap:8}}><View style={s.between}><Text style={sm}>Last six balls</Text><View style={{flexDirection:'row',gap:5,flexWrap:'wrap',flex:1,justifyContent:'flex-end'}}>{i.deliveries.length?i.deliveries.slice(-6).map((v,n)=><View key={n} style={{backgroundColor:v.includes('W')?(isDark?'#572135':'#FBD9E3'):v==='4'||v==='6'?(isDark?'#492B72':'#D8B7FA'):palette.chipBg,width:30,height:30,borderRadius:15,alignItems:'center',justifyContent:'center'}}><Text style={{fontSize:11,fontWeight:'800',color:palette.ink}}>{v}</Text></View>):<Text style={sm}>No deliveries</Text>}</View></View></Card>;
+ const currentOver=Math.floor(i.balls/6)+1;
+ const hasHistory=Array.isArray(i.history)&&i.history.length>0;
+ const thisOver=hasHistory?i.history.filter(d=>d.over===currentOver):[];
+ const overRuns=thisOver.reduce((sum,d)=>sum+d.runs,0);
+ return (
+  <Card style={{padding:11,gap:8}}>
+   <View style={s.between}>
+    <View style={{gap:1}}>
+     <Text style={{fontSize:12.5,fontWeight:'700',color:palette.ink}}>This over</Text>
+     <Text style={{fontSize:11,fontWeight:'600',color:palette.sub}}>
+      Over {currentOver}{thisOver.length?` · ${overRuns} ${overRuns===1?'run':'runs'}`:''}
+     </Text>
+    </View>
+    <View style={{flexDirection:'row',gap:5,flexWrap:'wrap',flex:1,justifyContent:'flex-end',alignItems:'center'}}>
+     {thisOver.length?thisOver.map(d=>{
+      const isBoundary=!d.extra&&(d.batRuns===4||d.batRuns===6);
+      const bg=d.dismissal
+       ?(isDark?'#572135':'#FBD9E3')
+       :d.extra
+        ?(isDark?'#4A3519':'#F6E2BE')
+        :isBoundary
+         ?(isDark?'#492B72':'#D8B7FA')
+         :palette.chipBg;
+      const fg=d.dismissal
+       ?(isDark?'#FF9BB4':'#A52343')
+       :d.extra
+        ?(isDark?'#FCD085':'#875717')
+        :isBoundary
+         ?(isDark?'#E6CEFF':'#5B2D96')
+         :palette.ink;
+      return (
+       <View
+        key={d.number}
+        style={{
+         backgroundColor:bg,
+         minWidth:30,
+         height:30,
+         borderRadius:15,
+         paddingHorizontal:6,
+         alignItems:'center',
+         justifyContent:'center'
+        }}
+       >
+        <Text style={{fontSize:11,fontWeight:'800',color:fg}}>{d.label}</Text>
+       </View>
+      );
+     }):<Text style={sm}>{i.balls===0?'No deliveries':'New over'}</Text>}
+    </View>
+   </View>
+  </Card>
+ );
 }
 export function ScoreSummary({match,state,mode,compact=false,onCelebrate}:{match:Pick<Match,'config'>;state:ScoreState;mode:string;compact?:boolean;onCelebrate?:()=>void}){
  const {palette,isDark}=useTheme();
