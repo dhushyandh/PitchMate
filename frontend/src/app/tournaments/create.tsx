@@ -32,8 +32,8 @@ function TournamentForm({old}:{old?:Tournament}){
    if(seenIds.has(t.id)||seenNames.has(key))continue;
    seenIds.add(t.id);seenNames.add(key);
    const clean:Team={id:t.id,name:t.name,players:[...t.players]};
-   if(t.captain)clean.captain=t.captain;
-   if(t.keeper)clean.keeper=t.keeper;
+   if('captain' in t&&t.captain)clean.captain=t.captain;
+   if('keeper' in t&&t.keeper)clean.keeper=t.keeper;
    out.push(clean);
   }
   return out;
