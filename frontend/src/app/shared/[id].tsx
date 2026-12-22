@@ -1,13 +1,14 @@
 import {readPending,writePending} from '../../lib/scoring-outbox';
 import {useOnPull} from '../../components/Refresh';
-import {useCallback,useEffect,useRef,useState} from 'react';
-import {Alert,Modal,Share,View,Text,ScrollView} from 'react-native';
+import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import {Alert,Animated,Modal,PanResponder,Pressable,Share,View,Text,ScrollView} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {useLocalSearchParams} from 'expo-router';
 import QRCode from 'react-native-qrcode-svg';
 import {api,apiURL,ApiHttpError,supabase,useCloud,type Invitation,type SharedSnapshot} from '../../lib/cloud';
 import {id as eventId,useData} from '../../lib/data';
-import {Action,Back,Body,Card,Heading,Loading,Screen,s,colors} from '../../components/ui';
+import {useTheme} from '../../lib/theme';
+import {Action,Back,Body,Card,Heading,Loading,Screen,s} from '../../components/ui';
 import {MatchBoard} from '../../components/MatchBoard';
 import {useFeedback} from '../../components/Feedback';
 import {scoringMessage,vibrateScoring} from '../../lib/scoring-feedback';
@@ -21,7 +22,21 @@ export default function SharedMatch(){
  return <AccountMatch key={session.user.id+':'+id} id={id} session={session}/>;
 }
 function AccountMatch({id,session}:{id:string;session:Session}){
- const {notify}=useFeedback();const {data}=useData();const [snap,setSnap]=useState<SharedSnapshot|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[showInvite,setShowInvite]=useState(false),[invite,setInvite]=useState<Invitation|null>(null);const current=useRef<SharedSnapshot|null>(null);const writeLock=useRef(false),readLock=useRef(false);
+ const {notify}=useFeedback();const {data}=useData();const {palette}=useTheme();const [snap,setSnap]=useState<SharedSnapshot|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[showInvite,setShowInvite]=useState(false),[invite,setInvite]=useState<Invitation|null>(null);const current=useRef<SharedSnapshot|null>(null);const writeLock=useRef(false),readLock=useRef(false);
+ const [sheetY]=useState(()=>new Animated.Value(0));
+ const closeInvite=useCallback(()=>{
+  Animated.timing(sheetY,{toValue:520,duration:180,useNativeDriver:true}).start(()=>{setShowInvite(false);sheetY.setValue(0)});
+ },[sheetY]);
+ const panResponder=useMemo(()=>PanResponder.create({
+  onStartShouldSetPanResponder:()=>true,
+  onMoveShouldSetPanResponder:(_,g)=>Math.abs(g.dy)>6&&Math.abs(g.dy)>Math.abs(g.dx),
+  onPanResponderMove:(_,g)=>{if(g.dy>0)sheetY.setValue(g.dy)},
+  onPanResponderRelease:(_,g)=>{
+   if(g.dy>100||g.vy>0.7)closeInvite();
+   else Animated.spring(sheetY,{toValue:0,bounciness:4,useNativeDriver:true}).start();
+  },
+ }),[sheetY,closeInvite]);
+ const formatPin=(pin:string)=>pin.length===8?`${pin.slice(0,4)} ${pin.slice(4)}`:pin;
  const [pending,setPending]=useState<PendingUpdate|null>(null);const pendingRef=useRef<PendingUpdate|null>(null);
  const scope='shared:'+session.user.id+':'+id;
  const [outboxReady,setOutboxReady]=useState(false),[outboxError,setOutboxError]=useState(false);
@@ -83,13 +98,16 @@ function AccountMatch({id,session}:{id:string;session:Session}){
  autoCelebration={!showInvite} onCommand={command} onConfirmInnings={()=>void mutate('/confirm-innings',body).then(ok=>{if(ok)notify({title:'Innings confirmed',detail:'Scoring access has been updated.',tone:'success'})})}
  onFallback={snap.access.canFallback?()=>Alert.alert('Fallback scoring','Take control only if the next representative is unavailable.',[{text:'Cancel',style:'cancel'},{text:'Continue',onPress:()=>void mutate('/fallback-scorer',body)}]):undefined}
  onConfirmResult={()=>void mutate('/confirm-result',{expectedVersion:snap.version}).then(ok=>{if(ok)notify({title:'Result confirmed',tone:'success'})})}
- onInvite={()=>{setInvite(null);setShowInvite(true)}}/>
- <Modal visible={showInvite} transparent animationType="slide" onRequestClose={()=>setShowInvite(false)}>
- <View style={{flex:1,justifyContent:'flex-end',backgroundColor:'#24133366'}}>
- <View style={{maxHeight:'90%',backgroundColor:'#F8EFFD',borderTopLeftRadius:32,borderTopRightRadius:32,padding:20,gap:14}}>
- <View style={{alignSelf:'center',width:36,height:4,borderRadius:2,backgroundColor:'#CEC0DB'}}/>
- <View style={s.between}><Heading>Share match access</Heading><Text style={{fontSize:12,color:colors.sub}}>{snap.config.teams.map(t=>t.name).join(' vs ')}</Text></View>
- <ScrollView contentContainerStyle={{gap:13}} showsVerticalScrollIndicator={false}>{!invite?<><Card style={{gap:9}}><View style={s.row}><Ionicons name="people-outline" size={25} color={colors.accent}/><View style={{flex:1}}><Heading>Team representative</Heading><Body muted>Scoring control switches at innings break.</Body></View></View><Action label={canInviteOpposition?'Create scorer invitation':'Opposition already joined'} disabled={busy||!!pending||!canInviteOpposition||snap.scorecard.phase==='completed'} onPress={()=>void makeInvite('representative')}/></Card><Card style={{gap:9}}><View style={s.row}><Ionicons name="eye-outline" size={25} color={colors.accent}/><View style={{flex:1}}><Heading>Viewer</Heading><Body muted>Follow the match without editing scores.</Body></View></View><Action label="Create viewer invitation" secondary disabled={busy||!!pending} onPress={()=>void makeInvite('viewer')}/></Card></>:<Card style={{alignItems:'center',gap:12}}><Heading>{invite.kind==='viewer'?'Viewer access':'Representative access'}</Heading><View style={{padding:15,backgroundColor:'#FFF',borderRadius:20}}><QRCode value={invite.link} size={160} backgroundColor="#fff" color="#241C32"/></View><Body muted>Scan in Pitchmate or enter this PIN</Body><Text selectable style={{color:colors.ink,fontSize:29,letterSpacing:4,fontWeight:'700'}}>{invite.pin}</Text><Text selectable style={{fontSize:12,color:colors.sub,textAlign:'center'}}>Match ID: {invite.matchId}</Text><Body muted>Expires {new Date(invite.expiresAt).toLocaleString()}</Body>{invite.kind==='viewer'&&apiURL&&<><Body muted>Anyone with this private link can watch in a browser until it expires. No app or sign-in needed.</Body><Action label="Share browser scorecard" icon="link-outline" onPress={()=>void Share.share({message:'Live cricket scorecard · Pitchmate\n'+apiURL+'/watch/'+encodeURIComponent(invite.matchId)+'#'+encodeURIComponent(invite.token)}).catch(e=>Alert.alert('Share',String(e)))}/></>}<Action label="Share invitation" icon="share-social-outline" secondary onPress={()=>void Share.share({message:invite.link+'\nMatch ID: '+invite.matchId+'\nPIN: '+invite.pin}).catch(e=>Alert.alert('Share',String(e)))}/><Action label="Back to access options" secondary onPress={()=>setInvite(null)}/></Card>}</ScrollView>
- <Action label="Done" secondary onPress={()=>setShowInvite(false)}/>
- </View></View></Modal></>
+ onInvite={()=>{sheetY.setValue(0);setInvite(null);setShowInvite(true)}}/>
+ <Modal visible={showInvite} transparent animationType="slide" onRequestClose={closeInvite}>
+ <View style={{flex:1,justifyContent:'flex-end',backgroundColor:'#12091E88'}}>
+ <Pressable accessibilityRole="button" accessibilityLabel="Close share sheet" onPress={closeInvite} style={{flex:1}}/>
+ <Animated.View style={{maxHeight:'90%',backgroundColor:palette.bg,borderColor:palette.cardBorder,borderTopWidth:1,borderTopLeftRadius:32,borderTopRightRadius:32,padding:20,paddingTop:10,gap:14,transform:[{translateY:sheetY}]}}>
+ <View {...panResponder.panHandlers} style={{paddingTop:6,paddingBottom:8,gap:12}}>
+  <View style={{alignSelf:'center',width:42,height:5,borderRadius:3,backgroundColor:palette.divider}}/>
+  <View style={s.between}><Heading>Share match access</Heading><Text style={{fontSize:12,color:palette.sub}}>{snap.config.teams.map(t=>t.name).join(' vs ')}</Text></View>
+ </View>
+ <ScrollView contentContainerStyle={{gap:13}} showsVerticalScrollIndicator={false}>{!invite?<><Card style={{gap:9}}><View style={s.row}><Ionicons name="people-outline" size={25} color={palette.accent}/><View style={{flex:1}}><Heading>Team representative</Heading><Body muted>Scoring control switches at innings break.</Body></View></View><Action label={canInviteOpposition?'Create scorer invitation':'Opposition already joined'} disabled={busy||!!pending||!canInviteOpposition||snap.scorecard.phase==='completed'} onPress={()=>void makeInvite('representative')}/></Card><Card style={{gap:9}}><View style={s.row}><Ionicons name="eye-outline" size={25} color={palette.accent}/><View style={{flex:1}}><Heading>Viewer</Heading><Body muted>Follow the match without editing scores.</Body></View></View><Action label="Create viewer invitation" secondary disabled={busy||!!pending} onPress={()=>void makeInvite('viewer')}/></Card></>:<Card style={{alignItems:'center',gap:12}}><Heading>{invite.kind==='viewer'?'Viewer access':'Representative access'}</Heading><View style={{padding:15,backgroundColor:'#FFF',borderRadius:20}}><QRCode value={invite.link} size={160} backgroundColor="#fff" color="#241C32"/></View><Body muted>Scan in Pitchmate or enter this PIN</Body><Text selectable style={{color:palette.ink,fontSize:29,letterSpacing:3,fontWeight:'800'}}>{formatPin(invite.pin)}</Text><Text selectable style={{fontSize:13,fontWeight:'700',color:palette.sub,textAlign:'center'}}>Match ID: {invite.matchId}</Text><Body muted>Expires {new Date(invite.expiresAt).toLocaleString()}</Body>{invite.kind==='viewer'&&apiURL&&<><Body muted>Anyone with this private link can watch in a browser until it expires. No app or sign-in needed.</Body><Action label="Share browser scorecard" icon="link-outline" onPress={()=>void Share.share({message:'Live cricket scorecard · Pitchmate\n'+apiURL+'/watch/'+encodeURIComponent(invite.matchId)+'#'+encodeURIComponent(invite.token)}).catch(e=>Alert.alert('Share',String(e)))}/></>}<Action label="Share invitation" icon="share-social-outline" secondary onPress={()=>void Share.share({message:invite.link+'\nMatch ID: '+invite.matchId+'\nPIN: '+invite.pin}).catch(e=>Alert.alert('Share',String(e)))}/><Action label="Back to access options" secondary onPress={()=>setInvite(null)}/></Card>}</ScrollView>
+ <Action label="Done" secondary onPress={closeInvite}/>
+ </Animated.View></View></Modal></>
 }

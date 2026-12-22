@@ -42,14 +42,22 @@ export default function CreateMatch(){
  const teamALabel=a.trim()||'Team A';
  const teamBLabel=b.trim()||'Team B';
 
+ function shortMatchId(){
+  const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let out='';
+  for(let i=0;i<6;i++)out+=chars[Math.floor(Math.random()*chars.length)];
+  return out;
+ }
+
  async function save(){
   try{
    const parsedTarget=chaseOnly?Number(targetText.trim()):undefined;
    if(chaseOnly&&(!targetText.trim()||!Number.isInteger(parsedTarget)||parsedTarget!<1||parsedTarget!>2000)){
     throw new Error('Enter a valid target score (e.g. 86).');
    }
+   const isShared=online&&!!session&&!ourInnings;
    const cfg:MatchConfig={
-    id:id(),
+    id:isShared?shortMatchId():id(),
     teams:[toTeam(available.find(t=>t.id===aID),a.trim()),toTeam(available.find(t=>t.id===bID),b.trim())],
     overs:Number(overs),
     playersPerSide:11,
