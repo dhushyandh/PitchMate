@@ -22,7 +22,7 @@ export default function SharedMatch(){
  return <AccountMatch key={session.user.id+':'+id} id={id} session={session}/>;
 }
 function AccountMatch({id,session}:{id:string;session:Session}){
- const {notify}=useFeedback();const {data}=useData();const {palette}=useTheme();const [snap,setSnap]=useState<SharedSnapshot|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[showInvite,setShowInvite]=useState(false),[invite,setInvite]=useState<Invitation|null>(null);const current=useRef<SharedSnapshot|null>(null);const writeLock=useRef(false),readLock=useRef(false);
+ const {notify}=useFeedback();const {data}=useData();const {palette,isDark}=useTheme();const [snap,setSnap]=useState<SharedSnapshot|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[showInvite,setShowInvite]=useState(false),[invite,setInvite]=useState<Invitation|null>(null);const current=useRef<SharedSnapshot|null>(null);const writeLock=useRef(false),readLock=useRef(false);
  const [sheetY]=useState(()=>new Animated.Value(0));
  const closeInvite=useCallback(()=>{
   Animated.timing(sheetY,{toValue:520,duration:180,useNativeDriver:true}).start(()=>{setShowInvite(false);sheetY.setValue(0)});
@@ -102,7 +102,7 @@ function AccountMatch({id,session}:{id:string;session:Session}){
  <Modal visible={showInvite} transparent animationType="slide" onRequestClose={closeInvite}>
  <View style={{flex:1,justifyContent:'flex-end',backgroundColor:'#12091E88'}}>
  <Pressable accessibilityRole="button" accessibilityLabel="Close share sheet" onPress={closeInvite} style={{flex:1}}/>
- <Animated.View style={{maxHeight:'90%',backgroundColor:palette.bg,borderColor:palette.cardBorder,borderTopWidth:1,borderTopLeftRadius:32,borderTopRightRadius:32,padding:20,paddingTop:10,gap:14,transform:[{translateY:sheetY}]}}>
+ <Animated.View style={{maxHeight:'90%',backgroundColor:isDark?'#1E142C':'#FBF6FF',borderColor:palette.cardBorder,borderTopWidth:1,borderTopLeftRadius:32,borderTopRightRadius:32,padding:20,paddingTop:10,gap:14,transform:[{translateY:sheetY}]}}>
  <View {...panResponder.panHandlers} style={{paddingTop:6,paddingBottom:8,gap:12}}>
   <View style={{alignSelf:'center',width:42,height:5,borderRadius:3,backgroundColor:palette.divider}}/>
   <View style={s.between}><Heading>Share match access</Heading><Text style={{fontSize:12,color:palette.sub}}>{snap.config.teams.map(t=>t.name).join(' vs ')}</Text></View>

@@ -253,7 +253,7 @@ export function MatchBoard({posterOrigin,match,busy,canScore,mode,onCommand,onUn
  </Screen><Modal visible={undoTarget!==null} transparent animationType="fade" onRequestClose={()=>setUndoTarget(null)} accessibilityViewIsModal><View style={{flex:1,justifyContent:'center',alignItems:'center',padding:24,backgroundColor:isDark?'#090412CC':'#241532A6'}}><Card style={{width:'100%',maxWidth:365,padding:22,gap:16,backgroundColor:isDark?'#211630':'#FCF5FF',borderRadius:28}}><View style={{alignSelf:'center',width:54,height:54,borderRadius:19,backgroundColor:palette.accentSoft,alignItems:'center',justifyContent:'center'}}><Ionicons name="arrow-undo-outline" size={27} color={palette.accent}/></View><Text style={{fontSize:22,fontWeight:'800',textAlign:'center',color:palette.ink}}>Undo last action?</Text><Text style={{fontSize:14,lineHeight:20,textAlign:'center',color:palette.sub}}>Are you sure? The scorecard and statistics will be recalculated.</Text><View style={{flexDirection:'row',gap:9}}><View style={{flex:1}}><Action label="No, keep it" secondary onPress={()=>setUndoTarget(null)}/></View><View style={{flex:1}}><Action label="Yes, undo" disabled={busy||!onUndo||undoTarget!==match.events.at(-1)?.id} onPress={()=>{const target=undoTarget;setUndoTarget(null);setExtra(null);setWicket(false);if(target)onUndo?.(target)}}/></View></View></Card></View></Modal>
  <Modal visible={retiring!==null} transparent animationType="fade" onRequestClose={()=>setRetiring(null)} accessibilityViewIsModal>
   <View style={{flex:1,justifyContent:'center',alignItems:'center',padding:20,backgroundColor:isDark?'#090412CC':'#241532A6'}}>
-   <Card style={{width:'100%',maxWidth:380,padding:20,gap:14,backgroundColor:palette.card,borderRadius:26}}>
+   <Card style={{width:'100%',maxWidth:380,padding:20,gap:14,backgroundColor:isDark?'#1E142C':'#FBF6FF',borderRadius:26}}>
     <Heading>{retiring?`Retire ${retiring.name}?`:'Replace batter'}</Heading>
     <Body muted>Marks {retiring?.name} as retired hurt (no wicket counted) and brings in the new batter.</Body>
     <PlayerPickerField label="New batter" mode="batter" value={replacementName} onChange={setReplacementName} names={bat.players} excludeNames={i?.batters.map(b=>b.name)??[]}/>
@@ -266,7 +266,7 @@ export function MatchBoard({posterOrigin,match,busy,canScore,mode,onCommand,onUn
  </Modal>
  <Modal visible={changingBowler!==null} transparent animationType="fade" onRequestClose={()=>setChangingBowler(null)} accessibilityViewIsModal>
   <View style={{flex:1,justifyContent:'center',alignItems:'center',padding:20,backgroundColor:isDark?'#090412CC':'#241532A6'}}>
-   <Card style={{width:'100%',maxWidth:380,padding:20,gap:14,backgroundColor:palette.card,borderRadius:26}}>
+   <Card style={{width:'100%',maxWidth:380,padding:20,gap:14,backgroundColor:isDark?'#1E142C':'#FBF6FF',borderRadius:26}}>
     <Heading>{changingBowler?`Replace bowler ${changingBowler}`:'Change bowler'}</Heading>
     <Body muted>Choose a teammate to finish the remaining balls of the current over.</Body>
     <PlayerPickerField label="New bowler" mode="bowler" value={replacementName} onChange={setReplacementName} names={bowl.players} bowlers={i?.bowlers} excludeNames={changingBowler?[changingBowler]:[]}/>

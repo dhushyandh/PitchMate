@@ -61,7 +61,7 @@ export function DateField({
   value:string;
   onChangeText:(next:string)=>void;
 }){
-  const {palette}=useTheme();
+  const {palette,isDark}=useTheme();
   const [open,setOpen]=useState(false);
   const now=useMemo(()=>new Date(),[]);
   const parsed=parseIso(value);
@@ -148,7 +148,7 @@ export function DateField({
         <View style={{flex:1,backgroundColor:'#0D0716A8',justifyContent:'center',padding:18}}>
           <View
             style={{
-              backgroundColor:palette.card,
+              backgroundColor:isDark?'#1E142C':'#FBF6FF',
               borderColor:palette.cardBorder,
               borderWidth:1,
               borderRadius:26,
@@ -289,7 +289,7 @@ export function TimeField({
   value:string;
   onChangeText:(next:string)=>void;
 }){
-  const {palette}=useTheme();
+  const {palette,isDark}=useTheme();
   const [open,setOpen]=useState(false);
   const parsed=parseTime(value);
   const [hour,setHour]=useState(parsed?.h??9);
@@ -361,7 +361,7 @@ export function TimeField({
         <View style={{flex:1,backgroundColor:'#0D0716A8',justifyContent:'center',padding:18}}>
           <View
             style={{
-              backgroundColor:palette.card,
+              backgroundColor:isDark?'#1E142C':'#FBF6FF',
               borderColor:palette.cardBorder,
               borderWidth:1,
               borderRadius:26,

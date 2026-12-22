@@ -1,5 +1,5 @@
-import {useMemo,useState} from 'react';
-import {FlatList,KeyboardAvoidingView,Modal,Platform,Pressable,Text,TextInput,View} from 'react-native';
+import {useCallback,useMemo,useState} from 'react';
+import {Animated,FlatList,KeyboardAvoidingView,Modal,PanResponder,Platform,Pressable,Text,TextInput,View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {oversText,runRate,type Bowler} from '../../../shared/scoring-engine/index';
 import {colors,Heading,s} from './ui';
@@ -31,6 +31,22 @@ export function PlayerPickerField({
   const {palette,isDark} = useTheme();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [sheetY] = useState(() => new Animated.Value(0));
+  const closePicker = useCallback(() => {
+    Animated.timing(sheetY, {toValue: 520, duration: 180, useNativeDriver: true}).start(() => {
+      setOpen(false);
+      sheetY.setValue(0);
+    });
+  }, [sheetY]);
+  const panResponder = useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dy) > 6 && Math.abs(g.dy) > Math.abs(g.dx),
+    onPanResponderMove: (_, g) => { if (g.dy > 0) sheetY.setValue(g.dy); },
+    onPanResponderRelease: (_, g) => {
+      if (g.dy > 95 || g.vy > 0.65) closePicker();
+      else Animated.spring(sheetY, {toValue: 0, bounciness: 4, useNativeDriver: true}).start();
+    }
+  }), [sheetY, closePicker]);
 
   const bowlerMap = useMemo(() => {
     const m = new Map<string, Bowler>();
@@ -141,25 +157,32 @@ export function PlayerPickerField({
         <Ionicons name="chevron-down" size={18} color={palette.accent} />
       </Pressable>
 
-      <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
-        <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':'height'} style={{flex: 1, justifyContent: 'flex-end', backgroundColor: isDark ? '#090412CC' : '#24133366'}}>
-          <Pressable style={{flex: 1}} onPress={() => setOpen(false)} />
-          <View
+      <Modal visible={open} transparent animationType="slide" onRequestClose={closePicker}>
+        <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':'height'} style={{flex: 1, justifyContent: 'flex-end', backgroundColor: isDark ? '#090412CC' : '#24133380'}}>
+          <Pressable style={{flex: 1}} onPress={closePicker} />
+          <Animated.View
             style={{
               maxHeight: '78%',
-              backgroundColor: isDark ? '#1A1127' : '#F8EFFD',
+              backgroundColor: isDark ? '#1E142C' : '#FBF6FF',
               borderTopLeftRadius: 28,
               borderTopRightRadius: 28,
-              padding: 18,
-              gap: 12
+              borderTopWidth: 1,
+              borderColor: palette.cardBorder,
+              paddingHorizontal: 18,
+              paddingTop: 6,
+              paddingBottom: 18,
+              gap: 12,
+              transform: [{translateY: sheetY}]
             }}
           >
-            <View style={{alignSelf: 'center', width: 38, height: 4, borderRadius: 2, backgroundColor: palette.divider}} />
-            <View style={s.between}>
-              <Heading>{label}</Heading>
-              <Pressable accessibilityLabel="Close picker" onPress={() => setOpen(false)} style={{padding: 4}}>
-                <Ionicons name="close" size={22} color={palette.ink} />
-              </Pressable>
+            <View {...panResponder.panHandlers} style={{paddingTop: 6, paddingBottom: 4, gap: 12}}>
+              <View style={{alignSelf: 'center', width: 42, height: 5, borderRadius: 3, backgroundColor: palette.divider}} />
+              <View style={s.between}>
+                <Heading>{label}</Heading>
+                <Pressable accessibilityLabel="Close picker" onPress={closePicker} style={{padding: 4}}>
+                  <Ionicons name="close" size={22} color={palette.ink} />
+                </Pressable>
+              </View>
             </View>
 
             <View
@@ -300,7 +323,7 @@ export function PlayerPickerField({
                 );
               }}
             />
-          </View>
+          </Animated.View>
         </KeyboardAvoidingView>
       </Modal>
     </View>

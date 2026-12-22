@@ -1,8 +1,10 @@
-import {useMemo,useRef,useState} from 'react';
+import {useCallback,useMemo,useRef,useState} from 'react';
 import {
+  Animated,
   FlatList,
   KeyboardAvoidingView,
   Modal,
+  PanResponder,
   Platform,
   Pressable,
   Text,
@@ -61,6 +63,24 @@ export function ScoringPromptSheet({
   const {palette,isDark}=useTheme();
   const [query,setQuery]=useState('');
   const lock=useRef(false);
+  const [sheetY]=useState(()=>new Animated.Value(0));
+  const surface=isDark?'#1E142C':'#FBF6FF';
+  const rowBg=isDark?'#2A1D3D':'#FFFFFF';
+  const closeWithSlide=useCallback(()=>{
+    Animated.timing(sheetY,{toValue:520,duration:180,useNativeDriver:true}).start(()=>{
+      sheetY.setValue(0);
+      onDismiss();
+    });
+  },[sheetY,onDismiss]);
+  const panResponder=useMemo(()=>PanResponder.create({
+    onStartShouldSetPanResponder:()=>true,
+    onMoveShouldSetPanResponder:(_,g)=>Math.abs(g.dy)>6&&Math.abs(g.dy)>Math.abs(g.dx),
+    onPanResponderMove:(_,g)=>{if(g.dy>0)sheetY.setValue(g.dy)},
+    onPanResponderRelease:(_,g)=>{
+      if(g.dy>95||g.vy>0.65)closeWithSlide();
+      else Animated.spring(sheetY,{toValue:0,bounciness:4,useNativeDriver:true}).start();
+    },
+  }),[sheetY,closeWithSlide]);
 
   const isBatterStep=kind==='batter'||kind==='batter-and-bowler';
   const isSequential=kind==='batter-and-bowler';
@@ -143,28 +163,29 @@ export function ScoringPromptSheet({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Dismiss selection sheet"
-          onPress={onDismiss}
+          onPress={closeWithSlide}
           style={{flex:1}}
         />
-        <View
+        <Animated.View
           style={{
             maxHeight:'78%',
-            backgroundColor:palette.card,
+            backgroundColor:surface,
             borderTopLeftRadius:30,
             borderTopRightRadius:30,
             borderTopWidth:1,
             borderColor:palette.cardBorder,
-            paddingTop:10,
+            paddingTop:6,
             paddingHorizontal:16,
             paddingBottom:Platform.OS==='ios'?26:16,
             gap:12,
+            transform:[{translateY:sheetY}],
           }}
         >
-          {/* Handle */}
-          <View style={{alignSelf:'center',width:42,height:5,borderRadius:3,backgroundColor:palette.divider}}/>
+          {/* Draggable pull bar + header */}
+          <View {...panResponder.panHandlers} style={{paddingTop:6,paddingBottom:4,gap:12}}>
+            <View style={{alignSelf:'center',width:42,height:5,borderRadius:3,backgroundColor:palette.divider}}/>
 
-          {/* Header */}
-          <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:10}}>
+            <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:10}}>
             <View style={{flex:1,gap:2}}>
               {isSequential&&(
                 <Text style={{fontSize:11,fontWeight:'800',color:palette.accent,letterSpacing:0.5}}>
@@ -199,18 +220,21 @@ export function ScoringPromptSheet({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Close sheet"
-              onPress={onDismiss}
+              onPress={closeWithSlide}
               style={{
                 width:34,
                 height:34,
                 borderRadius:17,
-                backgroundColor:palette.chipBg,
+                backgroundColor:rowBg,
+                borderWidth:1,
+                borderColor:palette.cardBorder,
                 alignItems:'center',
                 justifyContent:'center',
               }}
             >
               <Ionicons name="close" size={18} color={palette.ink}/>
             </Pressable>
+          </View>
           </View>
 
           {/* Context summary pill */}
@@ -343,7 +367,7 @@ export function ScoringPromptSheet({
                     paddingVertical:10,
                     paddingHorizontal:12,
                     borderRadius:15,
-                    backgroundColor:item.returning?palette.accentSoft:palette.chipBg,
+                    backgroundColor:item.returning?palette.accentSoft:rowBg,
                     borderWidth:1,
                     borderColor:item.returning?palette.accent:palette.cardBorder,
                     opacity:busy?0.55:pressed?0.75:1,
@@ -406,7 +430,7 @@ export function ScoringPromptSheet({
                       paddingVertical:10,
                       paddingHorizontal:12,
                       borderRadius:15,
-                      backgroundColor:palette.chipBg,
+                      backgroundColor:rowBg,
                       borderWidth:1,
                       borderColor:palette.cardBorder,
                       opacity:item.blocked?0.45:busy?0.55:pressed?0.75:1,
@@ -417,7 +441,7 @@ export function ScoringPromptSheet({
                         width:36,
                         height:36,
                         borderRadius:18,
-                        backgroundColor:palette.card,
+                        backgroundColor:palette.accentSoft,
                         alignItems:'center',
                         justifyContent:'center',
                       }}
@@ -442,7 +466,7 @@ export function ScoringPromptSheet({
               }}
             />
           )}
-        </View>
+        </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
   );
