@@ -9,7 +9,8 @@ import type {MatchConfig,Event,ScoreState,Command} from '../../../shared/scoring
 const url=process.env.EXPO_PUBLIC_SUPABASE_URL;
 const key=process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 const googleWebClientId=process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?.trim()??'';
-export const apiURL=process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/,'');
+const rawApiURL=process.env.EXPO_PUBLIC_API_URL?.trim()??'';
+export const apiURL=rawApiURL.replace(/\/api\/v1\/?$/i,'').replace(/\/$/,'');
 const enabled=Boolean(url&&key&&apiURL);
 const storage={
  async getItem(k:string){if(Platform.OS==='web')return typeof window!=='undefined'?window.localStorage.getItem(k):null;const count=Number(await SecureStore.getItemAsync(k+'.parts')||0);if(!count)return null;let v='';for(let n=0;n<count;n++){const chunk=await SecureStore.getItemAsync(k+'.'+n);if(chunk===null)return null;v+=chunk}return v},
@@ -66,20 +67,24 @@ export class ApiHttpError extends Error {
  }
 }
 function formatApiError(json:unknown,status:number):string{
- if(json&&typeof json==='object'){
-  const obj=json as Record<string,unknown>;
-  if(typeof obj.error==='string'&&obj.error.trim())return obj.error.trim();
-  if(obj.error&&typeof obj.error==='object'){
-   const nested=obj.error as Record<string,unknown>;
-   if(typeof nested.message==='string'&&nested.message.trim())return nested.message.trim();
-   if(typeof nested.code==='string'&&nested.code.trim())return `Server error (${nested.code})`;
-  }
-  if(typeof obj.message==='string'&&obj.message.trim())return obj.message.trim();
- }
  if(status===401)return 'Your session expired. Please sign in again.';
  if(status===429)return 'Too many requests. Please wait a moment and try again.';
  if(status>=500)return 'Something went wrong on the server. Please try again.';
- return 'Request failed. Please try again.';
+ if(json&&typeof json==='object'){
+  const obj=json as Record<string,unknown>;
+  const raw=
+   typeof obj.error==='string'?obj.error
+   :obj.error&&typeof obj.error==='object'&&typeof (obj.error as Record<string,unknown>).message==='string'
+    ?String((obj.error as Record<string,unknown>).message)
+   :typeof obj.message==='string'?obj.message
+   :'';
+  const clean=raw.trim();
+  // Never expose internal route paths or other-service details to end users.
+  if(clean&&!/route\s+(get|post|put|delete|patch)\s+\/|south\s*click|stack|unexpected/i.test(clean)){
+   return clean;
+  }
+ }
+ return 'Could not load right now. Please try again.';
 }
 export async function api<T>(path:string,options:{method?:'GET'|'POST'|'PUT';body?:unknown;token?:string;viewerCredential?:string}={}):Promise<T>{
  if(!apiURL)throw new Error('Cloud API is not configured');

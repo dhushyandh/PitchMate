@@ -104,16 +104,18 @@ export function ErrorBanner({
   retryLabel?:string;
 }){
   const {isDark}=useTheme();
-  const clean=message
+  const raw=message
     .replace(/^ApiHttpError:\s*/i,'')
     .replace(/^Error:\s*/i,'')
-    .replace(/\[object Object\]/g,'Unable to reach the server right now. Please try again.')
-    .trim() || 'Please check your connection and try again.';
+    .trim();
+  const looksTechnical=!raw||/\[object Object\]|route\s+(get|post|put|delete|patch)\s+\/|south\s*click|aborted|fetch failed|network request failed/i.test(raw);
+  const clean=looksTechnical?'Please check your connection and try again.':raw;
   const border=isDark?'#B9385C':'#DC4C64';
   const bg=isDark?'#321623':'#FFF2F4';
   const iconBg=isDark?'#4E1E32':'#FDE0E5';
   const fg=isDark?'#FF9FB3':'#B4233E';
   const sub=isDark?'#E6B8C3':'#7A2E3D';
+  const btnBg=isDark?'#D93E5C':'#B4233E';
   return (
     <View
       accessibilityRole="alert"
@@ -146,7 +148,7 @@ export function ErrorBanner({
             gap:6,
             paddingVertical:11,
             borderRadius:15,
-            backgroundColor:fg,
+            backgroundColor:btnBg,
             opacity:pressed?0.8:1
           })}
         >
