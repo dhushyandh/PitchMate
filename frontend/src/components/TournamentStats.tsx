@@ -1,15 +1,124 @@
-import {Text,View} from 'react-native';
+import {ScrollView,Text,View,useWindowDimensions} from 'react-native';
 import {nrrText,type Leader,type Standing} from '../../../shared/tournament/index';
 import {oversText,runRate} from '../../../shared/scoring-engine/index';
 import {Badge,Card,s} from './ui';
 import {useTheme} from '../lib/theme';
+
 export function Standings({rows}:{rows:Standing[]}){
- const {palette}=useTheme();
- const meta={color:palette.sub,fontSize:12,fontWeight:'600' as const};
- const cols=[['P','played'],['W','wins'],['L','losses'],['T','ties'],['NR','noResults'],['Pts','points']] as const;
- return <Card style={{padding:10,gap:8}}><View style={{flexDirection:'row',alignItems:'center',gap:1,paddingVertical:6}}><Text style={{...meta,width:21}}>#</Text><Text style={{...meta,flex:1}}>Team</Text>{cols.map(([label])=><Text key={label} style={{...meta,width:26,textAlign:'center'}}>{label}</Text>)}<Text style={{...meta,width:56,textAlign:'right'}}>NRR</Text></View>
-  {rows.map((row,n)=><View key={row.team.id} style={{flexDirection:'row',alignItems:'center',gap:1,paddingVertical:10,borderTopWidth:1,borderColor:palette.divider,backgroundColor:n===0?palette.accentSoft:'transparent',borderRadius:8}}><Text style={{fontSize:12,fontWeight:'800',color:palette.accent,width:21,textAlign:'center'}}>{n+1}</Text><View style={{flex:1,flexDirection:'row',alignItems:'center',gap:4}}><Badge team={row.team} size={25}/><Text style={{flex:1,fontSize:12,fontWeight:'700',color:palette.ink}} numberOfLines={2}>{row.team.name}</Text></View>{cols.map(([label,key])=><Text key={label} style={{width:26,textAlign:'center',fontVariant:['tabular-nums'],fontSize:12,fontWeight:key==='points'?'800':'500',color:key==='points'?palette.accent:palette.ink}}>{row[key]}</Text>)}<Text style={{width:56,textAlign:'right',fontSize:12,fontWeight:'700',color:row.nrr===null?palette.sub:row.nrr>=0?palette.green:palette.pink}}>{nrrText(row.nrr)}</Text></View>)}
- </Card>
+ const {palette,isDark}=useTheme();
+ const {width}=useWindowDimensions();
+ const compact=width<460;
+ const meta={color:palette.sub,fontSize:11,fontWeight:'700' as const};
+ const cols=[
+  {label:'P',key:'played',w:30},
+  {label:'W',key:'wins',w:30},
+  {label:'L',key:'losses',w:30},
+  {label:'T',key:'ties',w:28},
+  {label:'NR',key:'noResults',w:32},
+  {label:'Pts',key:'points',w:38},
+ ] as const;
+ const tableMinWidth=compact?430:undefined;
+
+ return (
+  <Card style={{padding:0,overflow:'hidden',gap:0}}>
+   <ScrollView
+    horizontal
+    showsHorizontalScrollIndicator={compact}
+    contentContainerStyle={{flexGrow:1,paddingHorizontal:10,paddingVertical:10}}
+   >
+    <View style={{flex:1,minWidth:tableMinWidth,gap:4}}>
+     <View style={{flexDirection:'row',alignItems:'center',paddingVertical:7,paddingHorizontal:6}}>
+      <Text style={{...meta,width:24}}>#</Text>
+      <Text style={{...meta,flex:1,minWidth:138,paddingRight:6}}>Team</Text>
+      {cols.map(c=>(
+       <Text key={c.label} style={{...meta,width:c.w,textAlign:'center'}}>{c.label}</Text>
+      ))}
+      <Text style={{...meta,width:62,textAlign:'right'}}>NRR</Text>
+     </View>
+
+     {rows.map((row,n)=>{
+      const qualified=n<2;
+      return (
+       <View
+        key={row.team.id}
+        style={{
+         flexDirection:'row',
+         alignItems:'center',
+         paddingVertical:10,
+         paddingHorizontal:6,
+         borderTopWidth:n===0?0:1,
+         borderColor:palette.divider,
+         backgroundColor:n===0?palette.accentSoft:qualified?(isDark?'#251936':'#F7F0FC'):'transparent',
+         borderRadius:10,
+         borderLeftWidth:qualified?3:0,
+         borderLeftColor:n===0?palette.accent:palette.green,
+        }}
+       >
+        <Text
+         style={{
+          fontSize:12,
+          fontWeight:'800',
+          color:n===0?palette.accent:qualified?palette.green:palette.sub,
+          width:24,
+          textAlign:'center',
+          fontVariant:['tabular-nums'],
+         }}
+        >
+         {n+1}
+        </Text>
+        <View style={{flex:1,minWidth:138,flexDirection:'row',alignItems:'center',gap:7,paddingRight:6}}>
+         <Badge team={row.team} size={26}/>
+         <Text
+          style={{flex:1,fontSize:12.5,fontWeight:'700',color:palette.ink}}
+          numberOfLines={1}
+         >
+          {row.team.name}
+         </Text>
+        </View>
+        {cols.map(c=>{
+         const isPts=c.key==='points';
+         return (
+          <View key={c.label} style={{width:c.w,alignItems:'center',justifyContent:'center'}}>
+           {isPts?(
+            <View style={{minWidth:28,paddingHorizontal:6,paddingVertical:2,borderRadius:8,backgroundColor:palette.accentSoft,alignItems:'center'}}>
+             <Text style={{fontVariant:['tabular-nums'],fontSize:12,fontWeight:'800',color:palette.accent}}>
+              {row[c.key]}
+             </Text>
+            </View>
+           ):(
+            <Text style={{textAlign:'center',fontVariant:['tabular-nums'],fontSize:12,fontWeight:'600',color:palette.ink}}>
+             {row[c.key]}
+            </Text>
+           )}
+          </View>
+         );
+        })}
+        <Text
+         style={{
+          width:62,
+          textAlign:'right',
+          fontVariant:['tabular-nums'],
+          fontSize:12,
+          fontWeight:'700',
+          color:row.nrr===null?palette.sub:row.nrr>=0?palette.green:palette.pink,
+         }}
+        >
+         {nrrText(row.nrr)}
+        </Text>
+       </View>
+      );
+     })}
+    </View>
+   </ScrollView>
+   {compact&&(
+    <View style={{paddingHorizontal:14,paddingBottom:8,paddingTop:2,borderTopWidth:1,borderColor:palette.divider}}>
+     <Text style={{fontSize:10.5,fontWeight:'600',color:palette.sub,textAlign:'center'}}>
+      Swipe horizontally to view full stats
+     </Text>
+    </View>
+   )}
+  </Card>
+ );
 }
 export function LeaderCard({p,rank,mode}:{p:Leader;rank:number;mode:'Runs'|'Wickets'}){
  const {palette}=useTheme();
