@@ -92,3 +92,25 @@ test('a qualifying scorecard is locked once the final has been created',async()=
  assert.equal((await request(app).get(p+'/match').set(auth())).body.canUndo,false);
  assert.equal((await request(app).post(p+'/undo').set(auth()).send({version:0,targetEventId:'e4'})).status,409);
 });
+
+test('16 squads publish 124 games and expose the playoff path without private squad data',async()=>{
+ const {app}=memory(),d=await publish(app,tour('league-playoffs',16));
+ assert.equal(d.fixtures.length,124);
+ const r=await request(app).get('/api/v1/public/tournaments/'+d.id).expect(200);
+ assert.deepEqual(r.body.fixtures.slice(-4).map((f:{teams:string[]})=>f.teams),[
+  ['League #1','League #2'],['League #3','League #4'],['Loser of Q1','Winner of E1'],['Winner of Q1','Winner of Q2']
+ ]);
+ assert.ok(!JSON.stringify(r.body).includes('"players"'));
+});
+
+test('only qualified fixtures can start online and their prerequisites lock',async()=>{
+ const {app}=memory(),t=tour('league-playoffs');
+ for(const f of generateFixtures(t).slice(0,-4))t.edits[f.key]={noResult:true};
+ const d=await publish(app,t);
+ const start=(key:string)=>request(app).post(fixturePath(d.id,key)+'/start').set(auth()).send({version:0,battingFirst:0});
+ assert.ok([400,409].includes((await start('Q2')).status));
+ assert.ok([400,409].includes((await start('F1')).status));
+ await start('Q1').expect(200);
+ await start('E1').expect(200);
+ await request(app).post(fixturePath(d.id,'L1-1')+'/configure').set(auth()).send({kind:'clear-result',version:0}).expect(409);
+});

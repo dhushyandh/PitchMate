@@ -4,7 +4,7 @@ import {ApiError} from '../matches/service.ts';
 import {commandSchema,idSchema,sideSchema,versionSchema} from '../../schemas.ts';
 import {localMatchSchema,tournamentSchema} from '../backups/service.ts';
 import {append,derive,undo,type Match,type ScoreState,type Command,type Side,type Event} from '../../../../shared/scoring-engine/index.ts';
-import {createFixtureMatch,generateFixtures,hasDependentMatch,tournamentView,updateFixture,validateTournament,type FixtureEdit,type FixtureView,type Tournament} from '../../../../shared/tournament/index.ts';
+import {slotLabel,createFixtureMatch,generateFixtures,hasDependentMatch,tournamentView,updateFixture,validateTournament,type FixtureEdit,type FixtureView,type Tournament} from '../../../../shared/tournament/index.ts';
 import {canonicalJson} from '../../../../shared/backup/types.ts';
 import type {FixtureInvite,LiveListItem,LiveMatch,LiveTournamentDetail,PublicTournament} from '../../../../shared/live-tournament/types.ts';
 
@@ -22,8 +22,8 @@ export interface LiveRepository{
  create(meta:LiveMeta,slots:SlotRow[]):Promise<boolean>;
  change(change:Change):Promise<boolean>;
 }
-export const publishSchema=z.object({tournament:tournamentSchema,matches:z.array(localMatchSchema).max(121)}).strict();
-export const fixtureKeySchema=z.string().regex(/^(?:L|K)\d{1,2}-\d{1,2}$|^F1$/);
+export const publishSchema=z.object({tournament:tournamentSchema,matches:z.array(localMatchSchema).max(124)}).strict();
+export const fixtureKeySchema=z.string().regex(/^(?:L|K)\d{1,2}-\d{1,2}$|^(?:F1|Q[12]|E1)$/);
 export const liveEventSchema=z.object({version:versionSchema,eventId:idSchema,command:commandSchema}).strict();
 export const liveUndoSchema=z.object({version:versionSchema,targetEventId:idSchema}).strict();
 export const liveStartSchema=z.object({version:versionSchema,battingFirst:sideSchema}).strict();
@@ -96,7 +96,7 @@ export class LiveTournaments{
  async public(id:string):Promise<PublicTournament>{
   const b=await this.bundle(id);assert(b.meta.published,404,'Tournament is not public');const t=b.meta.tournament,{view}=getView(b);
   return {name:t.name,format:t.format,overs:t.overs,squadCount:t.teams.length,completed:view.completed,total:view.total,finished:view.finished,champion:view.champion?.name,
-   fixtures:view.fixtures.map(f=>({key:f.key,round:f.roundLabel,status:f.status,teams:f.teams.map((x,n)=>x?.name??(f.status==='bye'?'Bye':n===0?'To be decided':'To be decided')) as [string,string],winner:f.teams.find(x=>x?.id===f.winnerId)?.name,date:f.edit.date,time:f.edit.time,ground:f.edit.ground||t.ground,result:f.score?.result,score:f.score})),
+   fixtures:view.fixtures.map(f=>({key:f.key,round:f.roundLabel,status:f.status,teams:f.teams.map((x,n)=>x?.name??slotLabel(n===0?f.a:f.b)) as [string,string],winner:f.teams.find(x=>x?.id===f.winnerId)?.name,date:f.edit.date,time:f.edit.time,ground:f.edit.ground||t.ground,result:f.score?.result,score:f.score})),
    table:view.table.map(({team,seed,...r})=>{void seed;return {...r,teamName:team.name}}),leaders:view.leaders.map(({team,key,...r})=>{void key;return {...r,team:team.name}})};
  }
  private hash(id:string,key:string,code:string){return createHmac('sha256',this.pepper).update('live-tournament:'+id+':'+key+':'+code.toUpperCase()).digest('hex')}

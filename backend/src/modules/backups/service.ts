@@ -14,7 +14,7 @@ const eventSchema=z.object({id:idSchema,at:z.string().max(40)}).passthrough().su
  if(!localCommand.safeParse(command).success)ctx.addIssue({code:'custom',message:'Invalid local event'});
 }).transform(e=>e as Event);
 const fixtureEdit=z.object({date:z.string().max(10).optional(),time:z.string().max(5).optional(),ground:z.string().max(150).optional(),noResult:z.literal(true).optional(),tieWinnerId:idSchema.optional()}).strict();
-export const tournamentSchema=z.object({id:z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),name:z.string().trim().min(1).max(70),format:z.enum(['league','league-final','knockout']),teams:z.array(localTeam).min(2).max(16),overs:z.number().int().min(1).max(100),playersPerSide:z.number().int().min(2).max(30),ground:z.string().max(150),createdAt:z.string().max(40),edits:z.record(z.string().max(30),fixtureEdit),archived:z.literal(true).optional()}).strict();
+export const tournamentSchema=z.object({id:z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),name:z.string().trim().min(1).max(70),format:z.enum(['league','league-final','league-playoffs','knockout']),teams:z.array(localTeam).min(2).max(16),overs:z.number().int().min(1).max(100),playersPerSide:z.number().int().min(2).max(30),ground:z.string().max(150),createdAt:z.string().max(40),edits:z.record(z.string().max(30),fixtureEdit),archived:z.literal(true).optional()}).strict();
 export const localMatchSchema=z.object({config:localConfig,events:z.array(eventSchema).max(8000)}).strict();
 const recordSchema=z.discriminatedUnion('kind',[
  z.object({kind:z.literal('match'),match:localMatchSchema}).strict(),

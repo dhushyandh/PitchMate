@@ -81,3 +81,49 @@ test('NRR is unavailable if a chase ends with zero legal balls',()=>{
  const t=fixture('league',2),key=generateFixtures(t)[0].key;let m=createFixtureMatch(t,[],key,0,now);m=innings(m,[0,0,0,0,0,0]);m=record(m,{type:'start',striker:'Alex',nonStriker:'Ravi',bowler:'Alex'});m=record(m,{type:'delivery',runs:0,extra:'wide'});
  assert.equal(derive(m).phase,'completed');const v=tournamentView(t,[m]);assert.equal(v.table[0].points,2);assert.equal(v.table[0].nrr,null);assert.equal(v.table[1].nrr,null);
 });
+
+test('league playoffs seed the actual table, give Q1 loser a second chance and lock prior results',()=>{
+ assert.throws(()=>validateTournament(fixture('league-playoffs',3)),/at least 4/);
+ for(const count of [4,5,16]){
+  let t=fixture('league-playoffs',count);
+  const games=generateFixtures(t),matches:Match[]=[];
+  assert.equal(games.length,count*(count-1)/2+4);
+  assert.throws(()=>createFixtureMatch(t,matches,'Q1',0,now),/not ready/);
+  for(const f of games.slice(0,-5))t=updateFixture(t,matches,f.key,{noResult:true});
+  const view=()=>tournamentView(t,matches);
+  assert.ok(view().fixtures.slice(-4).every(f=>f.status==='waiting'));
+  matches.push(result(t,matches,games.at(-5)!.key,[4],[5],0,true));
+  const standings=view().table;
+  const ids=standings.map(x=>x.team.id);
+  assert.deepEqual(view().fixtures.slice(-4,-2).flatMap(f=>f.teams.map(x=>x!.id)),ids.slice(0,4));
+  matches.push(result(t,matches,'Q1',[4],[5],0,true));
+  assert.throws(()=>updateFixture(t,matches,games[0].key,{noResult:undefined}),/locked/);
+  assert.throws(()=>createFixtureMatch(t,matches,'Q2',0,now),/not ready/);
+  matches.push(result(t,matches,'E1',[4],[5],0,true));
+  assert.deepEqual(view().fixtures.at(-2)?.teams.map(x=>x!.id),[ids[0],ids[3]]);
+  matches.push(result(t,matches,'Q2',[5],[1,0,0,0,0,0],0,true));
+  assert.ok(hasDependentMatch(view(),'Q1'));
+  assert.ok(hasDependentMatch(view(),'E1'));
+  assert.deepEqual(view().fixtures.at(-1)?.teams.map(x=>x!.id),[ids[1],ids[0]]);
+  matches.push(result(t,matches,'F1',[4],[5],0,true));
+  assert.equal(view().champion?.id,ids[0]);
+  assert.deepEqual(view().table,standings);
+ }
+});
+
+test('an undecided qualifier tie blocks both paths until the organizer records the winner',()=>{
+ let t=fixture('league-playoffs');
+ for(const f of generateFixtures(t).slice(0,-4))t=updateFixture(t,[],f.key,{noResult:true});
+ const matches=[result(t,[],'Q1',[4],[4,0,0,0,0,0],0,true),result(t,[],'E1',[4],[5],0,true)];
+ assert.deepEqual(tournamentView(t,matches).fixtures.slice(-4).map(f=>f.status),['tie-break','completed','waiting','waiting']);
+ t=updateFixture(t,matches,'Q1',{tieWinnerId:'t1'});
+ assert.equal(tournamentView(t,matches).fixtures.at(-2)?.teams[0]?.id,'t0');
+});
+
+test('parallel starts require distinct grounds and squads',()=>{
+ const slot={date:'2026-12-30',time:'15:00'};
+ const t=updateFixture(fixture(),[],'L1-1',slot);
+ assert.throws(()=>updateFixture(t,[],'L1-2',{...slot,ground:' OVAL '}),/Venue/);
+ assert.throws(()=>updateFixture(t,[],'L2-1',{...slot,ground:'West'}),/Squad/);
+ assert.doesNotThrow(()=>updateFixture(t,[],'L1-2',{...slot,ground:'West'}));
+});

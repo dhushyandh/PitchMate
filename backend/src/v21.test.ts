@@ -25,6 +25,11 @@ test('all migrations: career backfill, fixture CAS/undo, account cleanup and gra
  const career=async(user:string)=>(await db.query<{stats:{matches:number;runs:number;wickets:number}}>('SELECT public.read_player_career($1) AS stats',[user])).rows[0].stats;
  assert.equal((await career(a)).runs,10);assert.equal((await career(b)).wickets,1);
  await db.query('SELECT public.refresh_match_career($1)',['m']);assert.equal((await career(a)).matches,1);
+ const meta={id:'00000000-0000-4000-8000-000000000011',owner_id:a,source_id:'league',tournament:{format:'league-playoffs'},published:true};
+ const publish=(count:number)=>db.query<{ok:boolean}>('SELECT public.create_live_tournament($1,$2) AS ok',[meta,JSON.stringify(Array.from({length:count},(_,i)=>({key:'L'+i})))]);
+ await assert.rejects(publish(125),/Invalid fixtures/);
+ assert.equal((await publish(124)).rows[0].ok,true);
+ assert.equal((await db.query('SELECT fixture_key FROM public.live_tournament_fixtures WHERE tournament_id=$1',[meta.id])).rows.length,124);
  const tournament='00000000-0000-4000-8000-000000000010';
  await db.query('INSERT INTO public.live_tournaments(id,owner_id,source_id,tournament) VALUES($1,$2,$3,$4)',[tournament,a,'source',{teams:[],edits:{}}]);
  await db.query('INSERT INTO public.live_tournament_fixtures(tournament_id,fixture_key,match,summary) VALUES($1,$2,$3,$4)',[tournament,'f1',{events:[{id:'start'}]},{phase:'scoring'}]);
@@ -34,6 +39,7 @@ test('all migrations: career backfill, fixture CAS/undo, account cleanup and gra
  assert.deepEqual((await db.query('SELECT event_id FROM public.live_fixture_events WHERE revoked_at IS NULL')).rows,[{event_id:'start'}]);
  await db.query('INSERT INTO public.account_deletion_requests(user_id) VALUES($1)',[a]);
  await db.exec('RESET ROLE; SET ROLE authenticated');
+ await assert.rejects(publish(124),{code:'42501'});
  await assert.rejects(db.query('SELECT * FROM public.account_deletion_requests'),{code:'42501'});
  await assert.rejects(db.query('SELECT public.pitchmate_account_active($1)',[a]),{code:'42501'});
  await db.exec('RESET ROLE');
