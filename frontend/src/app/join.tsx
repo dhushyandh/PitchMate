@@ -1,10 +1,9 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {Platform,View,Text} from 'react-native';
+import {Platform,Pressable,View,Text} from 'react-native';
 import {router,useLocalSearchParams} from 'expo-router';
 import {CameraView,useCameraPermissions} from 'expo-camera';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {Action,Back,Body,Card,Field,Heading,Screen,s} from '../components/ui';
-import {Pressable} from 'react-native';
 import {useTheme} from '../lib/theme';
 import {api,useCloud,type SharedSnapshot,type ViewerSnapshot} from '../lib/cloud';
 import {useData} from '../lib/data';
