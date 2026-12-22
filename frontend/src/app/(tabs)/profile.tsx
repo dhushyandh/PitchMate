@@ -1,11 +1,11 @@
 import {Kicker,Panel,WhiteStats} from '../../components/Highlights';
 import {Skeleton,useOnPull} from '../../components/Refresh';
-import {useCallback,useMemo,useState} from 'react';
+import {PlayerCareerView} from '../../components/PlayerCareerView';
+import {useCallback,useState} from 'react';
 import {View,Text,Image} from 'react-native';
 import {router,useFocusEffect} from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {LinearGradient} from 'expo-linear-gradient';
-import {localPlayerCareer} from '../../../../shared/scoring-engine/analytics';
 import {derive,oversText,runRate} from '../../../../shared/scoring-engine/index';
 import type {PlayerPage} from '../../../../shared/cricket/types';
 import {api,useCloud} from '../../lib/cloud';
@@ -27,66 +27,14 @@ function PlayerPanel({name,photo,detail,items}:{name:string;photo?:string;detail
 
 function LocalCareerSection({playerName}:{playerName:string}){
  const {data}=useData();
- const {palette}=useTheme();
- const stats=useMemo(()=>localPlayerCareer(data.matches,playerName,data.playerLinks),[data.matches,playerName,data.playerLinks]);
- const trimmed=playerName.trim();
  return (
-  <>
-   <View style={s.between}>
-    <Heading>Local career</Heading>
-    <Text style={{fontSize:11,color:palette.accent,fontWeight:'700'}}>Personal records</Text>
-   </View>
-   {!trimmed&&!data.playerLinks.length?(
-    <Card><Body muted>Save your name below to track your batting and bowling stats from local squad matches.</Body></Card>
-   ):stats.matches===0?(
-    <Card><Body muted>{data.playerLinks.length?"No completed performances in your linked squads yet.":`No completed local matches found yet for “${trimmed}”. Use the same player name inside your local squad.`}</Body></Card>
-   ):(
-    <>
-     <View style={s.row}>
-      <Metric label="Matches" value={stats.matches}/>
-      <Metric label="Runs" value={stats.runs}/>
-      <Metric label="Wickets" value={stats.wickets}/>
-     </View>
-     <Card style={{gap:10}}>
-      <Heading>Batting</Heading>
-      <View style={s.row}>
-       <Metric label="High score" value={stats.highScore}/>
-       <Metric label="Strike rate" value={stats.balls?(stats.runs*100/stats.balls).toFixed(1):'—'}/>
-       <Metric label="4s / 6s" value={stats.fours+' / '+stats.sixes}/>
-      </View>
-      <Heading>Bowling</Heading>
-      <View style={s.row}>
-       <Metric label="Overs" value={oversText(stats.bowledBalls)}/>
-       <Metric label="Economy" value={stats.bowledBalls?runRate(stats.conceded,stats.bowledBalls):'—'}/>
-       <Metric label="Wins" value={stats.wins}/>
-      </View>
-     </Card>
-     {stats.recent.some(r=>r.batted)&&<Card><View style={s.between}><Heading>Recent form</Heading><Body muted>Batting</Body></View>
-     <View style={{flexDirection:'row',alignItems:'flex-end',gap:8}}>{stats.recent.filter(r=>r.batted).slice(0,5).reverse().map(r=><View key={r.matchId} style={{flex:1,alignItems:'center',gap:5}}>
-      <Text style={[s.label,{color:palette.ink}]}>{r.runs}</Text><View style={{height:Math.max(4,74*r.runs/Math.max(1,stats.highScore)),width:'70%',borderRadius:9,backgroundColor:r.runs===stats.highScore?palette.accent:'#C3A1EB'}}/><Text numberOfLines={1} style={{fontSize:11,color:palette.sub}}>{r.opponent}</Text>
-     </View>)}</View></Card>}
-     {stats.recent.map(r=>(
-      <Card key={r.matchId} style={{gap:9}}>
-       <View style={s.between}>
-        <Heading>{r.team} vs {r.opponent}</Heading>
-        <Text style={{fontSize:11,color:palette.sub}}>{new Date(r.date).toLocaleDateString()}</Text>
-       </View>
-       <Text style={{fontSize:12,color:colors.green,fontWeight:'600'}}>{r.result}</Text>
-       <View style={s.row}>
-        <Metric label="Runs (balls)" value={r.batted?r.runs+' ('+r.balls+')':'—'}/>
-        <Metric label="Wickets" value={r.bowled?r.wickets:'—'}/>
-        <Metric label="Overs" value={r.bowled?oversText(r.bowledBalls):'—'}/>
-       </View>
-      </Card>
-     ))}
-    </>
-   )}
-   <Card style={{gap:9}}><Heading>My local squads</Heading>
-    {data.playerLinks.length?data.playerLinks.map(link=><View key={link.teamId} style={s.between}><View style={{flex:1,gap:3}}><Body>{data.teams.find(t=>t.id===link.teamId)?.name??'Previous squad'}</Body><Body muted>{link.names.join(', ')}</Body></View>{data.teams.some(t=>t.id===link.teamId)&&<IconButton label="Edit squad identity" icon="create-outline" onPress={()=>router.push({pathname:'/team-editor',params:{id:link.teamId}})}/>}</View>):<Body muted>Use “This is me” in a saved squad to tie your record to that team instead of matching names across every team.</Body>}
-    <Action label="Manage local squads" secondary onPress={()=>router.push('/(tabs)/teams')}/>
-    <Action label="Cloud backup" icon="cloud-outline" secondary onPress={()=>router.push('/backup')}/>
-   </Card>
-  </>
+  <PlayerCareerView
+   matches={data.matches}
+   teams={data.teams}
+   playerName={playerName}
+   playerLinks={data.playerLinks}
+   sourceLabel="On-device records"
+  />
  );
 }
 

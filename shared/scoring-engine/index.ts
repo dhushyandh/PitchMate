@@ -44,6 +44,44 @@ export type Match = { config: MatchConfig; events: Event[] };
 
 export const oversText = (balls: number) => `${Math.floor(balls / 6)}.${balls % 6}`;
 export const runRate = (runs: number, balls: number) => balls ? (runs * 6 / balls).toFixed(2) : '0.00';
+
+export type PendingSelectionKind = 'batter' | 'bowler' | 'batter-and-bowler' | null;
+/** Authoritative state-driven selection prompt derived from the current scoring state. */
+export function pendingSelection(state: ScoreState): PendingSelectionKind {
+  if (state.phase !== 'scoring') return null;
+  const i = state.innings.at(-1);
+  if (!i || i.ended) return null;
+  const needBatter = !!i.vacancy;
+  const needBowler = !i.bowler;
+  if (needBatter && needBowler) return 'batter-and-bowler';
+  if (needBatter) return 'batter';
+  if (needBowler) return 'bowler';
+  return null;
+}
+
+/** Returns batters eligible to come to the crease, keeping retired-hurt batters clearly flagged. */
+export function eligibleIncomingBatters(i: Innings, squadPlayers: readonly string[]): { name: string; returning: boolean; runs?: number; balls?: number }[] {
+  const active = new Set([i.striker, i.nonStriker].filter((x): x is string => !!x).map(n => n.toLocaleLowerCase()));
+  const seen = new Set<string>();
+  const out: { name: string; returning: boolean; runs?: number; balls?: number }[] = [];
+  // Retired-hurt players eligible to return come first.
+  for (const b of i.batters) {
+    const key = b.name.toLocaleLowerCase();
+    if (b.retiredHurt && !b.dismissal && !active.has(key) && !seen.has(key)) {
+      seen.add(key);
+      out.push({ name: b.name, returning: true, runs: b.runs, balls: b.balls });
+    }
+  }
+  const batted = new Set(i.batters.map(b => b.name.toLocaleLowerCase()));
+  for (const name of squadPlayers) {
+    const clean = name.trim();
+    const key = clean.toLocaleLowerCase();
+    if (!clean || batted.has(key) || active.has(key) || seen.has(key)) continue;
+    seen.add(key);
+    out.push({ name: clean, returning: false });
+  }
+  return out;
+}
 const nameOf = (n: string) => n.trim();
 const same = (a: string, b: string) => a.toLocaleLowerCase() === b.toLocaleLowerCase();
 const assert: (condition: unknown, message: string) => asserts condition = (condition, message) => { if (!condition) throw new Error(message); };
@@ -136,8 +174,19 @@ function replay(c:MatchConfig, events:Event[], previous?:ScoreState):ScoreState 
     if (ev.type === 'swap') { assert(i.striker && i.nonStriker, 'Select the next batter first.'); swap(i); continue; }
     if (ev.type === 'new-batter') {
       const n = nameOf(ev.name);
-      assert(i.vacancy && n && !i.batters.some(b => same(b.name,n)), 'Choose a new batter who has not batted.');
-      i[i.vacancy] = n; i.vacancy = undefined; i.batters.push(batter(n)); continue;
+      assert(i.vacancy && n, 'Choose a valid batter.');
+      const existing = i.batters.find(b => same(b.name, n));
+      if (existing) {
+        const atCrease = (i.striker && same(i.striker, n)) || (i.nonStriker && same(i.nonStriker, n));
+        assert(existing.retiredHurt && !existing.dismissal && !atCrease, 'Choose a new batter who has not batted.');
+        delete existing.retiredHurt;
+        i[i.vacancy] = existing.name;
+      } else {
+        i[i.vacancy] = n;
+        i.batters.push(batter(n));
+      }
+      i.vacancy = undefined;
+      continue;
     }
     if (ev.type === 'new-bowler') {
       const n = nameOf(ev.name);
@@ -151,11 +200,20 @@ function replay(c:MatchConfig, events:Event[], previous?:ScoreState):ScoreState 
       assert(!i.vacancy && i.striker && i.nonStriker, 'Select both active batters first.');
       const n = nameOf(ev.name);
       const outName = i[ev.outBatter];
-      assert(outName && n && !i.batters.some(b => same(b.name,n)), 'Choose a new batter who has not batted.');
+      assert(outName && n && !same(outName, n), 'Choose a different batter.');
       const outRecord = i.batters.find(b => same(b.name, outName));
-      if (outRecord) outRecord.retiredHurt = true;
-      i[ev.outBatter] = n;
-      i.batters.push(batter(n));
+      const incoming = i.batters.find(b => same(b.name, n));
+      if (incoming) {
+        const atCrease = (i.striker && same(i.striker, n)) || (i.nonStriker && same(i.nonStriker, n));
+        assert(incoming.retiredHurt && !incoming.dismissal && !atCrease, 'Choose a new batter who has not batted.');
+        delete incoming.retiredHurt;
+        if (outRecord) outRecord.retiredHurt = true;
+        i[ev.outBatter] = incoming.name;
+      } else {
+        if (outRecord) outRecord.retiredHurt = true;
+        i[ev.outBatter] = n;
+        i.batters.push(batter(n));
+      }
       continue;
     }
     if (ev.type === 'change-bowler') {
