@@ -5,6 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {formatLabel,generateFixtures,validateTournament,type Format,type Tournament} from '../../../../shared/tournament/index';
 import type {Team} from '../../../../shared/scoring-engine/index';
 import {useData,id as newId} from '../../lib/data';
+import {useCloud} from '../../lib/cloud';
 import {useClubTeams} from '../../lib/cricket';
 import {clubPrefix} from '../../../../shared/cricket/types';
 import {Action,Back,Badge,Body,Card,Chip,Field,Heading,Loading,Screen,s} from '../../components/ui';
@@ -19,7 +20,7 @@ export default function CreateTournament(){
  return <TournamentForm key={old?.id??'new'} old={old}/>;
 }
 function TournamentForm({old}:{old?:Tournament}){
- const {data,commit}=useData();const clubs=useClubTeams();const {notify}=useFeedback(),{palette}=useTheme(),lock=useRef(false);
+ const {data,commit}=useData();const {session}=useCloud();const clubs=useClubTeams();const {notify}=useFeedback(),{palette}=useTheme(),lock=useRef(false);
  const [name,setName]=useState(old?.name??''),[format,setFormat]=useState<Format>(old?.format??'league'),[overs,setOvers]=useState(String(old?.overs??6)),[players,setPlayers]=useState(String(old?.playersPerSide??11)),[ground,setGround]=useState(old?.ground??'');
  const [selected,setSelected]=useState<Team[]>(old?.teams??[]),[search,setSearch]=useState(''),[quick,setQuick]=useState(''),[busy,setBusy]=useState(false);
  const locked=!!old&&(Object.keys(old.edits).length>0||data.matches.some(m=>m.config.id.startsWith('tour-'+old.id+'-')));
@@ -71,6 +72,9 @@ function TournamentForm({old}:{old?:Tournament}){
    <Card><View style={s.between}><Heading>Squads</Heading><Text style={{fontSize:12,fontWeight:'800',color:palette.accent}}>{count}/16 selected</Text></View>
     {selected.map((team,n)=><View key={team.id} style={s.row}><Badge team={team} size={39}/><View style={{flex:1,gap:2}}><Text style={[s.label,{color:palette.ink}]}>{team.name}</Text><Body muted>{team.players.length} players{format==='knockout'?' · Seed '+(n+1):''}</Body></View><Pressable accessibilityRole="button" accessibilityLabel={'Remove '+team.name} onPress={()=>setSelected(v=>v.filter(t=>t.id!==team.id))}><Ionicons name="close-circle-outline" size={24} color={palette.pink}/></Pressable></View>)}
     <Field label="Find saved squad" value={search} onChangeText={setSearch} placeholder="Search teams"/>
+    {clubs.loading&&<Body muted>Loading registered teams…</Body>}
+    {!!clubs.error&&<Body muted>Registered teams unavailable: {clubs.error}</Body>}
+    {!session&&<Body muted>Sign in from Profile to also pick from your registered teams.</Body>}
     {visible.slice(0,12).map(team=><Pressable key={team.id} accessibilityRole="button" accessibilityLabel={'Add '+team.name} onPress={()=>add(team)} style={{...s.row,padding:8,borderRadius:14,backgroundColor:palette.chipBg,borderWidth:1,borderColor:palette.cardBorder}}><Badge team={team} size={35}/><View style={{flex:1}}><Text style={[s.label,{color:palette.ink}]}>{team.name}</Text><Body muted>{team.players.length} players{team.id.startsWith(clubPrefix)?' · Registered':''}</Body></View><Ionicons name="add-circle-outline" size={24} color={palette.accent}/></Pressable>)}
     {visible.length>12&&<Body muted>Search to find more saved squads.</Body>}
     <Field label="Create a new squad" value={quick} onChangeText={setQuick} maxLength={70} placeholder="New team name" onSubmitEditing={quickAdd}/><Action label="Add new squad" icon="add" secondary disabled={!quick.trim()||count>=16} onPress={quickAdd}/><Body muted>{format==='knockout'?'Selection order sets seeding. Highest seeds receive available first-round byes.':'Select saved squads or create them here. Rosters can be edited later.'}</Body>
