@@ -3,7 +3,8 @@ import {Platform,View,Text} from 'react-native';
 import {router,useLocalSearchParams} from 'expo-router';
 import {CameraView,useCameraPermissions} from 'expo-camera';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import {Action,Back,Body,Card,Chip,Field,Heading,Screen,s} from '../components/ui';
+import {Action,Back,Body,Card,Field,Heading,Screen,s} from '../components/ui';
+import {Pressable} from 'react-native';
 import {useTheme} from '../lib/theme';
 import {api,useCloud,type SharedSnapshot,type ViewerSnapshot} from '../lib/cloud';
 import {useData} from '../lib/data';
@@ -43,15 +44,15 @@ function JoinForm({params}:{params:{matchId?:string;kind?:string;credential?:str
  },[configured,session,setViewerCredential,notify,commit]);
  const join=()=>joinWith(matchId,kind,credential);
  // Auto-join when opened directly from a Pitchmate invitation deep link.
+ const paramMatchId=params.matchId,paramKind=params.kind,paramCredential=params.credential;
  useEffect(()=>{
-  if(autoJoined.current||!configured||!params.matchId||!params.credential)return;
-  const targetKind=params.kind==='viewer'?'viewer':'representative';
+  if(autoJoined.current||!configured||!paramMatchId||!paramCredential)return;
+  const targetKind=paramKind==='viewer'?'viewer':'representative';
   if(targetKind==='representative'&&!session)return;
-  const {matchId:mid,credential:cred}=params;
   autoJoined.current=true;
-  const timer=setTimeout(()=>void joinWith(mid,targetKind,cred),0);
+  const timer=setTimeout(()=>void joinWith(paramMatchId,targetKind,paramCredential),0);
   return()=>clearTimeout(timer);
- },[configured,params.matchId,params.kind,params.credential,session,joinWith]);
+ },[configured,paramMatchId,paramKind,paramCredential,session,joinWith]);
  async function camera(){if(!permission?.granted){const p=await requestPermission();if(!p.granted){setError('Camera permission is needed to scan QR codes.');return}}scanned.current=false;setError('');setScan(true)}
  function read(data:string){
   if(scanned.current)return;
@@ -70,7 +71,63 @@ function JoinForm({params}:{params:{matchId?:string;kind?:string;credential?:str
  return <Screen><Back title="Join match"/>
  <Card style={{alignItems:'center',paddingVertical:20,gap:9}}><View style={{width:68,height:68,borderRadius:24,backgroundColor:palette.accentSoft,alignItems:'center',justifyContent:'center'}}><Ionicons name="qr-code-outline" size={34} color={palette.accent}/></View><Heading>Have an invitation?</Heading><Body muted>{Platform.OS==='web'?'Enter the invitation PIN here, or scan the QR in the mobile app.':'Scan the match QR to join automatically, or enter the ID and PIN.'}</Body>{Platform.OS!=='web'&&<Action label={scan?'Close scanner':'Scan QR code'} secondary icon="scan-outline" onPress={()=>scan?setScan(false):void camera()}/>}</Card>
  {scan&&<Card><CameraView style={{height:270,borderRadius:20}} barcodeScannerSettings={{barcodeTypes:['qr']}} onBarcodeScanned={e=>read(e.data)}/></Card>}
- <Card><Heading>Join as</Heading><View style={{flexDirection:'row',gap:8}}><View style={{flex:1}}><Chip label="Representative" selected={kind==='representative'} onPress={()=>setKind('representative')}/></View><View style={{flex:1}}><Chip label="Viewer" selected={kind==='viewer'} onPress={()=>setKind('viewer')}/></View></View><Body muted>{kind==='representative'?'Manage scoring for your team when it is your turn.':'Follow the scorecard in real time, without editing.'}</Body><Field label="Match ID" value={matchId} onChangeText={v=>setMatchId(v.toUpperCase())} placeholder="e.g. 7K4M9P" autoCapitalize="characters"/><Field label="Invitation PIN or token" value={credential} onChangeText={setCredential} placeholder="e.g. 2791 4008" autoCapitalize="none" secureTextEntry/></Card>
+ <Card>
+  <Heading>Join as</Heading>
+  <View style={{flexDirection:'row',gap:10}}>
+   {([
+    {key:'representative',title:'Representative',subtitle:'Score your team',icon:'people-outline'},
+    {key:'viewer',title:'Viewer',subtitle:'Watch live only',icon:'eye-outline'},
+   ] as const).map(opt=>{
+    const selected=kind===opt.key;
+    return (
+     <Pressable
+      key={opt.key}
+      accessibilityRole="button"
+      accessibilityLabel={`Join as ${opt.title}`}
+      accessibilityState={{selected}}
+      onPress={()=>setKind(opt.key)}
+      style={({pressed})=>({
+       flex:1,
+       borderRadius:18,
+       padding:12,
+       gap:8,
+       backgroundColor:selected?palette.accentSoft:palette.chipBg,
+       borderWidth:1.5,
+       borderColor:selected?palette.accent:palette.cardBorder,
+       opacity:pressed?0.85:1,
+      })}
+     >
+      <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>
+       <View
+        style={{
+         width:36,
+         height:36,
+         borderRadius:12,
+         backgroundColor:selected?palette.accent:palette.card,
+         alignItems:'center',
+         justifyContent:'center',
+        }}
+       >
+        <Ionicons name={opt.icon} size={19} color={selected?'#FFFFFF':palette.accent}/>
+       </View>
+       <Ionicons
+        name={selected?'checkmark-circle':'ellipse-outline'}
+        size={20}
+        color={selected?palette.accent:palette.divider}
+       />
+      </View>
+      <View style={{gap:2}}>
+       <Text style={{fontSize:14,fontWeight:'800',color:palette.ink}} numberOfLines={1}>{opt.title}</Text>
+       <Text style={{fontSize:11.5,fontWeight:'600',color:palette.sub}} numberOfLines={1}>{opt.subtitle}</Text>
+      </View>
+     </Pressable>
+    );
+   })}
+  </View>
+  <Body muted>{kind==='representative'?'Manage scoring for your team when it is your turn.':'Follow the scorecard in real time, without editing.'}</Body>
+  <Field label="Match ID" value={matchId} onChangeText={v=>setMatchId(v.toUpperCase())} placeholder="e.g. 7K4M9P" autoCapitalize="characters"/>
+  <Field label="Invitation PIN or token" value={credential} onChangeText={setCredential} placeholder="e.g. 2791 4008" autoCapitalize="none" secureTextEntry/>
+ </Card>
  {!configured&&<View style={[s.row,{paddingHorizontal:5}]}><Ionicons name="cloud-offline-outline" size={20} color={palette.sub}/><Text style={{color:palette.sub,fontSize:13,flex:1}}>Online invitations are unavailable until the cloud service is configured.</Text></View>}
  {!!error&&<Text accessibilityRole="alert" style={{color:palette.pink,fontSize:14}}>{error}</Text>}
  {configured&&kind==='representative'&&!session?<Action label="Continue with Google" onPress={()=>void signIn().catch(e=>notify({title:'Sign in failed',detail:String(e),tone:'error'}))}/>:<Action label={busy?'Joining…':'Join match'} disabled={busy||!configured} onPress={()=>void join()}/>}</Screen>
