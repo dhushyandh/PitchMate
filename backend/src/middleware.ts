@@ -22,10 +22,9 @@ export function accessLoggerMiddleware(req: Request, res: Response, next: NextFu
     logger[level]('http_request', {
       requestId: res.locals.requestId,
       method: req.method,
-      path: req.path,
+      path: req.route?.path ? String(req.route.path) : req.path,
       status: res.statusCode,
-      durationMs: Math.round(durationMs * 100) / 100,
-      ...(typeof res.locals.userId === 'string' ? {userId: res.locals.userId} : {})
+      durationMs: Math.round(durationMs * 100) / 100
     });
   });
   next();
@@ -70,7 +69,7 @@ export function errorHandler(
     logger.error('unhandled_error', {
       requestId: res.locals.requestId,
       method: req.method,
-      path: req.path,
+      path: req.route?.path ? String(req.route.path) : req.path,
       status: safeStatus,
       error: err
     });

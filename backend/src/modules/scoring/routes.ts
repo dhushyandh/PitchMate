@@ -1,5 +1,5 @@
 import express, {type Router} from 'express';
-import type {Collaboration} from '../../collaboration.ts';
+import type {Collaboration} from '../matches/service.ts';
 import type {AppCache} from '../../core/cache.ts';
 import type {RealtimeBus} from '../../core/realtime.ts';
 import {ApiError, parse} from '../../core/errors.ts';

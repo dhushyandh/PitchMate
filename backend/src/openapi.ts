@@ -12,7 +12,7 @@ const errorResponse = (description: string) => ({
 
 const bearerSecurity = [{bearerAuth: []}];
 
-export function buildOpenApiSpec(version = '0.14.0') {
+export function buildOpenApiSpec(version = '0.21.0') {
   return {
     openapi: '3.1.0',
     info: {
@@ -183,6 +183,10 @@ export function buildOpenApiSpec(version = '0.14.0') {
       }
     },
     paths: {
+      '/api/v1/account/deletion': {
+        get:{summary:'Current account deletion request',security:bearerSecurity,responses:{200:{description:'Request or null'},401:errorResponse('Sign in required')}},
+        post:{summary:'Submit an explicit account deletion request',security:bearerSecurity,requestBody:{required:true,content:{'application/json':{schema:{type:'object',required:['confirm'],additionalProperties:false,properties:{confirm:{const:'DELETE'}}}}}},responses:{202:{description:'Pending operator review'},400:errorResponse('Invalid request'),401:errorResponse('Sign in required')}}
+      },
       '/tournament/{id}': {get:{tags:['Public'],summary:'Read-only public tournament browser page',parameters:[{name:'id',in:'path',required:true,schema:{type:'string'}}],responses:{200:{description:'Spectator HTML'}}}},
       '/api/v1/public/tournaments/{id}': {get:{tags:['Public'],summary:'Public compact fixture scores, standings and leaders',parameters:[{name:'id',in:'path',required:true,schema:{type:'string'}}],responses:{200:{description:'Public tournament snapshot'},404:errorResponse('Not published')}}},
       '/api/v1/live-tournaments': {

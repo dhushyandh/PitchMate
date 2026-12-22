@@ -1,0 +1,66 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile,readdir} from 'node:fs/promises';
+import {PGlite} from '@electric-sql/pglite';
+import request from 'supertest';
+import {buildApp} from './app.ts';
+import {AppCache,MemoryCacheStore} from './core/cache.ts';
+import {connectRedis} from './core/redis.ts';
+const a='00000000-0000-4000-8000-000000000001',b='00000000-0000-4000-8000-000000000002';
+test('all migrations: career backfill, fixture CAS/undo, account cleanup and grants',async t=>{
+ const db=new PGlite();t.after(()=>db.close());
+ await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;
+ CREATE SCHEMA auth; CREATE TABLE auth.users(id uuid PRIMARY KEY); CREATE TABLE realtime.messages(id bigint,topic text,extension text); CREATE SCHEMA IF NOT EXISTS storage;
+ INSERT INTO auth.users VALUES ('${a}'),('${b}');`.replace('CREATE TABLE realtime.messages','CREATE SCHEMA realtime; CREATE TABLE realtime.messages'));
+ const dir=new URL('../../supabase/migrations/',import.meta.url);
+ // Supabase Realtime is mocked; the remaining application migrations run verbatim.
+ for(const f of (await readdir(dir)).filter(f=>f.endsWith('.sql')&&!f.startsWith('0003')).sort())await db.exec(await readFile(new URL(f,dir),'utf8'));
+ await db.exec(`GRANT SELECT ON auth.users TO service_role; INSERT INTO public.cricket_profiles(user_id,display_name,role,batting_hand,bowling_style,location) VALUES
+ ('${a}','A','Batter','Not set','',''),('${b}','B','Bowler','Not set','','');`);
+ const cfg={teams:[{name:'A'},{name:'B'}]},card={phase:'completed',result:'A won',innings:[{batting:0,runs:10,batters:[{name:'A',runs:10,balls:5,fours:2,sixes:0}],bowlers:[{name:'B',runs:10,balls:6,wickets:1}]},{batting:1,runs:5,batters:[],bowlers:[]}]};
+ await db.query('INSERT INTO public.matches(id,owner_id,active_scorer_id,representative_a_id,representative_b_id,config,events,scorecard,confirmations,player_links) VALUES($1,$2,$2,$2,$3,$4,$5,$6,$7,$8)',
+ ['m',a,b,cfg,JSON.stringify([]),card,JSON.stringify([a,b]),JSON.stringify([{userId:a,side:0,scoreName:'A'},{userId:b,side:1,scoreName:'B'}])]);
+ await db.exec('SET ROLE service_role');
+ assert.equal((await db.query<{ok:boolean}>('SELECT public.pitchmate_ready() AS ok')).rows[0].ok,true);
+ const career=async(user:string)=>(await db.query<{stats:{matches:number;runs:number;wickets:number}}>('SELECT public.read_player_career($1) AS stats',[user])).rows[0].stats;
+ assert.equal((await career(a)).runs,10);assert.equal((await career(b)).wickets,1);
+ await db.query('SELECT public.refresh_match_career($1)',['m']);assert.equal((await career(a)).matches,1);
+ const tournament='00000000-0000-4000-8000-000000000010';
+ await db.query('INSERT INTO public.live_tournaments(id,owner_id,source_id,tournament) VALUES($1,$2,$3,$4)',[tournament,a,'source',{teams:[],edits:{}}]);
+ await db.query('INSERT INTO public.live_tournament_fixtures(tournament_id,fixture_key,match,summary) VALUES($1,$2,$3,$4)',[tournament,'f1',{events:[{id:'start'}]},{phase:'scoring'}]);
+ const event={id:'ball',runs:4};
+ const commit=async(version:number,e:object|null,undo:string|null)=>(await db.query<{ok:boolean}>('SELECT public.commit_fixture_score($1,0,$2,$3,$4,$5,$6,$7,false) AS ok',[tournament,'f1',version,a,e,undo,{phase:'scoring'}])).rows[0].ok;
+ assert.equal(await commit(0,event,null),true);assert.equal(await commit(0,{id:'stale'},null),false);assert.equal(await commit(1,null,'ball'),true);
+ assert.deepEqual((await db.query('SELECT event_id FROM public.live_fixture_events WHERE revoked_at IS NULL')).rows,[{event_id:'start'}]);
+ await db.query('INSERT INTO public.account_deletion_requests(user_id) VALUES($1)',[a]);
+ await db.exec('RESET ROLE; SET ROLE authenticated');
+ await assert.rejects(db.query('SELECT * FROM public.account_deletion_requests'),{code:'42501'});
+ await assert.rejects(db.query('SELECT public.pitchmate_account_active($1)',[a]),{code:'42501'});
+ await db.exec('RESET ROLE');
+ await db.query('DELETE FROM auth.users WHERE id=$1',[a]);
+ assert.deepEqual((await db.query('SELECT owner_id,representative_a_id,representative_b_id,verified_at IS NOT NULL AS verified FROM public.matches')).rows,[{owner_id:b,representative_a_id:null,representative_b_id:b,verified:true}]);
+ assert.equal((await db.query('SELECT * FROM public.account_deletion_requests')).rows.length,0);
+ assert.equal((await career(b)).matches,1);
+ assert.equal((await db.query<{ok:boolean}>('SELECT public.pitchmate_account_active($1) AS ok',[a])).rows[0].ok,false);
+});
+test('deletion route only accepts an authenticated explicit request, does not delete immediately',async()=>{
+ let created=0;const deletion={requestId:'test',requestedAt:'2026-12-22T00:00:00Z'};
+ const app=buildApp({repo:{get:async()=>null,list:async()=>[],create:async()=>false,save:async()=>false},authenticate:async token=>token==='good'?a:null,pepper:'a'.repeat(32),accountRepo:{active:async()=>true,status:async()=>null,request:async user=>{assert.equal(user,a);created++;return deletion}},env:{NODE_ENV:'test'}});
+ await request(app).post('/api/v1/account/deletion').send({confirm:'DELETE'}).expect(401);
+ await request(app).post('/api/v1/account/deletion').set('Authorization','Bearer good').send({confirm:'DELETE',userId:b}).expect(400);
+ await request(app).post('/api/v1/account/deletion').set('Authorization','Bearer good').send({confirm:'DELETE'}).expect(202);
+ assert.equal(created,1);
+});
+test('invalidate fences an in-flight public cache load',async()=>{
+ const app=new AppCache(new MemoryCacheStore());let release!:(value:number)=>void;
+ const first=app.getOrSet('score',1000,()=>new Promise<number>(r=>{release=r}));
+ await new Promise(r=>setImmediate(r));await app.invalidate('score');assert.equal(await app.getOrSet('score',1000,async()=>2),2);release(1);await first;
+ assert.equal(await app.getOrSet('score',1000,async()=>3),2);
+});
+test('Redis multi-instance cache and fanout',{skip:!process.env.TEST_REDIS_URL},async t=>{
+ const x=await connectRedis(process.env.TEST_REDIS_URL!),y=await connectRedis(process.env.TEST_REDIS_URL!);t.after(()=>{x.close();y.close()});
+ await x.cache.set('integration', 'score',1000);assert.equal(await y.cache.get('integration'),'score');
+ const result=new Promise(resolve=>y.realtimeBus.subscribe('integration',event=>resolve(event.data)));
+ x.realtimeBus.publish('integration','update',{version:3});
+ assert.deepEqual(await Promise.race([result,new Promise((_,reject)=>setTimeout(()=>reject(new Error('Realtime timeout')),3000))]),{version:3});
+});

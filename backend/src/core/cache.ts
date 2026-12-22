@@ -106,17 +106,17 @@ export class AppCache {
     }
 
     this.stats.misses++;
-    const task = loader()
+    const task = Promise.resolve().then(loader)
       .then(async value => {
         try {
-          await this.store.set(key, JSON.stringify(value), ttlMs);
+          if(this.inflight.get(key)===task) await this.store.set(key, JSON.stringify(value), ttlMs);
         } catch {
           this.stats.errors++;
         }
         return value;
       })
       .finally(() => {
-        this.inflight.delete(key);
+        if(this.inflight.get(key)===task) this.inflight.delete(key);
       });
 
     this.inflight.set(key, task);
@@ -124,6 +124,7 @@ export class AppCache {
   }
 
   async invalidate(key: string): Promise<void> {
+    this.inflight.delete(key);
     try {
       await this.store.del(key);
     } catch {

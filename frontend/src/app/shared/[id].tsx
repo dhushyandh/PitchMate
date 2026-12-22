@@ -1,3 +1,4 @@
+import {readPending,writePending} from '../../lib/scoring-outbox';
 import {useOnPull} from '../../components/Refresh';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {Alert,Modal,Share,View,Text,ScrollView} from 'react-native';
@@ -22,7 +23,10 @@ export default function SharedMatch(){
 function AccountMatch({id,session}:{id:string;session:Session}){
  const {notify}=useFeedback();const {data}=useData();const [snap,setSnap]=useState<SharedSnapshot|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[showInvite,setShowInvite]=useState(false),[invite,setInvite]=useState<Invitation|null>(null);const current=useRef<SharedSnapshot|null>(null);const writeLock=useRef(false),readLock=useRef(false);
  const [pending,setPending]=useState<PendingUpdate|null>(null);const pendingRef=useRef<PendingUpdate|null>(null);
+ const scope='shared:'+session.user.id+':'+id;
+ const [outboxReady,setOutboxReady]=useState(false),[outboxError,setOutboxError]=useState(false);
  function storePending(p:PendingUpdate|null){pendingRef.current=p;setPending(p)}
+ useEffect(()=>{let alive=true;readPending<PendingUpdate>(scope).then(p=>{if(alive){pendingRef.current=p;setPending(p);setOutboxReady(true)}}).catch(()=>{if(alive)setOutboxError(true)});return()=>{alive=false}},[scope]);
  const apply=useCallback((value:SharedSnapshot)=>{if(!current.current||value.version>current.current.version||value.version===current.current.version&&JSON.stringify(value.access)!==JSON.stringify(current.current.access)){current.current=value;setSnap(value)}},[]);
  const refresh=useCallback(async()=>{if(!id||readLock.current)return;readLock.current=true;try{const s=await api<SharedSnapshot>('/matches/'+encodeURIComponent(id),{token:session.access_token});apply(s);setError('')}catch(e){setError(e instanceof Error?e.message:String(e))}finally{readLock.current=false}},[id,session,apply]);
  useOnPull(refresh);
@@ -33,44 +37,45 @@ function AccountMatch({id,session}:{id:string;session:Session}){
  if(client){void client.realtime.setAuth(session.access_token).then(()=>{if(!alive)return;channel=client.channel('match:'+id,{config:{private:true}}).on('broadcast',{event:'changed'},()=>void refresh()).subscribe()}).catch(()=>{})}
  return()=>{alive=false;clearTimeout(initial);clearInterval(timer);if(channel&&client)void client.removeChannel(channel)};
  },[session,id,refresh]);
- async function mutate(path:string,body:Record<string,unknown>){if(writeLock.current||pendingRef.current||!current.current)return false;writeLock.current=true;setBusy(true);try{const r=await api<SharedSnapshot>('/matches/'+encodeURIComponent(id)+path,{method:'POST',token:session.access_token,body});apply(r);setError('');return true}catch(e){notify({title:'Update not saved',detail:e instanceof Error?e.message:String(e),tone:'error'});void refresh();return false}finally{writeLock.current=false;setBusy(false)}}
+ async function mutate(path:string,body:Record<string,unknown>){if(!outboxReady||writeLock.current||pendingRef.current||!current.current)return false;writeLock.current=true;setBusy(true);try{const r=await api<SharedSnapshot>('/matches/'+encodeURIComponent(id)+path,{method:'POST',token:session.access_token,body});apply(r);setError('');return true}catch(e){notify({title:'Update not saved',detail:e instanceof Error?e.message:String(e),tone:'error'});void refresh();return false}finally{writeLock.current=false;setBusy(false)}}
  async function submitPending(update:PendingUpdate){
-  if(writeLock.current||pendingRef.current!==update)return false;
+  if(!outboxReady||writeLock.current||pendingRef.current!==update)return false;
   writeLock.current=true;setBusy(true);
   try{
+   await writePending(scope,update);
    const r=await api<SharedSnapshot>('/matches/'+encodeURIComponent(id)+update.path,{method:'POST',token:session.access_token,body:update.body});
-   apply(r);setError('');storePending(null);
+   apply(r);setError('');await writePending(scope,null);storePending(null);
    if(update.command){const latest=current.current;if(latest){const message=scoringMessage(update.command,latest.scorecard,latest.config);if(message&&data.preferences.scoringHighlights)notify(message)}vibrateScoring(update.command,data.preferences)}
    else notify({title:'Last action undone',detail:'Both scorecards have been updated.',tone:'info',icon:'arrow-undo-outline'});
    return true;
   }catch(e){
    const definitive=e instanceof ApiHttpError&&e.status>=400&&e.status<500&&e.status!==408&&e.status!==429;
-   if(definitive){storePending(null);setError('Refresh required');notify({title:'Update needs review',detail:e.message,tone:'warning'});void refresh()}
+   if(definitive){try{await writePending(scope,null);storePending(null)}catch{notify({title:'Unable to clear queued action',tone:'warning'});return false};setError('Refresh required');notify({title:'Update needs review',detail:e.message,tone:'warning'});void refresh()}
    else {notify({title:'Update not confirmed',detail:'Check the last update before adding another ball.',tone:'warning'});void refresh()}
    return false
   }finally{writeLock.current=false;setBusy(false)}
  }
  async function command(c:Command){
-  const r=current.current;if(!r||writeLock.current||pendingRef.current||error)return false;
+  const r=current.current;if(!outboxReady||!r||writeLock.current||pendingRef.current||error)return false;
   const update:PendingUpdate={path:'/events',body:{eventId:eventId(),expectedVersion:r.version,scoringEpoch:r.scoringEpoch,command:c},command:c};
   storePending(update);return submitPending(update)
  }
  function correct(target:string){
-  const r=current.current;if(!r||writeLock.current||pendingRef.current||error||!r.access.canUndo||r.events.at(-1)?.id!==target)return;
+  const r=current.current;if(!outboxReady||!r||writeLock.current||pendingRef.current||error||!r.access.canUndo||r.events.at(-1)?.id!==target)return;
   const update:PendingUpdate={path:'/undo',body:{targetEventId:target,correctionId:eventId(),expectedVersion:r.version,scoringEpoch:r.scoringEpoch}};
   storePending(update);void submitPending(update)
  }
- async function makeInvite(kind:'representative'|'viewer'){if(!current.current||writeLock.current||pendingRef.current)return;writeLock.current=true;setBusy(true);try{const data=await api<Invitation>('/matches/'+encodeURIComponent(id)+'/invitations',{method:'POST',token:session.access_token,body:{kind,expectedVersion:current.current.version}});setInvite(data);await refresh()}catch(e){Alert.alert('Invitation',String(e));void refresh()}finally{writeLock.current=false;setBusy(false)}}
+ async function makeInvite(kind:'representative'|'viewer'){if(!outboxReady||!current.current||writeLock.current||pendingRef.current)return;writeLock.current=true;setBusy(true);try{const data=await api<Invitation>('/matches/'+encodeURIComponent(id)+'/invitations',{method:'POST',token:session.access_token,body:{kind,expectedVersion:current.current.version}});setInvite(data);await refresh()}catch(e){Alert.alert('Invitation',String(e));void refresh()}finally{writeLock.current=false;setBusy(false)}}
  if(!snap)return error?<Screen><Back title="Shared match"/><Body>{error}</Body><Action label="Retry" onPress={()=>void refresh()}/></Screen>:<Loading/>;
  const body={expectedVersion:snap.version,scoringEpoch:snap.scoringEpoch};
  const active=snap.access.role==='active-scorer';
  const canInviteOpposition=snap.access.side===0?!snap.access.representativeBConnected:!snap.access.representativeAConnected;
  const activeSide=snap.access.activeSide;
  return <>
- <MatchBoard match={{config:snap.config,events:snap.events}} busy={busy||!!error||!!pending} canScore={active} mode={active?'Active scorer':'Representative'}
+ <MatchBoard match={{config:snap.config,events:snap.events}} busy={busy||!outboxReady||!!error||!!pending} canScore={active} mode={active?'Active scorer':'Representative'}
  activeScorerTeam={activeSide===0||activeSide===1?snap.config.teams[activeSide].name:undefined}
  representatives={[snap.access.representativeAConnected,snap.access.representativeBConnected]}
- notice={pending?(busy?'Saving your update…':'Last update is not confirmed. Scoring paused.'):error?'Connection unavailable. Scoring paused until synced.':active?'You can update the scorecard.':'You have read-only access for now.'}
+ notice={!outboxReady?(outboxError?'Unable to read saved updates. Reopen the match.':'Checking saved scoring updates…'):pending?(busy?'Saving your update…':'Last update is not confirmed. Scoring paused.'):error?'Connection unavailable. Scoring paused until synced.':active?'You can update the scorecard.':'You have read-only access for now.'}
  firstInningsConfirmed={snap.access.firstInningsConfirmed} confirmed={snap.access.confirmed} verified={snap.access.verified}
  correctionCount={snap.access.correctionCount}
  onUndo={snap.access.canUndo?correct:undefined}

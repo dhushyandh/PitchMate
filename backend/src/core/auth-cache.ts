@@ -32,7 +32,7 @@ export function createCachedAuthenticator(
       return null;
     }
     const key = tokenHash(token);
-    const cached = await cache.get(key);
+    const cached = await cache.get(key).catch(()=>null);
     if (cached) {
       return cached;
     }
@@ -41,7 +41,7 @@ export function createCachedAuthenticator(
       return null;
     }
     const ttl = remaining !== null ? Math.min(defaultTtlMs, Math.max(1_000, remaining)) : defaultTtlMs;
-    await cache.set(key, userId, ttl);
+    await cache.set(key, userId, Math.min(ttl, remaining ?? ttl)).catch(()=>{});
     return userId;
   };
 }

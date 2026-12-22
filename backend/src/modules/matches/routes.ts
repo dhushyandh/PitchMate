@@ -1,7 +1,7 @@
 import express, {type RequestHandler, type Router} from 'express';
 import {clubPrefix} from '../../../../shared/cricket/types.ts';
-import type {Collaboration} from '../../collaboration.ts';
-import type {Cricket} from '../../cricket.ts';
+import type {Collaboration} from '../matches/service.ts';
+import type {Cricket} from '../players/service.ts';
 import {ApiError, parse} from '../../core/errors.ts';
 import {
   confirmResultSchema,

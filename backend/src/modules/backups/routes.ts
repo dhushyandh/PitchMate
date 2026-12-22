@@ -1,5 +1,5 @@
 import express, {type Router} from 'express';
-import {backupKeySchema, backupListSchema, backupPutSchema, type PersonalBackup} from '../../backup.ts';
+import {backupKeySchema, backupListSchema, backupPutSchema, type PersonalBackup} from '../backups/service.ts';
 import {ApiError, parse} from '../../core/errors.ts';
 
 export function createBackupsRouter(backup: PersonalBackup | null): Router {

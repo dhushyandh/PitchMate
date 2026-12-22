@@ -10,7 +10,7 @@ import {
   liveVisibilitySchema,
   publishSchema,
   type LiveTournaments
-} from '../../live-tournament.ts';
+} from '../tournaments/service.ts';
 import type {AppCache} from '../../core/cache.ts';
 import type {RealtimeBus} from '../../core/realtime.ts';
 import {openSseStream} from '../../core/realtime.ts';
@@ -59,7 +59,7 @@ export function createTournamentsRouter(
     const id = parse(uuidSchema, req.params.id);
     const p = parse(liveVisibilitySchema, req.body);
     const result = await lt().visibility(id, res.locals.userId, p.revision, p.published);
-    await invalidate(id);
+    await invalidate(id,'visibility');
     res.json(result);
   });
 
@@ -128,6 +128,7 @@ export function createPublicTournamentsRouter(
   router.get('/:id', async (req, res) => {
     if (!live) throw new ApiError(503, 'Live tournaments are not configured');
     const id = parse(uuidSchema, req.params.id);
+    await live.ensurePublic(id);
     const data = appCache
       ? await appCache.getOrSet(tournamentCacheKey(id), PUBLIC_TOURNAMENT_TTL_MS, () => live.public(id))
       : await live.public(id);
@@ -136,6 +137,7 @@ export function createPublicTournamentsRouter(
   router.get('/:id/stream', async (req, res) => {
     if (!live || !realtimeBus) throw new ApiError(503, 'Realtime stream unavailable');
     const id = parse(uuidSchema, req.params.id);
+    await live.ensurePublic(id);
     const data = appCache
       ? await appCache.getOrSet(tournamentCacheKey(id), PUBLIC_TOURNAMENT_TTL_MS, () => live.public(id))
       : await live.public(id);

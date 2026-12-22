@@ -1,6 +1,6 @@
 {
   "name": "pitchmate-api",
-  "version": "0.18.1",
+  "version": "0.21.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -15,6 +15,7 @@
     "express": "^5.1.0",
     "express-rate-limit": "^8.0.0",
     "helmet": "^8.1.0",
+    "redis": "^6.4.0",
     "zod": "^4.1.0"
   },
   "devDependencies": {

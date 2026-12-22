@@ -140,7 +140,7 @@ export default function Settings(){
    <LinkRow icon="lock-closed-outline" label="Privacy policy" detail="What stays local and what gets shared" onPress={()=>router.push('/privacy')}/><Line/>
    <LinkRow icon="document-text-outline" label="Terms & conditions" detail="Scoring, access and fair use" onPress={()=>router.push('/terms')}/><Line/>
    <LinkRow icon="information-circle-outline" label="About Pitchmate" detail="App information and version" onPress={()=>router.push('/about')}/><Line/>
-   <LinkRow icon="shield-checkmark-outline" label="Data & account" detail="Understand local and shared match records" onPress={()=>router.push('/data-info')}/>
+   <LinkRow icon="shield-checkmark-outline" label="Data & account" detail="Understand local and shared match records" onPress={()=>router.push('/data-info')}/><Line/><LinkRow icon="trash-outline" label="Delete account" detail="Request permanent removal of your online account" onPress={()=>router.push('/delete-account')}/>
   </Card>
   <View style={{alignItems:'center',gap:7,paddingVertical:14}}><BrandLockup/><Text style={{fontSize:12,color:palette.sub}}>Version {Constants.expoConfig?.version??'Unknown'}</Text></View>
  </Screen>;

@@ -118,6 +118,8 @@ export function formatSseEvent(evt: RealtimeEvent): string {
   return `id: ${evt.id}\nevent: ${evt.event}\ndata: ${JSON.stringify(evt.data)}\n\n`;
 }
 
+const streams=new Set<Response>();
+export function closeSseStreams(){for(const res of streams)res.end();streams.clear()}
 export function openSseStream(
   req: Request,
   res: Response,
@@ -128,7 +130,8 @@ export function openSseStream(
 ): boolean {
   const unsubscribe = bus.subscribe(topic, evt => {
     if (!res.writableEnded && !res.destroyed) {
-      res.write(formatSseEvent(evt));
+      if(!res.write(formatSseEvent(evt)))res.end();
+      if(evt.data.kind==='visibility')res.end();
     }
   });
   if (!unsubscribe) {
@@ -145,19 +148,24 @@ export function openSseStream(
 
   res.write(`retry: 3000\nevent: ready\ndata: ${JSON.stringify(initialData)}\n\n`);
 
+  streams.add(res);
+  const lifetime=setTimeout(()=>res.end(),120_000);lifetime.unref();
   const heartbeat = setInterval(() => {
     if (!res.writableEnded && !res.destroyed) {
-      res.write(': keepalive\n\n');
+      if(!res.write(': keepalive\n\n'))res.end();
     }
   }, heartbeatMs);
   heartbeat.unref();
 
   const cleanup = () => {
     clearInterval(heartbeat);
+    clearTimeout(lifetime);
+    streams.delete(res);
     unsubscribe();
   };
 
-  req.on('close', cleanup);
+  res.on('close', cleanup);
+  res.on('finish',cleanup);
   req.on('aborted', cleanup);
   res.on('error', cleanup);
   return true;

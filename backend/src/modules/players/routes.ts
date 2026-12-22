@@ -1,5 +1,5 @@
 import express, {type Router} from 'express';
-import type {Cricket} from '../../cricket.ts';
+import type {Cricket} from '../players/service.ts';
 import {ApiError, parse} from '../../core/errors.ts';
 import {profileSchema} from '../../schemas.ts';
 

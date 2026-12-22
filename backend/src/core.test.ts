@@ -71,7 +71,7 @@ test('/metrics endpoint is enabled in dev, disabled in prod by default, and supp
   const devApp = buildApp({repo: dummyRepo, authenticate: async () => null, pepper: 'p'.repeat(32), env: {NODE_ENV: 'development'}});
   const devRes = await request(devApp).get('/metrics');
   assert.equal(devRes.status, 200);
-  assert.equal(devRes.body.version, '0.18.1');
+  assert.equal(devRes.body.version, '0.21.0');
   assert.ok(typeof devRes.body.requestsTotal === 'number');
 
   const prodApp = buildApp({repo: dummyRepo, authenticate: async () => null, pepper: 'p'.repeat(32), env: {NODE_ENV: 'production'}});

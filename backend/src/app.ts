@@ -1,7 +1,7 @@
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
-import {rateLimit} from 'express-rate-limit';
+import {rateLimit,type Store} from 'express-rate-limit';
 import {Collaboration, type MatchRepository} from './collaboration.ts';
 import {loadConfig} from './config.ts';
 import {PersonalBackup, type BackupRepository} from './backup.ts';
@@ -25,7 +25,10 @@ import {createPublicTournamentsRouter, createTournamentsRouter} from './modules/
 import {createBackupsRouter} from './modules/backups/routes.ts';
 import {createSpectatorsRouter} from './modules/spectators/routes.ts';
 
-const API_VERSION = '0.18.1';
+import {createAccountRouter} from './modules/account/routes.ts';
+import type {AccountRepository} from './modules/account/repository.ts';
+const API_VERSION = '0.21.0';
+type RuntimeOptions={cache?:CacheStore;realtimeBus?:RealtimeBus;limitStore?:Store;inviteLimitStore?:Store;ready?:()=>Promise<void>};
 
 type Options = {
   repo: MatchRepository;
@@ -34,13 +37,14 @@ type Options = {
   cricketRepo?: CricketRepository;
   backupRepo?: BackupRepository;
   liveRepo?: LiveRepository;
+  accountRepo?: AccountRepository;
   readyCheck?: () => Promise<void>;
   cache?: CacheStore;
   realtimeBus?: RealtimeBus;
   env?: NodeJS.ProcessEnv;
 };
 
-export function buildApp(options?: Options) {
+export function buildApp(options?: Options,runtime:RuntimeOptions={}) {
   const config = loadConfig(options?.env ?? process.env);
   const prod =
     !options && config.cloud
@@ -48,10 +52,11 @@ export function buildApp(options?: Options) {
       : undefined;
 
   const deps = options ?? prod;
-  const readyCheck = options?.readyCheck ?? prod?.ping;
-  const cache = options?.cache ?? new MemoryCacheStore();
+  const dbReady=options?.readyCheck ?? prod?.ping;
+  const readyCheck=dbReady?async()=>{await dbReady();await runtime.ready?.()}:undefined;
+  const cache = options?.cache ?? runtime.cache ?? new MemoryCacheStore();
   const appCache = new AppCache(cache);
-  const realtimeBus = options?.realtimeBus ?? new LocalRealtimeBus();
+  const realtimeBus = options?.realtimeBus ?? runtime.realtimeBus ?? new LocalRealtimeBus();
   const metrics = new RequestMetrics();
 
   const live = deps?.liveRepo ? new LiveTournaments(deps.liveRepo, deps.pepper) : null;
@@ -92,10 +97,11 @@ export function buildApp(options?: Options) {
   );
   app.use(cors({origin: (origin, cb) => cb(null, !origin || config.webOrigins.includes(origin))}));
 
-  app.use('/api/', rateLimit({windowMs: 60000, limit: 240, standardHeaders: 'draft-8', legacyHeaders: false}));
+  app.use('/api/', rateLimit({windowMs: 60000, limit: 240, store:runtime.limitStore, standardHeaders: 'draft-8', legacyHeaders: false}));
   const invitesLimiter = rateLimit({
     windowMs: 60000,
     limit: 15,
+    store:runtime.inviteLimitStore,
     skipSuccessfulRequests: true,
     standardHeaders: 'draft-8',
     legacyHeaders: false
@@ -111,7 +117,7 @@ export function buildApp(options?: Options) {
       metrics,
       appCache,
       realtimeBus,
-      enableMetrics: config.enableMetrics,
+      enableMetrics: config.enableMetrics && (!config.isProduction || !!config.metricsToken),
       metricsToken: config.metricsToken
     })
   );
@@ -119,6 +125,12 @@ export function buildApp(options?: Options) {
     '/docs',
     createDocsRouter({enableDocs: config.enableDocs, docsToken: config.docsToken, version: API_VERSION})
   );
+  app.get('/account-deletion',(_req,res)=>{
+    res.set('Cache-Control','no-store');
+    const raw=(options?.env??process.env).ACCOUNT_PORTAL_URL;
+    if(raw){const url=new URL(raw);if(url.protocol==='https:'||(!config.isProduction&&url.protocol==='http:')){res.redirect(302,url.href);return}}
+    res.status(503).type('html').send('<!doctype html><meta charset="utf-8"><title>Pitchmate account deletion</title><h1>Delete your Pitchmate account</h1><p>Open Pitchmate, choose Settings → Delete account, sign in and confirm your request. The external web request portal has not been configured yet.</p>');
+  });
   app.use('/watch', watchRouter());
   app.use('/tournament', tournamentWatchRouter());
   app.use('/api/v1/public/tournaments', createPublicTournamentsRouter(live, appCache, realtimeBus));
@@ -136,10 +148,17 @@ export function buildApp(options?: Options) {
   if (deps) {
     // Cache verified tokens by SHA-256 hash capped by JWT exp (production only by default; tests stay deterministic).
     const authenticator = !options ? createCachedAuthenticator(deps.authenticate, cache) : deps.authenticate;
-    app.use('/api/v1', requireAuth(authenticator, !options));
+    app.use('/api/v1',requireAuth(async token=>{
+      const uid=await authenticator(token);
+      if(!uid||!deps.accountRepo)return uid;
+      const active=await deps.accountRepo.active(uid);
+      // Old schema: fall back to fresh authentication, never trust a cached identity.
+      return active===null?deps.authenticate(token):active?uid:null;
+    },!options));
   }
 
   // Domain modules
+  app.use('/api/v1/account',createAccountRouter(deps?.accountRepo??null));
   app.use('/api/v1/backups', createBackupsRouter(backup));
   app.use('/api/v1/live-tournaments', createTournamentsRouter(live, invitesLimiter, appCache, realtimeBus));
   app.use('/api/v1/cricket', createPlayersRouter(cricket));

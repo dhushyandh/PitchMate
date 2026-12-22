@@ -60,7 +60,21 @@ async function poll(){
  }catch{status.textContent='Reconnecting';fresh.textContent=lastSuccess?'Last update '+lastSuccess:'Waiting for connection…'}finally{clearTimeout(timer);loading=false}
 }
 if(!token||token.length<8||token.length>128||!key){stopped=true;status.textContent='Link required';result.textContent='Open the full viewer link shared by the match representative.'}
-else{poll();setInterval(poll,10000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()})}
+else{
+ let streamAlive=false;let streamAbort;
+ async function stream(){if(stopped||document.hidden)return;streamAbort=new AbortController();
+ try{
+  const response=await fetch('/api/v1/public/matches/'+encodeURIComponent(decodeURIComponent(key))+'/stream',{headers:{'X-Viewer-Credential':token},cache:'no-store',signal:streamAbort.signal});
+  if(!response.ok||!response.body)throw Error('Stream unavailable');
+  const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='';
+  while(!stopped){const part=await reader.read();if(part.done)break;streamAlive=true;buffer+=decoder.decode(part.value,{stream:true});let end;while((end=buffer.indexOf('\\n\\n'))>=0){const frame=buffer.slice(0,end);buffer=buffer.slice(end+2);if(frame.includes('event: update')||frame.includes('event: ready'))void poll();}if(buffer.length>65536)break;}
+ }catch{}finally{streamAlive=false;streamAbort?.abort();if(!stopped)setTimeout(stream,5000);}
+ }
+ poll();void stream();setInterval(()=>{if(!streamAlive)void poll()},10000);
+ // Periodic authoritative refresh handles missed broadcasts and expired/replaced invitations.
+ setInterval(()=>void poll(),30000);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)void poll()});window.addEventListener('pagehide',()=>streamAbort?.abort());
+}
 `;
 export function watchRouter(){
  const router=Router();

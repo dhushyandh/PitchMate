@@ -26,7 +26,11 @@ async function poll(){if(stopped||busy||document.hidden)return;busy=true;const c
  if(response.status===404){stopped=true;el('connection').textContent='Unavailable';el('name').textContent='Tournament is not public';el('meta').textContent='Ask the organizer for a current link.';el('progress').textContent='';el('champion').textContent='';el('bar').style.width='0';['fixtures','table','leaders'].forEach(x=>el(x).replaceChildren());el('fresh').textContent='';return}
  if(!response.ok)throw Error('Connection unavailable');const d=await response.json(),next=JSON.stringify(d);if(next!==previous){render(d);previous=next}el('connection').textContent='● Connected';last=new Date().toLocaleTimeString();el('fresh').textContent='Updated '+last;
  }catch{el('connection').textContent='Reconnecting';el('fresh').textContent=last?'Last update '+last:'Waiting for connection…'}finally{clearTimeout(timer);busy=false}}
-poll();setInterval(poll,8000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});
+poll();let live=false;const stream=new EventSource('/api/v1/public/tournaments/'+encodeURIComponent(id)+'/stream');
+stream.addEventListener('ready',()=>{live=true;void poll()});
+stream.addEventListener('update',()=>void poll());stream.onerror=()=>{live=false;void poll()};
+setInterval(()=>{if(!live)void poll()},8000);setInterval(()=>void poll(),30000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void poll()});window.addEventListener('pagehide',()=>stream.close());
 `;
 export function tournamentWatchRouter(){
  const r=Router();r.use((_req,res,next)=>{res.set('Cache-Control','no-store').set('Referrer-Policy','no-referrer').set('X-Robots-Tag','noindex, nofollow');next()});

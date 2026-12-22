@@ -4,7 +4,10 @@ export interface MetricsSnapshot {
   errors4xx: number;
   errors5xx: number;
   avgLatencyMs: number;
+  p50LatencyMs: number;
   p95LatencyMs: number;
+  p99LatencyMs: number;
+  heapUsedMb: number;
   memoryRssMb: number;
 }
 
@@ -44,6 +47,9 @@ export class RequestMetrics {
       errors4xx: this.errors4xx,
       errors5xx: this.errors5xx,
       avgLatencyMs: Math.round(avg * 100) / 100,
+      p50LatencyMs:Math.round((sorted[Math.max(0,Math.ceil(sorted.length*.5)-1)]??0)*100)/100,
+      p99LatencyMs:Math.round((sorted[Math.max(0,Math.ceil(sorted.length*.99)-1)]??0)*100)/100,
+      heapUsedMb:Math.round(process.memoryUsage().heapUsed/1048576*10)/10,
       p95LatencyMs: Math.round(p95 * 100) / 100,
       memoryRssMb: Math.round((process.memoryUsage().rss / (1024 * 1024)) * 10) / 10
     };

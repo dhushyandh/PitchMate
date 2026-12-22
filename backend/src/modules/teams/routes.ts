@@ -1,6 +1,6 @@
 import express, {type RequestHandler, type Router} from 'express';
 import {z} from 'zod';
-import type {Cricket} from '../../cricket.ts';
+import type {Cricket} from '../players/service.ts';
 import {ApiError, parse} from '../../core/errors.ts';
 import {clubIdSchema, createTeamSchema, idSchema, teamCodeSchema} from '../../schemas.ts';
 
