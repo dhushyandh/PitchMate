@@ -45,6 +45,8 @@ export const commandSchema = z.discriminatedUnion('type', [
     .strict(),
   z.object({type: z.literal('new-batter'), name: nameSchema}).strict(),
   z.object({type: z.literal('new-bowler'), name: nameSchema}).strict(),
+  z.object({type: z.literal('retire-batter'), outBatter: z.enum(['striker', 'nonStriker']), name: nameSchema}).strict(),
+  z.object({type: z.literal('change-bowler'), name: nameSchema}).strict(),
   z.object({type: z.literal('swap')}).strict()
 ]);
 

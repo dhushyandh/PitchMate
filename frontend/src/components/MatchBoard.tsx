@@ -11,13 +11,45 @@ import {useFeedback} from './Feedback';
 import {useShareStudio} from '../lib/share-studio';
 import {useTheme} from '../lib/theme';
 export function PlayerField({label,value,onChange,names}:{label:string;value:string;onChange:(v:string)=>void;names:string[]}){const options=names.filter(n=>n.toLowerCase().includes(value.toLowerCase())&&n!==value).slice(0,5);return <View style={{gap:7}}><Field label={label} value={value} onChangeText={onChange} placeholder="Search or enter name"/>{options.map(n=><Chip key={n} label={n} selected={false} onPress={()=>onChange(n)}/>)}</View>}
-export function ScoreTable({i,team,compact=false}:{i:Innings;team?:MatchConfig["teams"][number];compact?:boolean}){
+export function ScoreTable({
+ i,
+ team,
+ compact=false,
+ onReplaceBatter,
+ onChangeBowler
+}:{
+ i:Innings;
+ team?:MatchConfig['teams'][number];
+ compact?:boolean;
+ onReplaceBatter?:(role:'striker'|'nonStriker',name:string)=>void;
+ onChangeBowler?:(name:string)=>void;
+}){
  const {palette}=useTheme();
  const sm={fontSize:12,fontWeight:'600' as const,color:palette.sub};
  const cl={fontSize:14,fontWeight:'600' as const,color:palette.ink,textAlign:'right' as const,width:32};
  const bats=compact?i.batters.filter(b=>b.name===i.striker||b.name===i.nonStriker):i.batters;
  const bowls=compact?i.bowlers.filter(b=>b.name===i.bowler||(!i.bowler&&b.name===i.lastBowler)):i.bowlers;
- return <Card style={{padding:12,gap:8}}><View style={[s.row,{gap:3}]}><Text style={{...sm,flex:1}}>Batting</Text>{['R','B','4s','6s','SR'].map(x=><Text key={x} style={{...cl,...sm,width:x==='SR'?48:28}}>{x}</Text>)}</View>{bats.map(b=><View key={b.name} style={[s.row,{gap:3}]}><View style={{flex:1}}><View style={{flexDirection:'row',alignItems:'center',gap:5}}><Text style={{fontSize:13,fontWeight:'700',color:palette.ink,flexShrink:1}} numberOfLines={1}>{b.name}{b.name===i.striker?' *':''}</Text>{([['C',team?.captain],['WK',team?.keeper]] as const).map(([tag,name])=>name===b.name?<Text key={tag} style={{fontSize:9.5,fontWeight:'800',color:'white',backgroundColor:tag==='C'?'#6634AA':'#036E70',paddingHorizontal:5,paddingVertical:1,borderRadius:8,overflow:'hidden'}}>{tag}</Text>:null)}</View>{!compact&&<Text style={sm}>{b.dismissal||'not out'}</Text>}</View>{[b.runs,b.balls,b.fours,b.sixes,b.balls?(b.runs*100/b.balls).toFixed(1):'0.0'].map((v,n)=><Text key={n} style={{...cl,width:n===4?48:28}}>{v}</Text>)}</View>)}<View style={{height:1,backgroundColor:palette.divider,marginVertical:2}}/><View style={[s.row,{gap:3}]}><Text style={{...sm,flex:1}}>Bowling</Text>{['O','R','W','Econ'].map(x=><Text key={x} style={{...cl,...sm,width:x==='Econ'?48:38}}>{x}</Text>)}</View>{bowls.map(b=><View key={b.name} style={[s.row,{gap:3}]}><Text style={{fontSize:13,fontWeight:'700',color:palette.ink,flex:1}} numberOfLines={1}>{b.name}</Text>{[oversText(b.balls),b.runs,b.wickets,runRate(b.runs,b.balls)].map((v,n)=><Text key={n} style={{...cl,width:n===3?48:38}}>{v}</Text>)}</View>)}{!compact&&<View style={s.between}><Text style={sm}>Extras</Text><Text style={[s.label,{color:palette.ink}]}>{Object.values(i.extras).reduce((a,b)=>a+b,0)}</Text></View>}</Card>
+ return <Card style={{padding:12,gap:8}}><View style={[s.row,{gap:3}]}><Text style={{...sm,flex:1}}>Batting</Text>{['R','B','4s','6s','SR'].map(x=><Text key={x} style={{...cl,...sm,width:x==='SR'?48:28}}>{x}</Text>)}</View>{bats.map(b=>{
+  const role:'striker'|'nonStriker'|null=b.name===i.striker?'striker':b.name===i.nonStriker?'nonStriker':null;
+  const canTap=!!onReplaceBatter&&!!role&&!i.vacancy;
+  const nameRow=(
+   <View style={{flexDirection:'row',alignItems:'center',gap:5}}>
+    <Text style={{fontSize:13,fontWeight:'700',color:palette.ink,flexShrink:1}} numberOfLines={1}>{b.name}{b.name===i.striker?' *':''}</Text>
+    {([['C',team?.captain],['WK',team?.keeper]] as const).map(([tag,name])=>name===b.name?<Text key={tag} style={{fontSize:9.5,fontWeight:'800',color:'white',backgroundColor:tag==='C'?'#6634AA':'#036E70',paddingHorizontal:5,paddingVertical:1,borderRadius:8,overflow:'hidden'}}>{tag}</Text>:null)}
+    {canTap&&<Ionicons name="swap-horizontal-outline" size={13} color={palette.accent}/>}
+   </View>
+  );
+  return <View key={b.name} style={[s.row,{gap:3}]}><View style={{flex:1}}>{canTap?<Pressable accessibilityRole="button" accessibilityLabel={`Replace ${b.name} (retired hurt)`} onPress={()=>onReplaceBatter(role,b.name)} style={({pressed})=>({opacity:pressed?0.6:1,paddingVertical:2})}>{nameRow}</Pressable>:nameRow}{!compact&&<Text style={sm}>{b.dismissal||(b.retiredHurt?'retired hurt':'not out')}</Text>}</View>{[b.runs,b.balls,b.fours,b.sixes,b.balls?(b.runs*100/b.balls).toFixed(1):'0.0'].map((v,n)=><Text key={n} style={{...cl,width:n===4?48:28}}>{v}</Text>)}</View>;
+ })}<View style={{height:1,backgroundColor:palette.divider,marginVertical:2}}/><View style={[s.row,{gap:3}]}><Text style={{...sm,flex:1}}>Bowling</Text>{['O','R','W','Econ'].map(x=><Text key={x} style={{...cl,...sm,width:x==='Econ'?48:38}}>{x}</Text>)}</View>{bowls.map(b=>{
+  const canTap=!!onChangeBowler&&b.name===i.bowler;
+  const bowlRow=(
+   <View style={{flexDirection:'row',alignItems:'center',gap:5,flex:1}}>
+    <Text style={{fontSize:13,fontWeight:'700',color:palette.ink,flexShrink:1}} numberOfLines={1}>{b.name}</Text>
+    {canTap&&<Ionicons name="swap-horizontal-outline" size={13} color={palette.accent}/>}
+   </View>
+  );
+  return <View key={b.name} style={[s.row,{gap:3}]}>{canTap?<Pressable accessibilityRole="button" accessibilityLabel={`Change bowler ${b.name}`} onPress={()=>onChangeBowler(b.name)} style={({pressed})=>({flex:1,opacity:pressed?0.6:1,paddingVertical:2})}>{bowlRow}</Pressable>:bowlRow}{[oversText(b.balls),b.runs,b.wickets,runRate(b.runs,b.balls)].map((v,n)=><Text key={n} style={{...cl,width:n===3?48:38}}>{v}</Text>)}</View>;
+ })}{!compact&&<View style={s.between}><Text style={sm}>Extras</Text><Text style={[s.label,{color:palette.ink}]}>{Object.values(i.extras).reduce((a,b)=>a+b,0)}</Text></View>}</Card>
 }
 export function ScorecardDetails({state,config}:{state:ScoreState;config:MatchConfig}){
  const {palette}=useTheme();
@@ -102,7 +134,10 @@ export function MatchBoard({posterOrigin,match,busy,canScore,mode,onCommand,onUn
  const state=useMemo(()=>derive(match),[match]),i=state.innings.at(-1),cfg=match.config,bat=cfg.teams[state.batting],bowl=cfg.teams[1-state.batting];const scoring=state.phase==='scoring';
  const [striker,setStriker]=useState(''),[nonStriker,setNonStriker]=useState(''),[bowler,setBowler]=useState(''),[next,setNext]=useState(''),[tab,setTab]=useState<MatchTab>('Scoring'),[extra,setExtra]=useState<Extra|null>(null),[wicket,setWicket]=useState(false);
  const [runOutMode,setRunOutMode]=useState(false),[runOutRuns,setRunOutRuns]=useState(0),[runOutBatter,setRunOutBatter]=useState(''),[crossed,setCrossed]=useState(false),[opponentTotal,setOpponentTotal]=useState('');
- const [undoTarget,setUndoTarget]=useState<string|null>(null);const askUndo=()=>setUndoTarget(match.events.at(-1)?.id??null);const {notify}=useFeedback();
+ const [undoTarget,setUndoTarget]=useState<string|null>(null);
+ const [retiring,setRetiring]=useState<{role:'striker'|'nonStriker';name:string}|null>(null);
+ const [changingBowler,setChangingBowler]=useState<string|null>(null);
+ const [replacementName,setReplacementName]=useState('');const askUndo=()=>setUndoTarget(match.events.at(-1)?.id??null);const {notify}=useFeedback();
  const previousBowler=!!i?.lastBowler&&next.trim().toLocaleLowerCase()===i.lastBowler.trim().toLocaleLowerCase();
  async function confirmBowler(){if(previousBowler){notify({title:'Choose another bowler',detail:i?.lastBowler+' bowled the previous over.',tone:'warning'});return}if(await onCommand({type:'new-bowler',name:next}))setNext('')}
  const victory=useVictory(cfg.id,state.phase,autoCelebration);
@@ -203,10 +238,37 @@ export function MatchBoard({posterOrigin,match,busy,canScore,mode,onCommand,onUn
  {!!i&&<MatchTabs tabs={tabs} selected={selectedTab} onChange={setTab}/>}
  {setup&&selectedTab==='Scoring'&&<Card><Heading>{bat.name} batting</Heading><PlayerPickerField label="Opening striker" mode="batter" value={striker} onChange={setStriker} names={bat.players} excludeNames={nonStriker?[nonStriker]:[]}/><PlayerPickerField label="Non-striker" mode="batter" value={nonStriker} onChange={setNonStriker} names={bat.players} excludeNames={striker?[striker]:[]}/><PlayerPickerField label="Opening bowler" mode="bowler" value={bowler} onChange={setBowler} names={bowl.players}/><Action label="Start innings" disabled={busy} onPress={()=>void start()}/></Card>}
 
- {active&&i?<><ScoreTable i={i} team={bat} compact/><RecentBalls i={i}/>{!!i.vacancy&&<Card><Heading>New batter</Heading><PlayerPickerField label="Player name" mode="batter" value={next} onChange={setNext} names={bat.players} excludeNames={i.batters.map(b=>b.name)}/><Action label="Confirm batter" disabled={busy} onPress={()=>void onCommand({type:'new-batter',name:next}).then(ok=>{if(ok)setNext('')})}/></Card>}{!i.bowler&&!i.vacancy&&<Card><Heading>New over — select bowler</Heading><PlayerPickerField label="Bowler" mode="bowler" value={next} onChange={setNext} names={bowl.players} bowlers={i.bowlers} lastBowler={i.lastBowler}/>{i.lastBowler&&<View style={{padding:10,borderRadius:12,backgroundColor:previousBowler?(isDark?'#461E2E':'#FDE3E7'):palette.accentSoft,flexDirection:'row',alignItems:'center',gap:7}}><Ionicons name={previousBowler?'alert-circle-outline':'information-circle-outline'} size={19} color={previousBowler?palette.pink:palette.accent}/><Text style={{fontSize:12,flex:1,color:previousBowler?palette.pink:palette.sub,fontWeight:'600'}}>Previous over: {i.lastBowler}. Choose a different bowler.</Text></View>}<Action label="Confirm bowler" disabled={busy} onPress={()=>void confirmBowler()}/></Card>}</>:i&&selectedTab==='Analytics'?<MatchAnalytics state={state} config={cfg}/>:i&&selectedTab==='Scorecard'?<ScorecardDetails state={state} config={cfg}/>:null}
+ {active&&i?<><ScoreTable i={i} team={bat} compact onReplaceBatter={busy||!!i.vacancy?undefined:(role,name)=>{setReplacementName('');setRetiring({role,name})}} onChangeBowler={busy||!i.bowler?undefined:name=>{setReplacementName('');setChangingBowler(name)}}/><RecentBalls i={i}/>{!!i.vacancy&&<Card><Heading>New batter</Heading><PlayerPickerField label="Player name" mode="batter" value={next} onChange={setNext} names={bat.players} excludeNames={i.batters.map(b=>b.name)}/><Action label="Confirm batter" disabled={busy} onPress={()=>void onCommand({type:'new-batter',name:next}).then(ok=>{if(ok)setNext('')})}/></Card>}{!i.bowler&&!i.vacancy&&<Card><Heading>New over — select bowler</Heading><PlayerPickerField label="Bowler" mode="bowler" value={next} onChange={setNext} names={bowl.players} bowlers={i.bowlers} lastBowler={i.lastBowler}/>{i.lastBowler&&<View style={{padding:10,borderRadius:12,backgroundColor:previousBowler?(isDark?'#461E2E':'#FDE3E7'):palette.accentSoft,flexDirection:'row',alignItems:'center',gap:7}}><Ionicons name={previousBowler?'alert-circle-outline':'information-circle-outline'} size={19} color={previousBowler?palette.pink:palette.accent}/><Text style={{fontSize:12,flex:1,color:previousBowler?palette.pink:palette.sub,fontWeight:'600'}}>Previous over: {i.lastBowler}. Choose a different bowler.</Text></View>}<Action label="Confirm bowler" disabled={busy} onPress={()=>void confirmBowler()}/></Card>}</>:i&&selectedTab==='Analytics'?<MatchAnalytics state={state} config={cfg}/>:i&&selectedTab==='Scorecard'?<ScorecardDetails state={state} config={cfg}/>:null}
  {state.phase==='completed'&&onConfirmResult&&<Action label={verified?'Verified result':confirmed?'Result confirmed':'Confirm final result'} disabled={busy||confirmed||verified} onPress={onConfirmResult}/>}
  {!active&&onShare&&state.innings.length>0&&<Action label="Share scorecard image" icon="share-social-outline" secondary onPress={onShare}/>}
  
  {!footer&&onUndo&&match.events.length>0&&<Action label="Undo last action" secondary disabled={busy} onPress={askUndo}/>}
- </Screen><Modal visible={undoTarget!==null} transparent animationType="fade" onRequestClose={()=>setUndoTarget(null)} accessibilityViewIsModal><View style={{flex:1,justifyContent:'center',alignItems:'center',padding:24,backgroundColor:isDark?'#090412CC':'#241532A6'}}><Card style={{width:'100%',maxWidth:365,padding:22,gap:16,backgroundColor:isDark?'#211630':'#FCF5FF',borderRadius:28}}><View style={{alignSelf:'center',width:54,height:54,borderRadius:19,backgroundColor:palette.accentSoft,alignItems:'center',justifyContent:'center'}}><Ionicons name="arrow-undo-outline" size={27} color={palette.accent}/></View><Text style={{fontSize:22,fontWeight:'800',textAlign:'center',color:palette.ink}}>Undo last action?</Text><Text style={{fontSize:14,lineHeight:20,textAlign:'center',color:palette.sub}}>Are you sure? The scorecard and statistics will be recalculated.</Text><View style={{flexDirection:'row',gap:9}}><View style={{flex:1}}><Action label="No, keep it" secondary onPress={()=>setUndoTarget(null)}/></View><View style={{flex:1}}><Action label="Yes, undo" disabled={busy||!onUndo||undoTarget!==match.events.at(-1)?.id} onPress={()=>{const target=undoTarget;setUndoTarget(null);setExtra(null);setWicket(false);if(target)onUndo?.(target)}}/></View></View></Card></View></Modal><VictoryDialog config={cfg} state={state} visible={victory.visible} onClose={()=>{victory.close();setTab('Scorecard')}} onShare={onShare}/></>
+ </Screen><Modal visible={undoTarget!==null} transparent animationType="fade" onRequestClose={()=>setUndoTarget(null)} accessibilityViewIsModal><View style={{flex:1,justifyContent:'center',alignItems:'center',padding:24,backgroundColor:isDark?'#090412CC':'#241532A6'}}><Card style={{width:'100%',maxWidth:365,padding:22,gap:16,backgroundColor:isDark?'#211630':'#FCF5FF',borderRadius:28}}><View style={{alignSelf:'center',width:54,height:54,borderRadius:19,backgroundColor:palette.accentSoft,alignItems:'center',justifyContent:'center'}}><Ionicons name="arrow-undo-outline" size={27} color={palette.accent}/></View><Text style={{fontSize:22,fontWeight:'800',textAlign:'center',color:palette.ink}}>Undo last action?</Text><Text style={{fontSize:14,lineHeight:20,textAlign:'center',color:palette.sub}}>Are you sure? The scorecard and statistics will be recalculated.</Text><View style={{flexDirection:'row',gap:9}}><View style={{flex:1}}><Action label="No, keep it" secondary onPress={()=>setUndoTarget(null)}/></View><View style={{flex:1}}><Action label="Yes, undo" disabled={busy||!onUndo||undoTarget!==match.events.at(-1)?.id} onPress={()=>{const target=undoTarget;setUndoTarget(null);setExtra(null);setWicket(false);if(target)onUndo?.(target)}}/></View></View></Card></View></Modal>
+ <Modal visible={retiring!==null} transparent animationType="fade" onRequestClose={()=>setRetiring(null)} accessibilityViewIsModal>
+  <View style={{flex:1,justifyContent:'center',alignItems:'center',padding:20,backgroundColor:isDark?'#090412CC':'#241532A6'}}>
+   <Card style={{width:'100%',maxWidth:380,padding:20,gap:14,backgroundColor:palette.card,borderRadius:26}}>
+    <Heading>{retiring?`Retire ${retiring.name}?`:'Replace batter'}</Heading>
+    <Body muted>Marks {retiring?.name} as retired hurt (no wicket counted) and brings in the new batter.</Body>
+    <PlayerPickerField label="New batter" mode="batter" value={replacementName} onChange={setReplacementName} names={bat.players} excludeNames={i?.batters.map(b=>b.name)??[]}/>
+    <View style={{flexDirection:'row',gap:9}}>
+     <View style={{flex:1}}><Action label="Cancel" secondary onPress={()=>setRetiring(null)}/></View>
+     <View style={{flex:1}}><Action label="Confirm" disabled={busy||!replacementName.trim()} onPress={()=>{const target=retiring;const nextName=replacementName.trim();setRetiring(null);setReplacementName('');if(target&&nextName)void onCommand({type:'retire-batter',outBatter:target.role,name:nextName})}}/></View>
+    </View>
+   </Card>
+  </View>
+ </Modal>
+ <Modal visible={changingBowler!==null} transparent animationType="fade" onRequestClose={()=>setChangingBowler(null)} accessibilityViewIsModal>
+  <View style={{flex:1,justifyContent:'center',alignItems:'center',padding:20,backgroundColor:isDark?'#090412CC':'#241532A6'}}>
+   <Card style={{width:'100%',maxWidth:380,padding:20,gap:14,backgroundColor:palette.card,borderRadius:26}}>
+    <Heading>{changingBowler?`Replace bowler ${changingBowler}`:'Change bowler'}</Heading>
+    <Body muted>Choose a teammate to finish the remaining balls of the current over.</Body>
+    <PlayerPickerField label="New bowler" mode="bowler" value={replacementName} onChange={setReplacementName} names={bowl.players} bowlers={i?.bowlers} excludeNames={changingBowler?[changingBowler]:[]}/>
+    <View style={{flexDirection:'row',gap:9}}>
+     <View style={{flex:1}}><Action label="Cancel" secondary onPress={()=>setChangingBowler(null)}/></View>
+     <View style={{flex:1}}><Action label="Confirm" disabled={busy||!replacementName.trim()} onPress={()=>{const nextName=replacementName.trim();setChangingBowler(null);setReplacementName('');if(nextName)void onCommand({type:'change-bowler',name:nextName})}}/></View>
+    </View>
+   </Card>
+  </View>
+ </Modal>
+ <VictoryDialog config={cfg} state={state} visible={victory.visible} onClose={()=>{victory.close();setTab('Scorecard')}} onShare={onShare}/></>
 }

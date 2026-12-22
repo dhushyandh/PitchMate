@@ -19,10 +19,12 @@ export type Command =
   | { type: 'delivery'; runs: number; extra?: Extra; dismissal?: Dismissal; outBatter?: 'striker' | 'nonStriker'; dismissedBatter?: string; crossed?: boolean }
   | { type: 'new-batter'; name: string }
   | { type: 'new-bowler'; name: string }
+  | { type: 'retire-batter'; outBatter: 'striker' | 'nonStriker'; name: string }
+  | { type: 'change-bowler'; name: string }
   | { type: 'swap' }
   | { type: 'record-opponent'; runs: number };
 export type Event = Command & { id: string; at: string };
-export type Batter = { name: string; runs: number; balls: number; fours: number; sixes: number; dismissal?: Dismissal };
+export type Batter = { name: string; runs: number; balls: number; fours: number; sixes: number; dismissal?: Dismissal; retiredHurt?: true };
 export type Bowler = { name: string; balls: number; runs: number; wickets: number };
 // A derived, read-only delivery record. No event IDs, account IDs or tokens are exposed.
 export type DeliveryRecord = {
@@ -140,6 +142,26 @@ function replay(c:MatchConfig, events:Event[], previous?:ScoreState):ScoreState 
     if (ev.type === 'new-bowler') {
       const n = nameOf(ev.name);
       assert(!i.bowler && n && (!i.lastBowler || !same(i.lastBowler,n)), 'Choose a different bowler for the next over.');
+      const existing = i.bowlers.find(b => same(b.name,n));
+      i.bowler = existing?.name ?? n;
+      if (!existing) i.bowlers.push(bowler(n));
+      continue;
+    }
+    if (ev.type === 'retire-batter') {
+      assert(!i.vacancy && i.striker && i.nonStriker, 'Select both active batters first.');
+      const n = nameOf(ev.name);
+      const outName = i[ev.outBatter];
+      assert(outName && n && !i.batters.some(b => same(b.name,n)), 'Choose a new batter who has not batted.');
+      const outRecord = i.batters.find(b => same(b.name, outName));
+      if (outRecord) outRecord.retiredHurt = true;
+      i[ev.outBatter] = n;
+      i.batters.push(batter(n));
+      continue;
+    }
+    if (ev.type === 'change-bowler') {
+      assert(i.bowler, 'Use new-bowler between overs.');
+      const n = nameOf(ev.name);
+      assert(n && !same(i.bowler, n), 'Choose a different bowler to continue the over.');
       const existing = i.bowlers.find(b => same(b.name,n));
       i.bowler = existing?.name ?? n;
       if (!existing) i.bowlers.push(bowler(n));
