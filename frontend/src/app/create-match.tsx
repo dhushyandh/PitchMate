@@ -11,7 +11,7 @@ import {clubPrefix,type ClubTeam} from '../../../shared/cricket/types';
 
 export default function CreateMatch(){
  const {notify}=useFeedback();const {data,commit}=useData();const {session}=useCloud();
- const [online,setOnline]=useState(!!session);
+ const [online,setOnline]=useState(false);
  const [scope,setScope]=useState<'full'|'bat-first'|'chase'>('full');
  const chaseOnly=scope==='chase',battingOnly=scope==='bat-first',ourInnings=scope!=='full';
  const [targetText,setTargetText]=useState('');
