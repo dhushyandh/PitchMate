@@ -280,8 +280,24 @@ export function DateField({
   );
 }
 
+function to12Hour(h24:number,min:number):{h12:number;min:number;period:'AM'|'PM'}{
+  const period:'AM'|'PM'=h24>=12?'PM':'AM';
+  const h12=h24%12===0?12:h24%12;
+  return {h12,min,period};
+}
+function to24Hour(h12:number,min:number,period:'AM'|'PM'):string{
+  const h24=period==='AM'?(h12===12?0:h12):(h12===12?12:h12+12);
+  return `${pad(h24)}:${pad(min)}`;
+}
+function format12HourLabel(hhmm:string):string{
+  const p=parseTime(hhmm);
+  if(!p)return hhmm;
+  const {h12,min,period}=to12Hour(p.h,p.min);
+  return `${pad(h12)}:${pad(min)} ${period}`;
+}
+
 export function TimeField({
-  label='Time (optional, 24-hour)',
+  label='Time (optional)',
   value,
   onChangeText,
 }:{
@@ -292,18 +308,52 @@ export function TimeField({
   const {palette,isDark}=useTheme();
   const [open,setOpen]=useState(false);
   const parsed=parseTime(value);
-  const [hour,setHour]=useState(parsed?.h??9);
-  const [minute,setMinute]=useState(parsed?.min??0);
+  const initial12=to12Hour(parsed?.h??9,parsed?.min??0);
+  const [hour12,setHour12]=useState(initial12.h12);
+  const [minute,setMinute]=useState(initial12.min);
+  const [period,setPeriod]=useState<'AM'|'PM'>(initial12.period);
+
+  // Local text draft when typing 12-hour time directly (e.g. "04:30").
+  const displayText=parsed?`${pad(to12Hour(parsed.h,parsed.min).h12)}:${pad(parsed.min)}`:value;
+  const activePeriod:'AM'|'PM'=parsed?to12Hour(parsed.h,parsed.min).period:period;
 
   function openPicker(){
     const current=parseTime(value);
-    setHour(current?.h??9);
-    setMinute(current?.min??0);
+    const t=to12Hour(current?.h??9,current?.min??0);
+    setHour12(t.h12);
+    setMinute(t.min);
+    setPeriod(t.period);
     setOpen(true);
   }
 
-  function stepHour(delta:number){setHour(h=>(h+delta+24)%24)}
+  function stepHour(delta:number){setHour12(h=>((h-1+delta+12)%12)+1)}
   function stepMinute(delta:number){setMinute(m=>(m+delta+60)%60)}
+
+  function handleTyping(raw:string){
+    const formatted=formatTimeInput(raw,displayText);
+    const m=/^(\d{2}):(\d{2})$/.exec(formatted);
+    if(m){
+      const hNum=Number(m[1]),mNum=Number(m[2]);
+      if(hNum>=1&&hNum<=12&&mNum>=0&&mNum<=59){
+        onChangeText(to24Hour(hNum,mNum,activePeriod));
+        return;
+      }
+      if(hNum>=0&&hNum<=23&&mNum>=0&&mNum<=59){
+        onChangeText(formatted);
+        return;
+      }
+    }
+    onChangeText(formatted);
+  }
+
+  function toggleInlinePeriod(next:'AM'|'PM'){
+    setPeriod(next);
+    const current=parseTime(value);
+    if(current){
+      const {h12,min}=to12Hour(current.h,current.min);
+      onChangeText(to24Hour(h12,min,next));
+    }
+  }
 
   return (
     <View style={{gap:6}}>
@@ -312,6 +362,7 @@ export function TimeField({
         style={{
           flexDirection:'row',
           alignItems:'center',
+          gap:6,
           backgroundColor:palette.fieldBg,
           borderColor:palette.fieldBorder,
           borderWidth:1,
@@ -322,20 +373,38 @@ export function TimeField({
         }}
       >
         <TextInput
-          value={value}
-          onChangeText={t=>onChangeText(formatTimeInput(t,value))}
-          placeholder="HH:mm"
+          value={displayText}
+          onChangeText={handleTyping}
+          placeholder="hh:mm"
           placeholderTextColor={palette.placeholder}
           keyboardType="number-pad"
           maxLength={5}
           style={{flex:1,color:palette.ink,fontSize:15,paddingVertical:11}}
         />
+        <View style={{flexDirection:'row',backgroundColor:palette.chipBg,borderRadius:10,padding:2,borderWidth:1,borderColor:palette.cardBorder}}>
+          {(['AM','PM'] as const).map(p=>(
+            <Pressable
+              key={p}
+              accessibilityRole="button"
+              accessibilityState={{selected:activePeriod===p}}
+              onPress={()=>toggleInlinePeriod(p)}
+              style={{
+                paddingHorizontal:8,
+                paddingVertical:5,
+                borderRadius:8,
+                backgroundColor:activePeriod===p?palette.accent:'transparent',
+              }}
+            >
+              <Text style={{fontSize:11,fontWeight:'800',color:activePeriod===p?'#FFFFFF':palette.sub}}>{p}</Text>
+            </Pressable>
+          ))}
+        </View>
         {value.length>0&&(
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Clear time"
             onPress={()=>onChangeText('')}
-            style={{width:34,height:34,borderRadius:17,alignItems:'center',justifyContent:'center'}}
+            style={{width:30,height:30,borderRadius:15,alignItems:'center',justifyContent:'center'}}
           >
             <Ionicons name="close-circle" size={18} color={palette.sub}/>
           </Pressable>
@@ -386,10 +455,11 @@ export function TimeField({
                 flexDirection:'row',
                 alignItems:'center',
                 justifyContent:'center',
-                gap:14,
+                gap:12,
                 backgroundColor:palette.chipBg,
                 borderRadius:20,
                 paddingVertical:14,
+                paddingHorizontal:12,
                 borderWidth:1,
                 borderColor:palette.cardBorder,
               }}
@@ -398,7 +468,7 @@ export function TimeField({
                 <Pressable accessibilityRole="button" accessibilityLabel="Increase hour" onPress={()=>stepHour(1)} style={{width:44,height:36,borderRadius:12,backgroundColor:palette.accentSoft,alignItems:'center',justifyContent:'center'}}>
                   <Ionicons name="chevron-up" size={20} color={palette.accent}/>
                 </Pressable>
-                <Text style={{fontSize:34,fontWeight:'800',color:palette.ink,fontVariant:['tabular-nums']}}>{pad(hour)}</Text>
+                <Text style={{fontSize:34,fontWeight:'800',color:palette.ink,fontVariant:['tabular-nums']}}>{pad(hour12)}</Text>
                 <Pressable accessibilityRole="button" accessibilityLabel="Decrease hour" onPress={()=>stepHour(-1)} style={{width:44,height:36,borderRadius:12,backgroundColor:palette.accentSoft,alignItems:'center',justifyContent:'center'}}>
                   <Ionicons name="chevron-down" size={20} color={palette.accent}/>
                 </Pressable>
@@ -417,18 +487,40 @@ export function TimeField({
                 </Pressable>
                 <Text style={{fontSize:11,fontWeight:'700',color:palette.sub}}>Minute</Text>
               </View>
+
+              <View style={{gap:8,paddingBottom:18,marginLeft:4}}>
+                {(['AM','PM'] as const).map(p=>(
+                  <Pressable
+                    key={p}
+                    accessibilityRole="button"
+                    accessibilityState={{selected:period===p}}
+                    onPress={()=>setPeriod(p)}
+                    style={{
+                      paddingHorizontal:14,
+                      paddingVertical:11,
+                      borderRadius:14,
+                      backgroundColor:period===p?palette.accent:palette.card,
+                      borderWidth:1,
+                      borderColor:period===p?palette.accent:palette.cardBorder,
+                      alignItems:'center',
+                    }}
+                  >
+                    <Text style={{fontSize:14,fontWeight:'800',color:period===p?'#FFFFFF':palette.ink}}>{p}</Text>
+                  </Pressable>
+                ))}
+              </View>
             </View>
 
             <View style={{gap:6}}>
               <Text style={{fontSize:12,fontWeight:'700',color:palette.sub}}>Quick pick</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:6}}>
                 {TIME_PRESETS.map(p=>{
-                  const selected=p===`${pad(hour)}:${pad(minute)}`;
+                  const selected=p===to24Hour(hour12,minute,period);
                   return (
                     <Pressable
                       key={p}
                       accessibilityRole="button"
-                      onPress={()=>{const t=parseTime(p);if(t){setHour(t.h);setMinute(t.min)}}}
+                      onPress={()=>{const t=parseTime(p);if(t){const conv=to12Hour(t.h,t.min);setHour12(conv.h12);setMinute(conv.min);setPeriod(conv.period)}}}
                       style={{
                         paddingHorizontal:12,
                         paddingVertical:8,
@@ -438,7 +530,7 @@ export function TimeField({
                         borderColor:selected?palette.accent:palette.cardBorder,
                       }}
                     >
-                      <Text style={{fontSize:13,fontWeight:'700',color:selected?'#FFFFFF':palette.ink}}>{p}</Text>
+                      <Text style={{fontSize:13,fontWeight:'700',color:selected?'#FFFFFF':palette.ink}}>{format12HourLabel(p)}</Text>
                     </Pressable>
                   );
                 })}
@@ -446,8 +538,8 @@ export function TimeField({
             </View>
 
             <Action
-              label={`Set ${pad(hour)}:${pad(minute)}`}
-              onPress={()=>{onChangeText(`${pad(hour)}:${pad(minute)}`);setOpen(false)}}
+              label={`Set ${pad(hour12)}:${pad(minute)} ${period}`}
+              onPress={()=>{onChangeText(to24Hour(hour12,minute,period));setOpen(false)}}
             />
           </View>
         </View>
