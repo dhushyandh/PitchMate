@@ -2,14 +2,16 @@ import {useMemo,useState} from 'react';
 import {Modal,Pressable,Text,View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {LinearGradient} from 'expo-linear-gradient';
-import {derive,oversText,runRate,recordedTotal,type Command,type Dismissal,type Extra,type Innings,type Match,type MatchConfig,type ScoreState} from '../../../shared/scoring-engine/index';
+import {derive,oversText,pendingSelection,runRate,recordedTotal,type Command,type Dismissal,type Extra,type Innings,type Match,type MatchConfig,type ScoreState} from '../../../shared/scoring-engine/index';
 import {Action,Back,Badge,Body,Card,Chip,Field,Heading,IconButton,Screen,s} from './ui';
 import {InningsPicker,MatchAnalytics,MatchTabs,OverHistory,type MatchTab} from './MatchInsights';
 import {PlayerPickerField} from './PlayerPickerModal';
+import {ScoringPromptSheet} from './ScoringPromptSheet';
 import {useVictory,VictoryDialog} from './Victory';
 import {useFeedback} from './Feedback';
 import {useShareStudio} from '../lib/share-studio';
 import {useTheme} from '../lib/theme';
+import {useData} from '../lib/data';
 export function PlayerField({label,value,onChange,names}:{label:string;value:string;onChange:(v:string)=>void;names:string[]}){const options=names.filter(n=>n.toLowerCase().includes(value.toLowerCase())&&n!==value).slice(0,5);return <View style={{gap:7}}><Field label={label} value={value} onChangeText={onChange} placeholder="Search or enter name"/>{options.map(n=><Chip key={n} label={n} selected={false} onPress={()=>onChange(n)}/>)}</View>}
 export function ScoreTable({
  i,
@@ -130,6 +132,8 @@ export function ScoreSummary({match,state,mode,compact=false,onCelebrate}:{match
 type Props={posterOrigin?:'local'|'shared'|'tournament';match:Match;busy:boolean;canScore:boolean;mode:string;onCommand:(c:Command)=>Promise<boolean>;onUndo?:(targetEventId:string)=>void;correctionCount?:number;syncAction?:()=>void;syncRetrying?:boolean;onInvite?:()=>void;onConfirmInnings?:()=>void;onFallback?:()=>void;onConfirmResult?:()=>void;firstInningsConfirmed?:boolean;confirmed?:boolean;verified?:boolean;notice?:string;activeScorerTeam?:string;representatives?:[boolean,boolean];autoCelebration?:boolean};
 export function MatchBoard({posterOrigin,match,busy,canScore,mode,onCommand,onUndo,correctionCount,syncAction,syncRetrying,onInvite,onConfirmInnings,onFallback,onConfirmResult,firstInningsConfirmed,confirmed,verified,notice,activeScorerTeam,representatives,autoCelebration=true}:Props){
  const {palette,isDark}=useTheme();
+ const {data:localData}=useData();
+ const [dismissedKey,setDismissedKey]=useState<string|null>(null);
  const small={fontSize:12,fontWeight:'600' as const,color:palette.sub};
  const state=useMemo(()=>derive(match),[match]),i=state.innings.at(-1),cfg=match.config,bat=cfg.teams[state.batting],bowl=cfg.teams[1-state.batting];const scoring=state.phase==='scoring';
  const [striker,setStriker]=useState(''),[nonStriker,setNonStriker]=useState(''),[bowler,setBowler]=useState(''),[next,setNext]=useState(''),[tab,setTab]=useState<MatchTab>('Scoring'),[extra,setExtra]=useState<Extra|null>(null),[wicket,setWicket]=useState(false);
@@ -147,6 +151,9 @@ export function MatchBoard({posterOrigin,match,busy,canScore,mode,onCommand,onUn
  const tabs:MatchTab[]=showScoring?['Scoring','Scorecard','Analytics']:['Scorecard','Analytics'];
  const selectedTab=tabs.includes(tab)?tab:'Scorecard';
  const active=canScore&&scoring&&selectedTab==='Scoring';
+ const needSelection=active?pendingSelection(state):null;
+ const selectionKey=needSelection?`${match.events.at(-1)?.id??'init'}:${needSelection}`:null;
+ const promptVisible=!!needSelection&&!!selectionKey&&dismissedKey!==selectionKey;
  const blocked=busy||!i?.striker||!i.nonStriker||!i.bowler||!!i.vacancy;
  async function start(){if(await onCommand({type:'start',striker,nonStriker,bowler})){setStriker('');setNonStriker('');setBowler('');setTab('Scoring')}}
  async function delivery(runs:number){if(await onCommand({type:'delivery',runs,...(extra?{extra}:{})})){setExtra(null);setWicket(false);setRunOutMode(false)}}
@@ -238,7 +245,7 @@ export function MatchBoard({posterOrigin,match,busy,canScore,mode,onCommand,onUn
  {!!i&&<MatchTabs tabs={tabs} selected={selectedTab} onChange={setTab}/>}
  {setup&&selectedTab==='Scoring'&&<Card><Heading>{bat.name} batting</Heading><PlayerPickerField label="Opening striker" mode="batter" value={striker} onChange={setStriker} names={bat.players} excludeNames={nonStriker?[nonStriker]:[]}/><PlayerPickerField label="Non-striker" mode="batter" value={nonStriker} onChange={setNonStriker} names={bat.players} excludeNames={striker?[striker]:[]}/><PlayerPickerField label="Opening bowler" mode="bowler" value={bowler} onChange={setBowler} names={bowl.players}/><Action label="Start innings" disabled={busy} onPress={()=>void start()}/></Card>}
 
- {active&&i?<><ScoreTable i={i} team={bat} compact onReplaceBatter={busy||!!i.vacancy?undefined:(role,name)=>{setReplacementName('');setRetiring({role,name})}} onChangeBowler={busy||!i.bowler?undefined:name=>{setReplacementName('');setChangingBowler(name)}}/><RecentBalls i={i}/>{!!i.vacancy&&<Card><Heading>New batter</Heading><PlayerPickerField label="Player name" mode="batter" value={next} onChange={setNext} names={bat.players} excludeNames={i.batters.map(b=>b.name)}/><Action label="Confirm batter" disabled={busy} onPress={()=>void onCommand({type:'new-batter',name:next}).then(ok=>{if(ok)setNext('')})}/></Card>}{!i.bowler&&!i.vacancy&&<Card><Heading>New over — select bowler</Heading><PlayerPickerField label="Bowler" mode="bowler" value={next} onChange={setNext} names={bowl.players} bowlers={i.bowlers} lastBowler={i.lastBowler}/>{i.lastBowler&&<View style={{padding:10,borderRadius:12,backgroundColor:previousBowler?(isDark?'#461E2E':'#FDE3E7'):palette.accentSoft,flexDirection:'row',alignItems:'center',gap:7}}><Ionicons name={previousBowler?'alert-circle-outline':'information-circle-outline'} size={19} color={previousBowler?palette.pink:palette.accent}/><Text style={{fontSize:12,flex:1,color:previousBowler?palette.pink:palette.sub,fontWeight:'600'}}>Previous over: {i.lastBowler}. Choose a different bowler.</Text></View>}<Action label="Confirm bowler" disabled={busy} onPress={()=>void confirmBowler()}/></Card>}</>:i&&selectedTab==='Analytics'?<MatchAnalytics state={state} config={cfg}/>:i&&selectedTab==='Scorecard'?<ScorecardDetails state={state} config={cfg}/>:null}
+ {active&&i?<><ScoreTable i={i} team={bat} compact onReplaceBatter={busy||!!i.vacancy?undefined:(role,name)=>{setReplacementName('');setRetiring({role,name})}} onChangeBowler={busy||!i.bowler?undefined:name=>{setReplacementName('');setChangingBowler(name)}}/><RecentBalls i={i}/>{needSelection&&!promptVisible&&<Card style={{padding:13,gap:9,backgroundColor:palette.accentSoft,borderColor:palette.accent}}><View style={s.between}><View style={{flex:1,gap:2}}><Heading>{needSelection==='bowler'?'Next bowler required':needSelection==='batter-and-bowler'?'Next batter & bowler required':'Incoming batter required'}</Heading><Text style={small}>Delivery entry is paused until selection is complete.</Text></View><Ionicons name="hand-left-outline" size={20} color={palette.accent}/></View><Action label={needSelection==='bowler'?'Select next bowler':'Select incoming batter'} icon="person-add-outline" disabled={busy} onPress={()=>setDismissedKey(null)}/></Card>}{!!i.vacancy&&<Card><Heading>New batter</Heading><PlayerPickerField label="Player name" mode="batter" value={next} onChange={setNext} names={bat.players} excludeNames={i.batters.filter(b=>!b.retiredHurt||!!b.dismissal).map(b=>b.name)}/><Action label="Confirm batter" disabled={busy} onPress={()=>void onCommand({type:'new-batter',name:next}).then(ok=>{if(ok)setNext('')})}/></Card>}{!i.bowler&&!i.vacancy&&<Card><Heading>New over — select bowler</Heading><PlayerPickerField label="Bowler" mode="bowler" value={next} onChange={setNext} names={bowl.players} bowlers={i.bowlers} lastBowler={i.lastBowler}/>{i.lastBowler&&<View style={{padding:10,borderRadius:12,backgroundColor:previousBowler?(isDark?'#461E2E':'#FDE3E7'):palette.accentSoft,flexDirection:'row',alignItems:'center',gap:7}}><Ionicons name={previousBowler?'alert-circle-outline':'information-circle-outline'} size={19} color={previousBowler?palette.pink:palette.accent}/><Text style={{fontSize:12,flex:1,color:previousBowler?palette.pink:palette.sub,fontWeight:'600'}}>Previous over: {i.lastBowler}. Choose a different bowler.</Text></View>}<Action label="Confirm bowler" disabled={busy} onPress={()=>void confirmBowler()}/></Card>}</>:i&&selectedTab==='Analytics'?<MatchAnalytics state={state} config={cfg}/>:i&&selectedTab==='Scorecard'?<ScorecardDetails state={state} config={cfg}/>:null}
  {state.phase==='completed'&&onConfirmResult&&<Action label={verified?'Verified result':confirmed?'Result confirmed':'Confirm final result'} disabled={busy||confirmed||verified} onPress={onConfirmResult}/>}
  {!active&&onShare&&state.innings.length>0&&<Action label="Share scorecard image" icon="share-social-outline" secondary onPress={onShare}/>}
  
@@ -270,5 +277,6 @@ export function MatchBoard({posterOrigin,match,busy,canScore,mode,onCommand,onUn
    </Card>
   </View>
  </Modal>
+ {i&&<ScoringPromptSheet visible={promptVisible} kind={needSelection} innings={i} battingSquad={bat.players} bowlingSquad={bowl.players} busy={busy} vibrate={localData.preferences.scoringVibration} onSelectBatter={name=>onCommand({type:'new-batter',name})} onSelectBowler={name=>onCommand({type:'new-bowler',name})} onUndo={onUndo&&match.events.length>0?askUndo:undefined} onDismiss={()=>setDismissedKey(selectionKey)}/>}
  <VictoryDialog config={cfg} state={state} visible={victory.visible} onClose={()=>{victory.close();setTab('Scorecard')}} onShare={onShare}/></>
 }
