@@ -5,6 +5,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {formatLabel,generateFixtures,validateTournament,type Format,type Tournament} from '../../../../shared/tournament/index';
 import type {Team} from '../../../../shared/scoring-engine/index';
 import {useData,id as newId} from '../../lib/data';
+import {useClubTeams} from '../../lib/cricket';
+import {clubPrefix} from '../../../../shared/cricket/types';
 import {Action,Back,Badge,Body,Card,Chip,Field,Heading,Loading,Screen,s} from '../../components/ui';
 import {useFeedback} from '../../components/Feedback';
 import {useTheme} from '../../lib/theme';
@@ -17,16 +19,31 @@ export default function CreateTournament(){
  return <TournamentForm key={old?.id??'new'} old={old}/>;
 }
 function TournamentForm({old}:{old?:Tournament}){
- const {data,commit}=useData();const {notify}=useFeedback(),{palette}=useTheme(),lock=useRef(false);
+ const {data,commit}=useData();const clubs=useClubTeams();const {notify}=useFeedback(),{palette}=useTheme(),lock=useRef(false);
  const [name,setName]=useState(old?.name??''),[format,setFormat]=useState<Format>(old?.format??'league'),[overs,setOvers]=useState(String(old?.overs??6)),[players,setPlayers]=useState(String(old?.playersPerSide??11)),[ground,setGround]=useState(old?.ground??'');
  const [selected,setSelected]=useState<Team[]>(old?.teams??[]),[search,setSearch]=useState(''),[quick,setQuick]=useState(''),[busy,setBusy]=useState(false);
  const locked=!!old&&(Object.keys(old.edits).length>0||data.matches.some(m=>m.config.id.startsWith('tour-'+old.id+'-')));
- const visible=useMemo(()=>data.teams.filter(t=>!selected.some(x=>x.id===t.id)&&t.name.toLowerCase().includes(search.trim().toLowerCase())),[data.teams,search,selected]);
+ const allTeams=useMemo(()=>{
+  const seenIds=new Set<string>();
+  const seenNames=new Set<string>();
+  const out:Team[]=[];
+  for(const t of [...data.teams,...clubs.teams]){
+   const key=t.name.trim().toLowerCase();
+   if(seenIds.has(t.id)||seenNames.has(key))continue;
+   seenIds.add(t.id);seenNames.add(key);
+   const clean:Team={id:t.id,name:t.name,players:[...t.players]};
+   if(t.captain)clean.captain=t.captain;
+   if(t.keeper)clean.keeper=t.keeper;
+   out.push(clean);
+  }
+  return out;
+ },[data.teams,clubs.teams]);
+ const visible=useMemo(()=>allTeams.filter(t=>!selected.some(x=>x.id===t.id)&&t.name.toLowerCase().includes(search.trim().toLowerCase())),[allTeams,search,selected]);
  const count=selected.length,minimum=format==='league-playoffs'?4:2,fixtureCount=format==='knockout'?Math.max(0,count-1):count*(count-1)/2+(format==='league-playoffs'?4:format==='league-final'&&count>=2?1:0);
  function add(team:Team){if(selected.length>=16){notify({title:'Up to 16 squads per tournament',tone:'warning'});return}if(selected.some(t=>t.name.trim().toLowerCase()===team.name.trim().toLowerCase()||t.id===team.id)){notify({title:'Choose a different squad',tone:'warning'});return}setSelected(x=>[...x,team])}
  function quickAdd(){
   const clean=quick.trim();if(!clean)return;
-  const saved=data.teams.find(t=>t.name.trim().toLowerCase()===clean.toLowerCase());
+  const saved=allTeams.find(t=>t.name.trim().toLowerCase()===clean.toLowerCase());
   if(saved)add(saved);else add({id:newId(),name:clean,players:[]});setQuick('');
  }
  async function save(){
@@ -54,8 +71,8 @@ function TournamentForm({old}:{old?:Tournament}){
    <Card><View style={s.between}><Heading>Squads</Heading><Text style={{fontSize:12,fontWeight:'800',color:palette.accent}}>{count}/16 selected</Text></View>
     {selected.map((team,n)=><View key={team.id} style={s.row}><Badge team={team} size={39}/><View style={{flex:1,gap:2}}><Text style={[s.label,{color:palette.ink}]}>{team.name}</Text><Body muted>{team.players.length} players{format==='knockout'?' · Seed '+(n+1):''}</Body></View><Pressable accessibilityRole="button" accessibilityLabel={'Remove '+team.name} onPress={()=>setSelected(v=>v.filter(t=>t.id!==team.id))}><Ionicons name="close-circle-outline" size={24} color={palette.pink}/></Pressable></View>)}
     <Field label="Find saved squad" value={search} onChangeText={setSearch} placeholder="Search teams"/>
-    {visible.slice(0,8).map(team=><Pressable key={team.id} accessibilityRole="button" accessibilityLabel={'Add '+team.name} onPress={()=>add(team)} style={{...s.row,padding:8,borderRadius:14,backgroundColor:palette.chipBg,borderWidth:1,borderColor:palette.cardBorder}}><Badge team={team} size={35}/><View style={{flex:1}}><Text style={[s.label,{color:palette.ink}]}>{team.name}</Text><Body muted>{team.players.length} players</Body></View><Ionicons name="add-circle-outline" size={24} color={palette.accent}/></Pressable>)}
-    {visible.length>8&&<Body muted>Search to find more saved squads.</Body>}
+    {visible.slice(0,12).map(team=><Pressable key={team.id} accessibilityRole="button" accessibilityLabel={'Add '+team.name} onPress={()=>add(team)} style={{...s.row,padding:8,borderRadius:14,backgroundColor:palette.chipBg,borderWidth:1,borderColor:palette.cardBorder}}><Badge team={team} size={35}/><View style={{flex:1}}><Text style={[s.label,{color:palette.ink}]}>{team.name}</Text><Body muted>{team.players.length} players{team.id.startsWith(clubPrefix)?' · Registered':''}</Body></View><Ionicons name="add-circle-outline" size={24} color={palette.accent}/></Pressable>)}
+    {visible.length>12&&<Body muted>Search to find more saved squads.</Body>}
     <Field label="Create a new squad" value={quick} onChangeText={setQuick} maxLength={70} placeholder="New team name" onSubmitEditing={quickAdd}/><Action label="Add new squad" icon="add" secondary disabled={!quick.trim()||count>=16} onPress={quickAdd}/><Body muted>{format==='knockout'?'Selection order sets seeding. Highest seeds receive available first-round byes.':'Select saved squads or create them here. Rosters can be edited later.'}</Body>
    </Card>
    <Card><Heading>Match rules</Heading><Body>Overs per innings</Body><View style={{flexDirection:'row',flexWrap:'wrap',gap:7}}>{['5','10','15','20'].map(n=><Chip key={n} label={n} selected={overs===n} onPress={()=>setOvers(n)}/>)}</View><Field label="Overs (custom)" value={overs} keyboardType="number-pad" onChangeText={setOvers}/><Field label="Players per side" value={players} keyboardType="number-pad" onChangeText={setPlayers}/><Body muted>Tournament matches record both innings for accurate results and net run rate.</Body></Card>
