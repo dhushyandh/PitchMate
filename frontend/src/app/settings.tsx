@@ -3,6 +3,7 @@ import {useRef,useState,type ComponentProps} from 'react';
 import {Platform,Pressable,Switch,Text,View} from 'react-native';
 import {router} from 'expo-router';
 import Constants from 'expo-constants';
+import * as Updates from 'expo-updates';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {Action,Back,Body,Card,Heading,Loading,Screen,s} from '../components/ui';
 import {BrandLockup} from '../components/Brand';
@@ -45,8 +46,37 @@ export default function Settings(){
  const {session,signOut}=useCloud();
  const {notify}=useFeedback();
  const {palette}=useTheme();
- const [busy,setBusy]=useState(false),[confirm,setConfirm]=useState(false);
+ const [busy,setBusy]=useState(false),[checkingUpdate,setCheckingUpdate]=useState(false),[confirm,setConfirm]=useState(false);
  const lock=useRef(false);
+
+ async function checkForUpdates(){
+  if(checkingUpdate)return;
+  if(__DEV__||Platform.OS==='web'||!Updates.isEnabled){
+   notify({title:'Up to date',detail:'Over-the-air updates run in installed preview and production APKs.',tone:'info',icon:'cloud-done-outline'});
+   return;
+  }
+  setCheckingUpdate(true);
+  try{
+   const result=await Updates.checkForUpdateAsync();
+   if(!result.isAvailable){
+    notify({title:'You are up to date',detail:`Pitchmate v${Constants.expoConfig?.version??''} is the latest version.`,tone:'success',icon:'checkmark-circle-outline'});
+    return;
+   }
+   notify({title:'Downloading update…',detail:'Fetching the latest improvements in the background.',tone:'info',icon:'cloud-download-outline'});
+   await Updates.fetchUpdateAsync();
+   notify({
+    title:'Update ready',
+    detail:'Restart Pitchmate to apply the update.',
+    tone:'success',
+    icon:'refresh-circle-outline',
+    action:{label:'Restart',onPress:()=>void Updates.reloadAsync()}
+   });
+  }catch{
+   notify({title:'Update check failed',detail:'Check your internet connection and try again.',tone:'warning',icon:'cloud-offline-outline'});
+  }finally{
+   setCheckingUpdate(false);
+  }
+ }
 
  async function change(key:Exclude<keyof Preferences,'welcomeSeen'|'theme'>,value:boolean){
   if(lock.current)return;lock.current=true;setBusy(true);
@@ -141,6 +171,14 @@ export default function Settings(){
    <LinkRow icon="document-text-outline" label="Terms & conditions" detail="Scoring, access and fair use" onPress={()=>router.push('/terms')}/><Line/>
    <LinkRow icon="information-circle-outline" label="About Pitchmate" detail="App information and version" onPress={()=>router.push('/about')}/><Line/>
    <LinkRow icon="shield-checkmark-outline" label="Data & account" detail="Understand local and shared match records" onPress={()=>router.push('/data-info')}/><Line/><LinkRow icon="trash-outline" label="Delete account" detail="Request permanent removal of your online account" onPress={()=>router.push('/delete-account')}/>
+  </Card>
+  <Card>
+   <LinkRow
+    icon={checkingUpdate?'sync-outline':'cloud-download-outline'}
+    label={checkingUpdate?'Checking for updates…':'Check for updates'}
+    detail={`Installed version ${Constants.expoConfig?.version??'Unknown'}`}
+    onPress={()=>void checkForUpdates()}
+   />
   </Card>
   <View style={{alignItems:'center',gap:7,paddingVertical:14}}><BrandLockup/><Text style={{fontSize:12,color:palette.sub}}>Version {Constants.expoConfig?.version??'Unknown'}</Text></View>
  </Screen>;
