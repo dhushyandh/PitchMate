@@ -91,6 +91,73 @@ export const MatchCard=React.memo(function MatchCard({match,precomputedState}:{m
 });
 
 export function Empty({title,detail}:{title:string;detail:string}){const {palette}=useTheme();return <Card style={{alignItems:'center',paddingVertical:28}}><Ionicons name="clipboard-outline" size={36} color={palette.accent}/><Heading>{title}</Heading><Body muted>{detail}</Body></Card>}
+
+export function ErrorBanner({
+  title='Something went wrong',
+  message,
+  onRetry,
+  retryLabel='Retry'
+}:{
+  title?:string;
+  message:string;
+  onRetry?:()=>void;
+  retryLabel?:string;
+}){
+  const {isDark}=useTheme();
+  const clean=message
+    .replace(/^ApiHttpError:\s*/i,'')
+    .replace(/^Error:\s*/i,'')
+    .replace(/\[object Object\]/g,'Unable to reach the server right now. Please try again.')
+    .trim() || 'Please check your connection and try again.';
+  const border=isDark?'#B9385C':'#DC4C64';
+  const bg=isDark?'#321623':'#FFF2F4';
+  const iconBg=isDark?'#4E1E32':'#FDE0E5';
+  const fg=isDark?'#FF9FB3':'#B4233E';
+  const sub=isDark?'#E6B8C3':'#7A2E3D';
+  return (
+    <View
+      accessibilityRole="alert"
+      style={{
+        backgroundColor:bg,
+        borderColor:border,
+        borderWidth:1.5,
+        borderRadius:22,
+        padding:14,
+        gap:12
+      }}
+    >
+      <View style={{flexDirection:'row',alignItems:'center',gap:11}}>
+        <View style={{width:40,height:40,borderRadius:13,backgroundColor:iconBg,alignItems:'center',justifyContent:'center'}}>
+          <Ionicons name="alert-circle-outline" size={22} color={fg}/>
+        </View>
+        <View style={{flex:1,gap:2}}>
+          <Text style={{fontSize:14.5,fontWeight:'800',color:fg}}>{title}</Text>
+          <Text style={{fontSize:12.5,lineHeight:18,color:sub,fontWeight:'600'}}>{clean}</Text>
+        </View>
+      </View>
+      {onRetry&&(
+        <Pressable
+          accessibilityRole="button"
+          onPress={onRetry}
+          style={({pressed})=>({
+            flexDirection:'row',
+            alignItems:'center',
+            justifyContent:'center',
+            gap:6,
+            paddingVertical:11,
+            borderRadius:15,
+            backgroundColor:fg,
+            opacity:pressed?0.8:1
+          })}
+        >
+          <Ionicons name="refresh-outline" size={17} color="#FFFFFF"/>
+          <Text style={{fontSize:13.5,fontWeight:'800',color:'#FFFFFF'}}>{retryLabel}</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
 export function Loading(){return <Screen scroll={false}><Skeleton/></Screen>}
 
 export const s=StyleSheet.create({

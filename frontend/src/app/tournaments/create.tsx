@@ -8,7 +8,7 @@ import {useData,id as newId} from '../../lib/data';
 import {useCloud} from '../../lib/cloud';
 import {useClubTeams} from '../../lib/cricket';
 import {clubPrefix} from '../../../../shared/cricket/types';
-import {Action,Back,Badge,Body,Card,Chip,Field,Heading,Loading,Screen,s} from '../../components/ui';
+import {Action,Back,Badge,Body,Card,Chip,ErrorBanner,Field,Heading,Loading,Screen,s} from '../../components/ui';
 import {useFeedback} from '../../components/Feedback';
 import {useTheme} from '../../lib/theme';
 
@@ -73,7 +73,7 @@ function TournamentForm({old}:{old?:Tournament}){
     {selected.map((team,n)=><View key={team.id} style={s.row}><Badge team={team} size={39}/><View style={{flex:1,gap:2}}><Text style={[s.label,{color:palette.ink}]}>{team.name}</Text><Body muted>{team.players.length} players{format==='knockout'?' · Seed '+(n+1):''}</Body></View><Pressable accessibilityRole="button" accessibilityLabel={'Remove '+team.name} onPress={()=>setSelected(v=>v.filter(t=>t.id!==team.id))}><Ionicons name="close-circle-outline" size={24} color={palette.pink}/></Pressable></View>)}
     <Field label="Find saved squad" value={search} onChangeText={setSearch} placeholder="Search teams"/>
     {clubs.loading&&<Body muted>Loading registered teams…</Body>}
-    {!!clubs.error&&<Body muted>Registered teams unavailable: {clubs.error}</Body>}
+    {!!clubs.error&&<ErrorBanner title="Couldn't load registered teams" message={clubs.error}/>}
     {!session&&<Body muted>Sign in from Profile to also pick from your registered teams.</Body>}
     {visible.slice(0,12).map(team=><Pressable key={team.id} accessibilityRole="button" accessibilityLabel={'Add '+team.name} onPress={()=>add(team)} style={{...s.row,padding:8,borderRadius:14,backgroundColor:palette.chipBg,borderWidth:1,borderColor:palette.cardBorder}}><Badge team={team} size={35}/><View style={{flex:1}}><Text style={[s.label,{color:palette.ink}]}>{team.name}</Text><Body muted>{team.players.length} players{team.id.startsWith(clubPrefix)?' · Registered':''}</Body></View><Ionicons name="add-circle-outline" size={24} color={palette.accent}/></Pressable>)}
     {visible.length>12&&<Body muted>Search to find more saved squads.</Body>}

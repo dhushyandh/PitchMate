@@ -59,9 +59,30 @@ export type SharedSnapshot={matchId:string;config:MatchConfig;events:Event[];sco
 export type ViewerSnapshot={matchId:string;teams:{name:string}[];overs:number;ground:string;scorecard:ScoreState;version:number;verified:boolean};
 export type Invitation={matchId:string;kind:'representative'|'viewer';pin:string;token:string;expiresAt:string;version:number;link:string};
 export type CloudCommand={eventId:string;expectedVersion:number;scoringEpoch:number;command:Command};
-export class ApiHttpError extends Error {constructor(public readonly status:number,message:string){super(message);this.name='ApiHttpError'}}
+export class ApiHttpError extends Error {
+ constructor(public readonly status:number,message:string){
+  super(message);
+  this.name='ApiHttpError';
+ }
+}
+function formatApiError(json:unknown,status:number):string{
+ if(json&&typeof json==='object'){
+  const obj=json as Record<string,unknown>;
+  if(typeof obj.error==='string'&&obj.error.trim())return obj.error.trim();
+  if(obj.error&&typeof obj.error==='object'){
+   const nested=obj.error as Record<string,unknown>;
+   if(typeof nested.message==='string'&&nested.message.trim())return nested.message.trim();
+   if(typeof nested.code==='string'&&nested.code.trim())return `Server error (${nested.code})`;
+  }
+  if(typeof obj.message==='string'&&obj.message.trim())return obj.message.trim();
+ }
+ if(status===401)return 'Your session expired. Please sign in again.';
+ if(status===429)return 'Too many requests. Please wait a moment and try again.';
+ if(status>=500)return 'Something went wrong on the server. Please try again.';
+ return 'Request failed. Please try again.';
+}
 export async function api<T>(path:string,options:{method?:'GET'|'POST'|'PUT';body?:unknown;token?:string;viewerCredential?:string}={}):Promise<T>{
  if(!apiURL)throw new Error('Cloud API is not configured');
  const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),12000);
- try{const response=await fetch(apiURL+'/api/v1'+path,{method:options.method||'GET',headers:{'Content-Type':'application/json',...(options.token?{Authorization:'Bearer '+options.token}:{}),...(options.viewerCredential?{'X-Viewer-Credential':options.viewerCredential}:{})},...(options.body!==undefined?{body:JSON.stringify(options.body)}:{}),signal:controller.signal});const json=await response.json().catch(()=>null);if(!response.ok)throw new ApiHttpError(response.status,json?.error||'Request failed');if(json===null)throw new Error('Invalid server response');return json as T}finally{clearTimeout(timeout)}
+ try{const response=await fetch(apiURL+'/api/v1'+path,{method:options.method||'GET',headers:{'Content-Type':'application/json',...(options.token?{Authorization:'Bearer '+options.token}:{}),...(options.viewerCredential?{'X-Viewer-Credential':options.viewerCredential}:{})},...(options.body!==undefined?{body:JSON.stringify(options.body)}:{}),signal:controller.signal});const json=await response.json().catch(()=>null);if(!response.ok)throw new ApiHttpError(response.status,formatApiError(json,response.status));if(json===null)throw new Error('Invalid server response');return json as T}finally{clearTimeout(timeout)}
 }
