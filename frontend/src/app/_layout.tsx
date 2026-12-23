@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useState} from 'react';
+import {useEffect} from 'react';
 import {Stack} from 'expo-router';
 import {useFonts} from 'expo-font';
 import {PlusJakartaSans_400Regular} from '@expo-google-fonts/plus-jakarta-sans/400Regular';
@@ -12,7 +12,6 @@ import {ThemeProvider,useTheme} from '../lib/theme';
 import {FeedbackProvider} from '../components/Feedback';
 import {ShareStudioProvider} from '../lib/share-studio';
 import {installNavigationGuard} from '../lib/nav-guard';
-import {AnimatedSplash} from '../components/AnimatedSplash';
 
 installNavigationGuard();
 void SplashScreen.preventAutoHideAsync().catch(()=>{});
@@ -25,8 +24,6 @@ function RootStack(){
 
 export default function Root(){
   const [loaded,error]=useFonts({PlusJakartaSans_400Regular,PlusJakartaSans_600SemiBold,PlusJakartaSans_800ExtraBold});
-  const [splashDone,setSplashDone]=useState(false);
-  const finishSplash=useCallback(()=>setSplashDone(true),[]);
   useEffect(()=>{if(loaded||error)void SplashScreen.hideAsync().catch(()=>{})},[loaded,error]);
   if(!loaded&&!error)return null;
   return (
@@ -37,7 +34,6 @@ export default function Root(){
             <FeedbackProvider>
               <ShareStudioProvider>
                 <RootStack/>
-                {!splashDone&&<AnimatedSplash onFinish={finishSplash}/>}
               </ShareStudioProvider>
             </FeedbackProvider>
           </BackupProvider>
