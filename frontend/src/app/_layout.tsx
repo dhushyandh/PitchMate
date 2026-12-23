@@ -1,3 +1,4 @@
+import {SeamReveal} from '../components/SeamReveal';
 import {useEffect} from 'react';
 import {Stack} from 'expo-router';
 import {useFonts} from 'expo-font';
@@ -15,7 +16,7 @@ import {installNavigationGuard} from '../lib/nav-guard';
 
 installNavigationGuard();
 void SplashScreen.preventAutoHideAsync().catch(()=>{});
-SplashScreen.setOptions({duration:320,fade:true});
+SplashScreen.setOptions({duration:160,fade:true});
 
 function RootStack(){
   const {palette}=useTheme();
@@ -27,18 +28,21 @@ export default function Root(){
   useEffect(()=>{if(loaded||error)void SplashScreen.hideAsync().catch(()=>{})},[loaded,error]);
   if(!loaded&&!error)return null;
   return (
-    <CloudProvider>
-      <DataProvider>
-        <ThemeProvider>
-          <BackupProvider>
-            <FeedbackProvider>
-              <ShareStudioProvider>
-                <RootStack/>
-              </ShareStudioProvider>
-            </FeedbackProvider>
-          </BackupProvider>
-        </ThemeProvider>
-      </DataProvider>
-    </CloudProvider>
+    <>
+      <CloudProvider>
+        <DataProvider>
+          <ThemeProvider>
+            <BackupProvider>
+              <FeedbackProvider>
+                <ShareStudioProvider>
+                  <RootStack/>
+                </ShareStudioProvider>
+              </FeedbackProvider>
+            </BackupProvider>
+          </ThemeProvider>
+        </DataProvider>
+      </CloudProvider>
+      {!error && <SeamReveal/>}
+    </>
   );
 }
