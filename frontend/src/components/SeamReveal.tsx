@@ -5,6 +5,7 @@ import {BRAND_MARK as mark} from '../lib/brand-mark';
 
 const duration = 2180;
 const size = 160;
+const lift = 44;
 const seam = 'M5 80 C51 34 109 126 155 80';
 const ease = Easing.out(Easing.cubic);
 
@@ -51,7 +52,6 @@ function Orbit({clock}: {clock: Animated.Value}) {
       <Animated.View style={[styles.layer, {transform: [{rotate: angle(150, 940, 360)}]}]}>
         <View style={styles.dot}/>
       </Animated.View>
-      <View style={[styles.dot, {left: 74, top: 74, width: 12, height: 12}]}/>
     </Animated.View>
   );
 }
@@ -91,10 +91,11 @@ function Logo({clock}: {clock: Animated.Value}) {
 
 export function SeamReveal() {
   const [visible, setVisible] = useState(Platform.OS !== 'web');
+  const [laidOut, setLaidOut] = useState(false);
   const [clock] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
-    if (!visible) return;
+    if (!visible || !laidOut) return;
     let active = true;
     const dismiss = () => { if (active) setVisible(false); };
     const fallback = setTimeout(dismiss, duration + 500);
@@ -115,7 +116,7 @@ export function SeamReveal() {
       listener.remove();
       animation.stop();
     };
-  }, [clock, visible]);
+  }, [clock, visible, laidOut]);
 
   if (!visible) return null;
   const entrance = (start: number, offset: number) => ({
@@ -123,14 +124,18 @@ export function SeamReveal() {
     transform: [{translateY: segment(clock, start, start + 450, offset, 0)}],
   });
   return (
-    <Animated.View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+    <Animated.View onLayout={() => setLaidOut(true)} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
       style={[styles.overlay, {opacity: segment(clock, 1930, duration, 1, 0)}]}>
-      <View style={{width: size, height: size}}>
+      <Animated.View style={{width: size, height: size, transform: [{translateY: segment(clock, 175, 900, 0, -lift)}]}}>
         <Orbit clock={clock}/>
+        <Animated.View style={[styles.dot, {left: 74, top: 74, width: 12, height: 12,
+          opacity: segment(clock, 820, 1220, 1, 0)}]}/>
         <Logo clock={clock}/>
+      </Animated.View>
+      <View style={styles.caption}>
+        <Animated.Text allowFontScaling={false} style={[styles.name, entrance(1020, 17)]}>PitchMate</Animated.Text>
+        <Animated.Text allowFontScaling={false} style={[styles.tag, entrance(1260, 8)]}>Every Ball. Every Story.</Animated.Text>
       </View>
-      <Animated.Text allowFontScaling={false} style={[styles.name, entrance(1020, 17)]}>PitchMate</Animated.Text>
-      <Animated.Text allowFontScaling={false} style={[styles.tag, entrance(1260, 8)]}>Every Ball. Every Story.</Animated.Text>
     </Animated.View>
   );
 }
@@ -140,6 +145,7 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center', zIndex: 100},
   layer: {position: 'absolute', width: size, height: size, top: 0, left: 0},
   dot: {position: 'absolute', left: 0, top: 76, width: 8, height: 8, borderRadius: 6, backgroundColor: mark.lavender},
+  caption: {position: 'absolute', top: '50%', marginTop: size / 2 - lift, alignItems: 'center'},
   name: {fontFamily: 'PlusJakartaSans_800ExtraBold', fontSize: 42, letterSpacing: -1.6, color: mark.white},
   tag: {fontFamily: 'PlusJakartaSans_400Regular', fontSize: 15, letterSpacing: .35, marginTop: 9, color: mark.lavender},
 });

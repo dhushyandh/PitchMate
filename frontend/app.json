@@ -2,7 +2,7 @@
   "expo": {
     "name": "Pitchmate",
     "slug": "pitchmate",
-    "version": "0.21.0",
+    "version": "0.21.1",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "ios": {
@@ -51,7 +51,7 @@
         "expo-splash-screen",
         {
           "image": "./assets/splash-icon.png",
-          "imageWidth": 190,
+          "imageWidth": 100,
           "backgroundColor": "#21172D",
           "resizeMode": "contain"
         }

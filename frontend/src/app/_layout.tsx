@@ -1,5 +1,5 @@
 import {SeamReveal} from '../components/SeamReveal';
-import {useEffect} from 'react';
+import {View} from 'react-native';
 import {Stack} from 'expo-router';
 import {useFonts} from 'expo-font';
 import {PlusJakartaSans_400Regular} from '@expo-google-fonts/plus-jakarta-sans/400Regular';
@@ -16,7 +16,11 @@ import {installNavigationGuard} from '../lib/nav-guard';
 
 installNavigationGuard();
 void SplashScreen.preventAutoHideAsync().catch(()=>{});
-SplashScreen.setOptions({duration:160,fade:true});
+SplashScreen.setOptions({duration:0,fade:false});
+
+function onRootLayout(){
+  void SplashScreen.hideAsync().catch(()=>{});
+}
 
 function RootStack(){
   const {palette}=useTheme();
@@ -25,10 +29,9 @@ function RootStack(){
 
 export default function Root(){
   const [loaded,error]=useFonts({PlusJakartaSans_400Regular,PlusJakartaSans_600SemiBold,PlusJakartaSans_800ExtraBold});
-  useEffect(()=>{if(loaded||error)void SplashScreen.hideAsync().catch(()=>{})},[loaded,error]);
   if(!loaded&&!error)return null;
   return (
-    <>
+    <View style={{flex:1}} onLayout={onRootLayout}>
       <CloudProvider>
         <DataProvider>
           <ThemeProvider>
@@ -43,6 +46,6 @@ export default function Root(){
         </DataProvider>
       </CloudProvider>
       {!error && <SeamReveal/>}
-    </>
+    </View>
   );
 }
