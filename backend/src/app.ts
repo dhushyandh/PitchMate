@@ -59,7 +59,7 @@ export function buildApp(options?: Options,runtime:RuntimeOptions={}) {
   const realtimeBus = options?.realtimeBus ?? runtime.realtimeBus ?? new LocalRealtimeBus();
   const metrics = new RequestMetrics();
 
-  const live = deps?.liveRepo ? new LiveTournaments(deps.liveRepo, deps.pepper) : null;
+  const live = deps?.liveRepo ? new LiveTournaments(deps.liveRepo, deps.pepper, deps.cricketRepo?new Cricket(deps.cricketRepo,deps.pepper):undefined) : null;
   const backup = deps?.backupRepo ? new PersonalBackup(deps.backupRepo) : null;
   const cricket = deps?.cricketRepo ? new Cricket(deps.cricketRepo, deps.pepper) : null;
   const collab = deps

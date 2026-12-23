@@ -8,7 +8,7 @@ import {generateFixtures,createFixtureMatch,type Tournament} from '../../shared/
 import {append,type Match,type Command} from '../../shared/scoring-engine/index.ts';
 import type {LiveListItem} from '../../shared/live-tournament/types.ts';
 
-function memory(){
+function memory(cricketRepo?:import('./modules/players/service.ts').CricketRepository){
  const metas=new Map<string,LiveMeta>(),slots=new Map<string,SlotRow[]>();
  const copy=<T>(x:T):T=>structuredClone(x);
  const repo:LiveRepository={
@@ -17,11 +17,18 @@ function memory(){
   async slot(id,k){const slot=slots.get(id)?.find(s=>s.key===k);return slot?copy(slot):null},
   async list(user,offset){return [...metas.values()].filter(m=>m.owner_id===user||slots.get(m.id)?.some(s=>s.scorer_id===user)).slice(offset,offset+50).map((m):LiveListItem=>({id:m.id,sourceId:m.source_id,name:m.tournament.name,format:m.tournament.format,squadCount:m.tournament.teams.length,public:m.published,role:m.owner_id===user?'owner':'scorer'}))},
   async findSource(user,source){return [...metas.values()].find(m=>m.owner_id===user&&m.source_id===source)?.id??null},
+  async discover(offset){return [...metas.values()].filter(m=>m.published&&'listed' in m.tournament&&m.tournament.listed).slice(offset,offset+25).map(m=>({id:m.id,name:m.tournament.name,format:m.tournament.format,overs:m.tournament.overs,ground:m.tournament.ground,phase:m.tournament.phase??'live',count:m.tournament.teams.length}))},
+  async schedule(id,rev,t,keys){
+   const meta=metas.get(id);if(!meta||meta.revision!==rev)return false;
+   meta.tournament=copy(t);meta.revision++;
+   slots.set(id,keys.map(key=>({key,version:0,config:null,match:null,summary:null,scorer_id:null,invite_hash:null,invite_expires:null})));
+   return true;
+  },
   async create(meta,rows){if([...metas.values()].some(m=>m.owner_id===meta.owner_id&&m.source_id===meta.source_id))return false;metas.set(meta.id,copy(meta));slots.set(meta.id,copy(rows));return true},
   async change(c:Change){const meta=metas.get(c.id);if(!meta||meta.revision!==c.revision)return false;if(c.slot){const rows=slots.get(c.id)!,n=rows.findIndex(s=>s.key===c.key&&s.version===c.version);if(n<0)return false;rows[n]=copy({...c.slot,version:rows[n].version+1})}if(c.bump){meta.revision++;if(c.tournament)meta.tournament=copy(c.tournament);if(c.published!==undefined)meta.published=c.published}return true}
  };
  const matchRepo:MatchRepository={async get(){return null},async list(){return []},async create(){return false},async save(){return false}};
- const app=buildApp({repo:matchRepo,liveRepo:repo,authenticate:async token=>['owner','scorer','other'].includes(token)?token:null,pepper:'p'.repeat(32)});
+ const app=buildApp({repo:matchRepo,liveRepo:repo,cricketRepo,authenticate:async token=>['owner','scorer','other'].includes(token)?token:null,pepper:'p'.repeat(32)});
  return {repo,app,slots,metas};
 }
 const auth=(u='owner')=>({Authorization:'Bearer '+u});
@@ -113,4 +120,72 @@ test('only qualified fixtures can start online and their prerequisites lock',asy
  await start('Q1').expect(200);
  await start('E1').expect(200);
  await request(app).post(fixturePath(d.id,'L1-1')+'/configure').set(auth()).send({kind:'clear-result',version:0}).expect(409);
+});
+
+test('only the owner may swap seeds, pause, disqualify, resume or cancel and stale actions fail',async()=>{
+ const {app}=memory(),d=await publish(app,tour('league-semis'));
+ const url=base+'/'+d.id,control=(body:object,user='owner')=>request(app).post(url+'/manage').set(auth(user)).send(body);
+ const pause={kind:'pause',reason:'Rain break',revision:0};
+ await control(pause,'other').expect(403);
+ await control({kind:'swap',a:'t0',b:'t1',revision:0}).expect(200);
+ await control(pause).expect(409);
+ const path=fixturePath(d.id,'L1-1');
+ await request(app).post(path+'/start').set(auth()).send({version:0,battingFirst:0}).expect(200);
+ await control({...pause,revision:2}).expect(200);
+ const event={version:1,eventId:'x1',command:{type:'start',striker:'Arun',nonStriker:'Ravi',bowler:'Ravi'}};
+ const send=()=>request(app).post(path+'/events').set(auth()).send(event);
+ await send().expect(409);
+ await control({kind:'resume',revision:3}).expect(200);
+ await send().expect(200);
+ await control({kind:'disqualify',revision:4,team:'t1',reason:'Conduct breach'}).expect(200);
+ await send().expect(409);
+ await control({kind:'cancel',revision:5,reason:'Severe weather'}).expect(200);
+ await control({kind:'resume',revision:6}).expect(409);
+ const pub=await request(app).get('/api/v1/public/tournaments/'+d.id).expect(200);
+ assert.equal(pub.body.phase,'cancelled');assert.ok(!JSON.stringify(pub.body).includes('Conduct breach'));
+ assert.equal(pub.body.table.at(-1).disqualified,true);
+});
+
+test('registered owners submit real members, organizer reviews privately and closes registration once',async()=>{
+ const a='10000000-0000-4000-8000-000000000001',b='20000000-0000-4000-8000-000000000001';
+ const ids=(id:string)=>[id===a?'other':'scorer',...Array.from({length:10},(_,n)=>id+'-'+n)];
+ const clubs={
+  async getTeam(id:string){return {id,name:id===a?'Knights':'Royals',owner_id:ids(id)[0],captain_id:ids(id)[0],keeper_id:ids(id)[1]}},
+  async roster(id:string){return ids(id).map((userId,i)=>({userId,displayName:'Player '+i,role:'Batter'}))}
+ } as unknown as import('./modules/players/service.ts').CricketRepository;
+ const {app}=memory(clubs);
+ const created=await request(app).post(base+'/open').set(auth()).send({name:'Cup',ground:'Park',format:'league',overs:5}).expect(201);
+ const url=base+'/'+created.body.id;
+ const submit=(id:string,players=ids(id))=>request(app).post(url+'/apply').set(auth(ids(id)[0])).send({team:'club:'+id,players});
+ const act=(kind:string,revision:number,id?:string)=>request(app).post(url+'/manage').set(auth()).send({kind,revision,team:id?'club:'+id:undefined});
+ await submit(a,ids(a).slice(1)).expect(400);
+ await submit(a).expect(200);await submit(a).expect(409);
+ await act('approve',1,a).expect(200);
+ await submit(b).expect(200);
+ await act('close',3).expect(409);
+ const pub=await request(app).get('/api/v1/public/tournaments/'+created.body.id).expect(200);
+ assert.ok(!JSON.stringify(pub.body).includes('Player 0'));
+ assert.equal(pub.body.squadCount,1);
+ await act('approve',3,b).expect(200);
+ const schedule=await act('close',4).expect(200);
+ assert.equal(schedule.body.fixtures.length,1);
+ assert.equal(schedule.body.tournament.teams[0].roles['Player 0'],'Batter');
+ assert.equal(schedule.body.fixtures[0].canScore,false);
+ await submit(b).expect(409);
+ await act('start',5).expect(200);
+ await request(app).post(fixturePath(created.body.id,'L1-1')+'/start').set(auth()).send({version:0,battingFirst:0}).expect(200);
+});
+
+test('discovery is anonymous, explicit and respects withdrawal of public access',async()=>{
+ const {app}=memory();
+ const old=await publish(app);
+ const directory='/api/v1/public/tournaments';
+ await request(app).get(directory+'/'+old.id).expect(200);
+ assert.deepEqual((await request(app).get(directory).expect(200)).body,[]);
+ const event=await request(app).post(base+'/open').set(auth()).send({name:'Summer league',ground:'Oval',format:'league-semis',overs:10}).expect(201);
+ const listing=await request(app).get(directory).expect(200);
+ assert.equal(listing.body.length,1);assert.equal(listing.body[0].id,event.body.id);
+ await request(app).post(base+'/'+event.body.id+'/visibility').set(auth()).send({published:false,revision:0}).expect(200);
+ assert.deepEqual((await request(app).get(directory).expect(200)).body,[]);
+ await request(app).get(directory+'/'+event.body.id).expect(404);
 });

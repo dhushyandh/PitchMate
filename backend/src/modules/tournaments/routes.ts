@@ -1,3 +1,4 @@
+import {openSchema,applySchema,controlSchema} from './control.ts';
 import express, {type RequestHandler, type Router} from 'express';
 import {z} from 'zod';
 import {
@@ -50,7 +51,23 @@ export function createTournamentsRouter(
   );
   router.post('/', express.json({limit: '2mb'}), async (req, res) => {
     const p = parse(publishSchema, req.body);
-    res.set('Cache-Control', 'no-store').status(201).json(await lt().publish(res.locals.userId, p.tournament, p.matches));
+    res.set('Cache-Control', 'no-store').status(201).json(await lt().publish(res.locals.userId, p.tournament, p.matches,p.listed));
+  });
+  router.post('/open',invitesLimiter,async(req,res)=>{
+    res.status(201).json(await lt().open(res.locals.userId,parse(openSchema,req.body)));
+  });
+  router.get('/:id/applications',async(req,res)=>{
+    res.set('Cache-Control','no-store').json(await lt().applications(parse(uuidSchema,req.params.id),res.locals.userId));
+  });
+  router.post('/:id/apply',invitesLimiter,async(req,res)=>{
+    const id=parse(uuidSchema,req.params.id);
+    const result=await lt().apply(id,res.locals.userId,parse(applySchema,req.body));
+    await invalidate(id);res.json(result);
+  });
+  router.post('/:id/manage',async(req,res)=>{
+    const id=parse(uuidSchema,req.params.id);
+    const result=await lt().manage(id,res.locals.userId,parse(controlSchema,req.body));
+    await invalidate(id);res.json(result);
   });
   router.get('/:id', async (req, res) =>
     res.set('Cache-Control', 'no-store').json(await lt().read(parse(uuidSchema, req.params.id), res.locals.userId))
@@ -94,7 +111,7 @@ export function createTournamentsRouter(
   router.post(fixturePath + '/start', async (req, res) => {
     const id = parse(uuidSchema, req.params.id);
     const p = parse(liveStartSchema, req.body);
-    const result = await lt().start(id, parse(fixtureKeySchema, req.params.fixture), res.locals.userId, p.version, p.battingFirst);
+    const result = await lt().start(id, parse(fixtureKeySchema, req.params.fixture), res.locals.userId, p.version, p.battingFirst,p.lineups);
     await invalidate(id);
     res.json(result);
   });
@@ -125,6 +142,10 @@ export function createPublicTournamentsRouter(
   realtimeBus?: RealtimeBus
 ): Router {
   const router = express.Router();
+  router.get('/',async(req,res)=>{
+    if(!live)throw new ApiError(503,'Live tournaments unavailable');
+    res.set('Cache-Control','no-store').json(await live.discover(parse(z.coerce.number().int().min(0).max(100000).default(0),req.query.offset)));
+  });
   router.get('/:id', async (req, res) => {
     if (!live) throw new ApiError(503, 'Live tournaments are not configured');
     const id = parse(uuidSchema, req.params.id);

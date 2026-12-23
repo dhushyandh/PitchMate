@@ -1,7 +1,7 @@
 export type Side = 0 | 1;
 export type Extra = 'wide' | 'no-ball' | 'bye' | 'leg-bye';
 export type Dismissal = 'bowled' | 'caught' | 'lbw' | 'run-out' | 'stumped' | 'hit-wicket';
-export type Team = { id: string; name: string; players: string[]; captain?:string; keeper?:string };
+export type Team = { id: string; name: string; players: string[]; roles?:import('../cricket/order.ts').Roles; captain?:string; keeper?:string };
 export type MatchConfig = {
   id: string;
   teams: [Team, Team];
@@ -13,6 +13,7 @@ export type MatchConfig = {
   initialTarget?: number;
   /** Local-only: record our first innings then enter the opposition total. */
   battingOnly?: true;
+  lockedXI?:true;
 };
 export type Command =
   | { type: 'start'; striker: string; nonStriker: string; bowler: string }
@@ -90,6 +91,7 @@ export function validateConfig(c: MatchConfig) {
   assert(!same(c.teams[0].name.trim(), c.teams[1].name.trim()), 'Teams must have different names.');
   assert(Number.isInteger(c.overs) && c.overs >= 1 && c.overs <= 100, 'Overs must be between 1 and 100.');
   assert(Number.isInteger(c.playersPerSide) && c.playersPerSide >= 2 && c.playersPerSide <= 30, 'Players per side must be between 2 and 30.');
+  if(c.lockedXI)assert(c.playersPerSide===11&&c.teams.every(team=>team.players.length===11&&new Set(team.players.map(x=>x.trim().toLowerCase())).size===11),'Choose 11 different players per team.');
   assert(c.battingFirst === 0 || c.battingFirst === 1, 'Choose the batting team.');
   assert(!c.battingOnly || c.initialTarget === undefined, 'Choose one innings workflow.');
   assert(
@@ -162,6 +164,12 @@ function replay(c:MatchConfig, events:Event[], previous?:ScoreState):ScoreState 
         ? `${c.teams[first.batting].name} won by ${first.runs-ev.runs} run(s)`
         : `${c.teams[1-first.batting].name} won the chase`;
       continue;
+    }
+    if(c.lockedXI){
+      const check=(side:number,n:string)=>assert(c.teams[side].players.some(p=>same(nameOf(n),p)),'Choose a player from the playing XI.');
+      if(ev.type==='start'){check(s.batting,ev.striker);check(s.batting,ev.nonStriker);check(1-s.batting,ev.bowler)}
+      if(ev.type==='new-batter'||ev.type==='retire-batter')check(s.batting,ev.name);
+      if(ev.type==='new-bowler'||ev.type==='change-bowler')check(1-s.batting,ev.name);
     }
     if (ev.type === 'start') {
       assert(s.phase === 'setup' || (s.phase === 'innings-break'&&!c.battingOnly), 'Innings cannot be started now.');

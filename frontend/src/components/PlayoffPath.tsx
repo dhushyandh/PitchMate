@@ -9,11 +9,11 @@ export function PlayoffPath({fixtures}:{fixtures:FixtureView[]}){
  const played=league.filter(f=>f.status==='completed'||f.status==='no-result').length;
  return <Card style={{gap:10}}>
   <Heading>Road to the final</Heading>
-  <Body muted>{played===league.length?'Top four qualified':played+' of '+league.length+' league games decided · Top four provisional'}</Body>
+  <Body muted>{played===league.length?'League complete':played+' of '+league.length+' league games decided · Top four provisional'}</Body>
   <View style={{backgroundColor:palette.chipBg,height:5,borderRadius:4}}>
    <View style={{width:`${100*played/Math.max(1,league.length)}%`,backgroundColor:palette.accent,height:5,borderRadius:4}}/>
   </View>
-  <Body>The top two play for a place in the final. The loser plays the Eliminator winner for the other spot.</Body>
+  <Body>{fixtures.some(f=>f.key==='S1')?'First plays fourth and second plays third. Both winners reach the final.':'The top two play for a place in the final. The loser plays the Eliminator winner for the other spot.'}</Body>
   {fixtures.filter(f=>f.stage!=='league').map(f=>
    <View key={f.key} style={{gap:4,borderTopWidth:1,borderColor:palette.cardBorder,paddingTop:10}}>
     <Text style={{fontWeight:'800',color:palette.accent}}>{f.key} · {f.roundLabel}</Text>

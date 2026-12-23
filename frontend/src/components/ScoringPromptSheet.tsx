@@ -1,3 +1,4 @@
+import {priority,type Roles} from '../../../shared/cricket/order';
 import {useCallback,useMemo,useRef,useState} from 'react';
 import {
   Animated,
@@ -39,6 +40,7 @@ export function ScoringPromptSheet({
   visible,
   kind,
   innings,
+  battingRoles,bowlingRoles,
   battingSquad,
   bowlingSquad,
   busy,
@@ -51,6 +53,7 @@ export function ScoringPromptSheet({
   visible:boolean;
   kind:PendingSelectionKind;
   innings:Innings;
+  battingRoles?:Roles; bowlingRoles?:Roles;
   battingSquad:readonly string[];
   bowlingSquad:readonly string[];
   busy:boolean;
@@ -94,10 +97,10 @@ export function ScoringPromptSheet({
   },[innings.batters,lastFall]);
 
   const batterRows=useMemo(()=>{
-    const list=eligibleIncomingBatters(innings,battingSquad);
+    const list=eligibleIncomingBatters(innings,battingSquad).sort((a,b)=>priority(battingRoles,a.name,'batter')-priority(battingRoles,b.name,'batter'));
     const q=query.trim().toLocaleLowerCase();
     return q?list.filter(item=>item.name.toLocaleLowerCase().includes(q)):list;
-  },[innings,battingSquad,query]);
+  },[innings,battingSquad,battingRoles,query]);
 
   const bowlerRows=useMemo(()=>{
     const stats=new Map<string,Bowler>();
@@ -119,10 +122,10 @@ export function ScoringPromptSheet({
       });
     }
     // Eligible bowlers first, previous-over bowler disabled at the bottom.
-    combined.sort((a,b)=>Number(a.blocked)-Number(b.blocked)||a.name.localeCompare(b.name));
+    combined.sort((a,b)=>Number(a.blocked)-Number(b.blocked)||priority(bowlingRoles,a.name,'bowler')-priority(bowlingRoles,b.name,'bowler')||a.name.localeCompare(b.name));
     const q=query.trim().toLocaleLowerCase();
     return q?combined.filter(item=>item.name.toLocaleLowerCase().includes(q)):combined;
-  },[innings.bowlers,innings.lastBowler,bowlingSquad,query]);
+  },[innings.bowlers,innings.lastBowler,bowlingSquad,bowlingRoles,query]);
 
   async function pick(name:string){
     const clean=name.trim();
@@ -392,7 +395,7 @@ export function ScoringPromptSheet({
                       {item.name}
                     </Text>
                     <Text style={{fontSize:11.5,fontWeight:'600',color:item.returning?palette.accent:palette.sub}}>
-                      {item.returning?`Retired hurt · Return (${item.runs??0} off ${item.balls??0})`:'Available to bat'}
+                      {item.returning?`Retired hurt · Return (${item.runs??0} off ${item.balls??0})`:battingRoles?.[item.name]??'Available to bat'}
                     </Text>
                   </View>
                   <Ionicons name="chevron-forward" size={18} color={palette.accent}/>
@@ -455,7 +458,7 @@ export function ScoringPromptSheet({
                         {item.name}
                       </Text>
                       <Text style={{fontSize:11,fontWeight:'600',color:item.blocked?palette.pink:palette.sub}}>
-                        {item.blocked?'Bowled previous over':'O - R - W - Econ'}
+                        {item.blocked?'Bowled previous over':bowlingRoles?.[item.name]??'O - R - W - Econ'}
                       </Text>
                     </View>
                     <Text style={{fontSize:12,fontWeight:'800',color:palette.ink,fontVariant:['tabular-nums']}}>

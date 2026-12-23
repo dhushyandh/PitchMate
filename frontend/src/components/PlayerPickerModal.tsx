@@ -1,3 +1,4 @@
+import {priority,type Roles} from '../../../shared/cricket/order';
 import {useCallback,useMemo,useState} from 'react';
 import {Animated,FlatList,KeyboardAvoidingView,Modal,PanResponder,Platform,Pressable,Text,TextInput,View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -9,6 +10,7 @@ type PlayerPickerProps = {
   label: string;
   value: string;
   onChange: (name: string) => void;
+  roles?:Roles;
   names: string[];
   mode: 'batter' | 'bowler';
   bowlers?: Bowler[];
@@ -21,7 +23,7 @@ export function PlayerPickerField({
   label,
   value,
   onChange,
-  names,
+  names,roles,
   mode,
   bowlers = [],
   lastBowler = null,
@@ -93,12 +95,14 @@ export function PlayerPickerField({
       .sort((a, b) => {
         if (a.isLast !== b.isLast) return a.isLast ? 1 : -1;
         if (a.excluded !== b.excluded) return a.excluded ? 1 : -1;
+        const rank=priority(roles,a.name,mode)-priority(roles,b.name,mode);
+        if(rank)return rank;
         if (mode === 'bowler' && (a.stats || b.stats)) {
           return (b.stats?.balls ?? -1) - (a.stats?.balls ?? -1) || a.name.localeCompare(b.name);
         }
         return a.name.localeCompare(b.name);
       });
-  }, [names, bowlers, bowlerMap, query, mode, lastKey, excludeSet]);
+  }, [roles,names, bowlers, bowlerMap, query, mode, lastKey, excludeSet]);
 
   const selectedStats = value ? bowlerMap.get(value.trim().toLocaleLowerCase()) : undefined;
   const trimmedQuery = query.trim();

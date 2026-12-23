@@ -1,3 +1,5 @@
+import {snapshot,transition,visibleTournament,check,type Stored,type openSchema,type applySchema,type controlSchema} from './control.ts';
+import type {Cricket} from '../players/service.ts';
 import {createHmac,randomBytes,randomUUID,timingSafeEqual} from 'node:crypto';
 import {z} from 'zod';
 import {ApiError} from '../matches/service.ts';
@@ -14,6 +16,8 @@ export type SlotRow=SlotHead&{match:Match|null};
 export type LiveBundle={meta:LiveMeta;slots:SlotHead[]};
 export type Change={id:string;revision:number;key?:string;version?:number;slot?:SlotRow;tournament?:Tournament;published?:boolean;bump:boolean;delta?:{actor:string;event?:Event;undo?:string}};
 export interface LiveRepository{
+ schedule?(id:string,revision:number,t:Tournament,keys:string[]):Promise<boolean>;
+ discover?(offset:number):Promise<import('../../../../shared/live-tournament/types.ts').Listing[]>;
  meta(id:string):Promise<LiveMeta|null>;
  bundle(id:string):Promise<LiveBundle|null>;
  slot(id:string,key:string):Promise<SlotRow|null>;
@@ -22,11 +26,11 @@ export interface LiveRepository{
  create(meta:LiveMeta,slots:SlotRow[]):Promise<boolean>;
  change(change:Change):Promise<boolean>;
 }
-export const publishSchema=z.object({tournament:tournamentSchema,matches:z.array(localMatchSchema).max(124)}).strict();
-export const fixtureKeySchema=z.string().regex(/^(?:L|K)\d{1,2}-\d{1,2}$|^(?:F1|Q[12]|E1)$/);
+export const publishSchema=z.object({listed:z.boolean().optional(),tournament:tournamentSchema,matches:z.array(localMatchSchema).max(124)}).strict();
+export const fixtureKeySchema=z.string().regex(/^(?:L|K)\d{1,2}-\d{1,2}$|^(?:F1|S[12]|Q[12]|E1)$/);
 export const liveEventSchema=z.object({version:versionSchema,eventId:idSchema,command:commandSchema}).strict();
 export const liveUndoSchema=z.object({version:versionSchema,targetEventId:idSchema}).strict();
-export const liveStartSchema=z.object({version:versionSchema,battingFirst:sideSchema}).strict();
+export const liveStartSchema=z.object({version:versionSchema,lineups:z.record(idSchema,z.array(z.string().max(100)).length(11)).optional(),battingFirst:sideSchema}).strict();
 export const liveJoinSchema=z.object({code:z.string().trim().regex(/^[0-9a-f]{16}$/i)}).strict();
 export const liveVisibilitySchema=z.object({revision:versionSchema,published:z.boolean()}).strict();
 export const liveEditSchema=z.discriminatedUnion('kind',[
@@ -45,20 +49,22 @@ function getView(b:LiveBundle,leaders=true){
  const scores=new Map(b.slots.filter(s=>s.config&&s.summary).map(s=>[s.config!.id,s.summary!] as const));
  return {matches,view:tournamentView(b.meta.tournament,matches,leaders,scores)};
 }
+const running=(t:Tournament)=>!t.archived&&(!t.phase||t.phase==='live');
 const eligible=(f:FixtureView)=>['ready','live','completed','tie-break'].includes(f.status);
 function isScorer(meta:LiveMeta,slot:SlotHead,user:string){return (slot.scorer_id??meta.owner_id)===user}
 function detail(b:LiveBundle,user:string):LiveTournamentDetail{
  const owner=b.meta.owner_id===user;
  assert(owner||b.slots.some(s=>s.scorer_id===user),404,'Tournament not found');
  const {view}=getView(b),slots=new Map(b.slots.map(s=>[s.key,s]));
- return {...view,id:b.meta.id,tournament:b.meta.tournament,public:b.meta.published,role:owner?'owner':'scorer',revision:b.meta.revision,fixtures:view.fixtures.map(f=>{
+ return {...view,id:b.meta.id,tournament:visibleTournament(b.meta.tournament,owner),public:b.meta.published,role:owner?'owner':'scorer',revision:b.meta.revision,fixtures:view.fixtures.map(f=>{
   const slot=slots.get(f.key)!;const {match,...rest}=f;
-  return {...rest,started:!!match,assigned:!!slot.scorer_id,pendingInvite:!!slot.invite_hash&&Date.parse(slot.invite_expires??'')>Date.now(),canScore:!b.meta.tournament.archived&&eligible(f)&&isScorer(b.meta,slot,user),version:slot.version}
+  return {...rest,started:!!match,assigned:!!slot.scorer_id,pendingInvite:!!slot.invite_hash&&Date.parse(slot.invite_expires??'')>Date.now(),canScore:running(b.meta.tournament)&&!f.reason&&eligible(f)&&isScorer(b.meta,slot,user),version:slot.version}
  })};
 }
 export class LiveTournaments{
  private repo:LiveRepository;private pepper:string;
- constructor(repo:LiveRepository,pepper:string){this.repo=repo;this.pepper=pepper}
+ private cricket?:Pick<Cricket,'team'>;
+ constructor(repo:LiveRepository,pepper:string,cricket?:Pick<Cricket,'team'>){this.cricket=cricket;this.repo=repo;this.pepper=pepper}
  private async bundle(id:string){const b=await this.repo.bundle(id);assert(b,404,'Tournament not found');return b}
  private owner(b:LiveBundle,user:string){assert(b.meta.owner_id===user,403,'Only the tournament organizer can do that.')}
  private async context(id:string,key:string,user:string,role:'owner'|'scorer'|'member'|'invite'){
@@ -75,17 +81,53 @@ export class LiveTournaments{
   const ok=await this.repo.change({id:b.meta.id,revision:b.meta.revision,...(slot?{key:slot.key,version:slot.version,slot}:{}),bump,tournament,published,delta});
   if(!ok)throw changed();
  }
+ async open(user:string,input:z.infer<typeof openSchema>){
+  const id=randomUUID(),t:Stored={...input,id,teams:[],rules:'eleven',playersPerSide:11,edits:{},createdAt:new Date().toISOString(),phase:'registration',listed:true,applications:[]};
+  const meta:LiveMeta={id,owner_id:user,tournament:t,published:true,source_id:id,revision:0};
+  if(!await this.repo.create(meta,[]))throw changed();
+  return detail({meta,slots:[]},user);
+ }
+ async discover(offset:number){
+  if(!this.repo.discover)throw new ApiError(503,'Discovery unavailable');
+  return this.repo.discover(offset);
+ }
+ async apply(id:string,user:string,p:z.infer<typeof applySchema>){
+  const b=await this.bundle(id),t:Stored=b.meta.tournament;
+  assert(b.meta.published&&t.phase==='registration'&&this.cricket,409,'Registration unavailable.');
+  const entry=await snapshot(this.cricket,user,p.team,p.players);
+  const entries=t.applications??[],prior=entries.find(e=>e.team.id===p.team);
+  check(!prior||prior.status==='rejected','Already registered or pending.');
+  check(prior||entries.length<64,'Application limit reached.');
+  const next:Stored={...t,applications:[...entries.filter(e=>e!==prior),entry]};
+  await this.change(b,undefined,true,next);
+  return {status:'pending'};
+ }
+ async applications(id:string,user:string){
+  const t:Stored=(await this.bundle(id)).meta.tournament;
+  return (t.applications??[]).filter(e=>e.owner===user).map(({team,status,reason})=>({team:team.name,status,reason}));
+ }
+ async manage(id:string,user:string,p:z.infer<typeof controlSchema>){
+  const b=await this.bundle(id);this.owner(b,user);
+  if(b.meta.revision!==p.revision)throw changed();
+  const next=await transition(b.meta.tournament,getView(b,false).view,p,this.cricket);
+  if(p.kind==='close'){
+   check(this.repo.schedule,'Schedule migration required.');
+   if(!await this.repo.schedule(id,p.revision,next,generateFixtures(next).map(f=>f.key)))throw changed();
+  }else await this.change(b,undefined,true,next);
+  return this.read(id,user);
+ }
  async list(user:string,offset:number){return this.repo.list(user,offset)}
- async publish(user:string,t:Tournament,matches:Match[]){
+ async publish(user:string,t:Tournament,matches:Match[],listed=false){
   const existing=await this.repo.findSource(user,t.id);if(existing)return detail(await this.bundle(existing),user);
-  assert(!t.archived,409,'Restore this local tournament before publishing.');
+  assert(!t.archived&&t.phase!=='cancelled',409,'Restore this local tournament before publishing.');
   try{validateTournament(t)}catch(e){throw new ApiError(400,e instanceof Error?e.message:'Invalid tournament')}
   const fixtures=generateFixtures(t),allowed=new Set(fixtures.map(f=>f.matchId));
   assert(new Set(matches.map(m=>m.config.id)).size===matches.length&&matches.every(m=>allowed.has(m.config.id)),400,'Invalid or duplicate fixture scorecard');
   for(const m of matches){assert(new Set(m.events.map(e=>e.id)).size===m.events.length,400,'Duplicate match event ID');try{derive(m)}catch{throw new ApiError(400,'Invalid recorded match history')}}
   const view=tournamentView(t,matches,false);assert(!view.needsReview&&view.fixtures.every(f=>!f.edit.tieWinnerId||f.score?.phase==='completed'&&f.score.result==='Match tied'&&f.teams.some(t=>t?.id===f.edit.tieWinnerId)),409,'Review conflicting local fixtures before publishing.');
   // A copied event keeps its original scoring history. It is an organizer-published, not verified, result.
-  const meta:LiveMeta={id:randomUUID(),owner_id:user,source_id:t.id,tournament:t,published:true,revision:0};
+  const copy:Stored={...t,listed};
+  const meta:LiveMeta={id:randomUUID(),owner_id:user,source_id:t.id,tournament:copy,published:true,revision:0};
   const slots=fixtures.map(f=>{const m=matches.find(x=>x.config.id===f.matchId);return {...blank(f.key),...(m?{match:m,config:m.config,summary:scoreSummary(derive(m))}:{})}});
   if(!await this.repo.create(meta,slots)){const id=await this.repo.findSource(user,t.id);assert(id,409,'Tournament could not be published.');return detail(await this.bundle(id),user)}
   return detail({meta,slots},user);
@@ -95,13 +137,13 @@ export class LiveTournaments{
  async ensurePublic(id:string){const meta=await this.repo.meta(id);assert(meta?.published,404,'Tournament is not public');}
  async public(id:string):Promise<PublicTournament>{
   const b=await this.bundle(id);assert(b.meta.published,404,'Tournament is not public');const t=b.meta.tournament,{view}=getView(b);
-  return {name:t.name,format:t.format,overs:t.overs,squadCount:t.teams.length,completed:view.completed,total:view.total,finished:view.finished,champion:view.champion?.name,
-   fixtures:view.fixtures.map(f=>({key:f.key,round:f.roundLabel,status:f.status,teams:f.teams.map((x,n)=>x?.name??slotLabel(n===0?f.a:f.b)) as [string,string],winner:f.teams.find(x=>x?.id===f.winnerId)?.name,date:f.edit.date,time:f.edit.time,ground:f.edit.ground||t.ground,result:f.score?.result,score:f.score})),
+  return {phase:view.finished?'completed':t.phase??'live',name:t.name,format:t.format,overs:t.overs,squadCount:(t as Stored).applications?.filter(e=>e.status==='approved').length??t.teams.length,completed:view.completed,total:view.total,finished:view.finished,champion:view.champion?.name,
+   fixtures:view.fixtures.map(f=>({key:f.key,round:f.roundLabel,status:f.status,teams:f.teams.map((x,n)=>x?.name??slotLabel(n===0?f.a:f.b)) as [string,string],winner:f.teams.find(x=>x?.id===f.winnerId)?.name,date:f.edit.date,time:f.edit.time,ground:f.edit.ground||t.ground,result:f.reason?.startsWith('Walkover')?f.reason:f.score?.result,score:f.score})),
    table:view.table.map(({team,seed,...r})=>{void seed;return {...r,teamName:team.name}}),leaders:view.leaders.map(({team,key,...r})=>{void key;return {...r,team:team.name}})};
  }
  private hash(id:string,key:string,code:string){return createHmac('sha256',this.pepper).update('live-tournament:'+id+':'+key+':'+code.toUpperCase()).digest('hex')}
  async invite(id:string,key:string,user:string):Promise<FixtureInvite>{
-  const {b,f,slot}=await this.context(id,key,user,'owner');assert(!b.meta.tournament.archived&&['ready','live','waiting'].includes(f.status),409,'Fixture is not accepting a scorer.');
+  const {b,f,slot}=await this.context(id,key,user,'owner');assert(b.meta.tournament.phase!=='cancelled'&&!b.meta.tournament.archived&&['ready','live','waiting'].includes(f.status),409,'Fixture is not accepting a scorer.');
   const code=randomBytes(8).toString('hex').toUpperCase(),expiresAt=new Date(Date.now()+86400000).toISOString();
   await this.change(b,{...slot,invite_hash:this.hash(id,key,code),invite_expires:expiresAt},false);
   return {id,fixture:key,code,expiresAt};
@@ -109,13 +151,13 @@ export class LiveTournaments{
  async join(id:string,key:string,user:string,code:string){
   const {b,f,slot}=await this.context(id,key,user,'invite');
   const hash=this.hash(id,key,code),valid=slot.invite_hash&&slot.invite_expires&&Date.parse(slot.invite_expires)>Date.now()&&timingSafeEqual(Buffer.from(slot.invite_hash,'hex'),Buffer.from(hash,'hex'));
-  assert(valid&&!b.meta.tournament.archived&&['ready','live','waiting'].includes(f.status),404,'Invalid or expired fixture invite');
+  assert(valid&&b.meta.tournament.phase!=='cancelled'&&!b.meta.tournament.archived&&['ready','live','waiting'].includes(f.status),404,'Invalid or expired fixture invite');
   assert(user!==b.meta.owner_id,409,'The organizer already has access.');await this.change(b,{...slot,scorer_id:user,invite_hash:null,invite_expires:null},false);return this.read(id,user)
  }
  async revoke(id:string,key:string,user:string){const {b,slot}=await this.context(id,key,user,'owner');await this.change(b,{...slot,scorer_id:null,invite_hash:null,invite_expires:null},false);return this.read(id,user)}
  async configure(id:string,key:string,user:string,p:z.infer<typeof liveEditSchema>){
   const {b,matches,view,f,slot}=await this.context(id,key,user,'owner');assert(slot.version===p.version,409,'Fixture changed. Refresh.');
-  assert(!b.meta.tournament.archived,409,'Tournament archived.');
+  assert(!b.meta.tournament.archived&&b.meta.tournament.phase!=='cancelled'&&(p.kind==='schedule'||running(b.meta.tournament)),409,'Tournament is not editable.');
   let patch:FixtureEdit;
   if(p.kind==='schedule'){assert(!slot.match?.events.length&&!['completed','bye','no-result'].includes(f.status),409,'Fixture is not editable');patch={date:p.date||undefined,time:p.time||undefined,ground:p.ground||undefined};if(slot.match){slot.match={...slot.match,config:{...slot.match.config,ground:p.ground||b.meta.tournament.ground}};slot.config=slot.match.config}}
   else if(p.kind==='no-result'){assert(f.stage==='league'&&['ready','live'].includes(f.status),409,'Fixture is not eligible for no result');patch={noResult:true}}
@@ -124,12 +166,12 @@ export class LiveTournaments{
   let next:Tournament;try{next=updateFixture(b.meta.tournament,matches,key,patch,view)}catch(e){throw new ApiError(400,e instanceof Error?e.message:'Invalid fixture update')}
   await this.change(b,slot,true,next);return this.read(id,user)
  }
- async start(id:string,key:string,user:string,version:number,battingFirst:Side){
+ async start(id:string,key:string,user:string,version:number,battingFirst:Side,lineups?:Record<string,string[]>){
   const {b,matches,view,f,slot}=await this.context(id,key,user,'scorer');
-  assert(!b.meta.tournament.archived&&eligible(f),409,'Fixture is not ready');
+  assert(running(b.meta.tournament)&&!f.reason&&eligible(f),409,'Fixture is not ready');
   if(slot.match)return this.match(id,key,user);
   assert(slot.version===version&&f.status==='ready',409,'Fixture changed. Refresh.');
-  let match:Match;try{match=createFixtureMatch(b.meta.tournament,matches,key,battingFirst,new Date().toISOString(),view)}catch(e){throw new ApiError(400,e instanceof Error?e.message:'Invalid match')}
+  let match:Match;try{match=createFixtureMatch(b.meta.tournament,matches,key,battingFirst,new Date().toISOString(),view,lineups)}catch(e){throw new ApiError(400,e instanceof Error?e.message:'Invalid match')}
   await this.change(b,{...slot,match,config:match.config,summary:scoreSummary(derive(match))},true);return this.match(id,key,user)
  }
  // Fast path: ordinary scoring and scorecard polling read only one fixture and
@@ -139,7 +181,7 @@ export class LiveTournaments{
   assert(meta&&slot,404,'Fixture not found');
   assert(write?isScorer(meta,slot,user):meta.owner_id===user||slot.scorer_id===user,write?403:404,write?'You do not have scoring access for this fixture.':'Fixture not found');
   assert(slot.match&&slot.summary,404,'Fixture has not started');
-  const blocked=!!meta.tournament.archived||!!meta.tournament.edits[key]?.noResult;
+  const blocked=!running(meta.tournament)||slot.match.config.teams.some(team=>meta.tournament.excluded?.includes(team.id))||!!meta.tournament.edits[key]?.noResult;
   return {meta,slot:{...slot,match:slot.match,summary:slot.summary},blocked};
  }
  async match(id:string,key:string,user:string):Promise<LiveMatch>{
@@ -160,7 +202,7 @@ export class LiveTournaments{
   return this.match(id,key,user)
  }
  async undo(id:string,key:string,user:string,p:{version:number;targetEventId:string}){
-  const {b,view,f,slot}=await this.context(id,key,user,'scorer');assert(slot.match&&eligible(f)&&!b.meta.tournament.archived&&!f.edit.tieWinnerId&&!hasDependentMatch(view,key),409,'Fixture correction is locked');
+  const {b,view,f,slot}=await this.context(id,key,user,'scorer');assert(slot.match&&eligible(f)&&!f.reason&&running(b.meta.tournament)&&!f.edit.tieWinnerId&&!hasDependentMatch(view,key),409,'Fixture correction is locked');
   assert(slot.version===p.version&&slot.match.events.at(-1)?.id===p.targetEventId,409,'Last action changed. Refresh.');
   const match=undo(slot.match);await this.change(b,{...slot,match,summary:scoreSummary(derive(match))},f.status==='completed'||f.status==='tie-break',undefined,undefined,{actor:user,undo:p.targetEventId});return this.match(id,key,user)
  }

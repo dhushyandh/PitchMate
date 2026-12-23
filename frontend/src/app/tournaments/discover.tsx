@@ -1,0 +1,69 @@
+import {useState} from 'react';
+import {Linking,View} from 'react-native';
+import {router} from 'expo-router';
+import {Action,Back,Body,Card,Chip,Heading,Screen} from '../../components/ui';
+import {api,useCloud} from '../../lib/cloud';
+import {useClubTeams} from '../../lib/cricket';
+import {livePath,spectatorLink,useLiveResource} from '../../lib/live-tournament';
+import {formatLabel} from '../../../../shared/tournament/index';
+import type {Listing} from '../../../../shared/live-tournament/types';
+import type {ClubTeamDetail} from '../../../../shared/cricket/types';
+
+export default function Discover(){
+ const [offset,setOffset]=useState(0);
+ const {session}=useCloud();
+ return <Page key={offset+':'+session?.user.id} token={session?.access_token} offset={offset} move={setOffset}/>;
+}
+function Page({offset,move,token}:{offset:number;move:(n:number)=>void;token?:string}){
+ const list=useLiveResource<Listing[]>('/public/tournaments?offset='+offset,'',20000);
+ const [picked,pick]=useState('');
+ return <Screen><Back title="Discover tournaments"/>
+  <Body muted>Watch without signing in. Registered team owners can enter an open competition.</Body>
+  {list.error?<Card><Body>{list.error}</Body><Action label="Retry" onPress={()=>void list.refresh()}/></Card>:null}
+  {list.loading&&<Body>Loading tournaments…</Body>}
+  {list.value?.length===0&&<Body>No public tournaments here yet.</Body>}
+  {list.value?.map(t=><Card key={t.id} style={{gap:10}}>
+   <Body muted>{t.phase.toUpperCase()} · {t.count} teams</Body>
+   <Heading>{t.name}</Heading>
+   <Body>{formatLabel(t.format)} · {t.overs} overs{t.ground?' · '+t.ground:''}</Body>
+   <Action secondary label="Watch scores and standings" onPress={()=>void Linking.openURL(spectatorLink(t.id))}/>
+   {t.phase==='registration'&&<Action label={picked===t.id?'Close entry':token?'Register team / check entry':'Sign in to register'} onPress={()=>token?pick(picked===t.id?'':t.id):router.push('/(tabs)/profile')}/>}
+   {token&&picked===t.id&&t.phase==='registration'&&<Entry token={token} id={t.id}/>}
+  </Card>)}
+  {offset>0&&<Action secondary label="Previous page" onPress={()=>move(offset-25)}/>}
+  {list.value?.length===25&&<Action secondary label="More tournaments" onPress={()=>move(offset+25)}/>}
+ </Screen>;
+}
+function Entry({token,id}:{token:string;id:string}){
+ const clubs=useClubTeams(),owned=clubs.teams.filter(t=>t.isOwner);
+ const entries=useLiveResource<{team:string;status:string;reason?:string}[]>(livePath(id)+'/applications',token);
+ const [team,setTeam]=useState<ClubTeamDetail>(),[ids,select]=useState<string[]>([]),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ async function act(teamId?:string){
+  if(busy)return;setBusy(true);setError('');
+  try{
+   if(teamId){
+    const next=await api<ClubTeamDetail>('/cricket/teams/'+encodeURIComponent(teamId),{token});
+    setTeam(next);select([]);
+   }else{
+    await api(livePath(id)+'/apply',{token,method:'POST',body:{team:team?.id,players:ids}});
+    setTeam(undefined);await entries.refresh();
+   }
+  }catch(e){setError(String(e))}finally{setBusy(false)}
+ }
+ return <View style={{gap:10}}>
+  {entries.value?.map((x,i)=><Body key={i}>{x.team} · {x.status} {x.reason}</Body>)}
+  {!clubs.loading&&!owned.length&&<Body>Create or manage a registered team from Teams first.</Body>}
+  {owned.map(t=><Action secondary key={t.id} label={t.name} disabled={busy} onPress={()=>void act(t.id)}/>)}
+  {team&&<>
+   <Body>Choose 11 starters, including captain and keeper, then up to 4 reserves. Selected {ids.length}/15</Body>
+   <View style={{flexDirection:'row',flexWrap:'wrap',gap:7}}>
+    {team.members?.map(m=>{
+     const pos=ids.indexOf(m.id);
+     return <Chip key={m.id} selected={pos>=0} label={(pos<0?'':pos<11?(pos+1)+' · ':'Reserve · ')+m.scoreName+(team.captain===m.scoreName?' C':'')+(team.keeper===m.scoreName?' WK':'')} onPress={()=>{if(!busy)select(xs=>xs.includes(m.id)?xs.filter(x=>x!==m.id):xs.length<15?[...xs,m.id]:xs)}}/>;
+    })}
+   </View>
+   <Action label="Submit for approval" disabled={busy||ids.length<11} onPress={()=>void act()}/>
+  </>}
+  {!!(error||clubs.error||entries.error)&&<Body>{error||clubs.error||entries.error}</Body>}
+ </View>;
+}

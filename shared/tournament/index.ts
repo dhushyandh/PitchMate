@@ -1,8 +1,12 @@
 import {derive,validateConfig,winnerSide,type Match,type MatchConfig,type Side,type Team,type ScoreState,type Innings} from '../scoring-engine/index.ts';
 
-export type Format='league'|'league-final'|'league-playoffs'|'knockout';
+export type Format='league'|'league-final'|'league-playoffs'|'league-semis'|'knockout';
 export type FixtureEdit={date?:string;time?:string;ground?:string;noResult?:true;tieWinnerId?:string};
-export type Tournament={id:string;name:string;format:Format;teams:Team[];overs:number;playersPerSide:number;ground:string;createdAt:string;edits:Record<string,FixtureEdit>;archived?:true};
+export type Phase='registration'|'scheduled'|'live'|'paused'|'cancelled';
+export type Tournament={
+ phase?:Phase; rules?:'eleven'; excluded?:string[]; bracketSeeds?:string[];
+ history?:{action:string;reason:string;at:string}[];
+ id:string;name:string;format:Format;teams:Team[];overs:number;playersPerSide:number;ground:string;createdAt:string;edits:Record<string,FixtureEdit>;archived?:true};
 type Slot={teamId:string}|{winnerOf:string}|{loserOf:string}|{rank:1|2|3|4}|null;
 export function slotLabel(slot:Slot){
  if(!slot)return 'Bye';
@@ -14,13 +18,13 @@ export function slotLabel(slot:Slot){
 export type Fixture={key:string;matchId:string;stage:'league'|'knockout'|'final';round:number;roundLabel:string;a:Slot;b:Slot};
 export type FixtureStatus='waiting'|'ready'|'live'|'completed'|'no-result'|'bye'|'tie-break'|'review';
 export type FixtureView=Fixture&{teams:[Team|undefined,Team|undefined];status:FixtureStatus;winnerId?:string;match?:Match;score?:ScoreState;edit:FixtureEdit;reason?:string};
-export type Standing={team:Team;played:number;wins:number;losses:number;ties:number;noResults:number;points:number;nrr:number|null;runsFor:number;runsAgainst:number;ballsFor:number;ballsAgainst:number;nrrIncomplete:boolean;seed:number};
+export type Standing={disqualified?:boolean;team:Team;played:number;wins:number;losses:number;ties:number;noResults:number;points:number;nrr:number|null;runsFor:number;runsAgainst:number;ballsFor:number;ballsAgainst:number;nrrIncomplete:boolean;seed:number};
 export type Leader={key:string;team:Team;name:string;matches:number;runs:number;balls:number;highScore:number;fours:number;sixes:number;wickets:number;bowledBalls:number;conceded:number;batted:boolean;bowled:boolean};
 export type TournamentView={fixtures:FixtureView[];table:Standing[];leaders:Leader[];completed:number;total:number;champion?:Team;finished:boolean;needsReview:boolean};
 
 const fail=(condition:unknown,message:string)=>{if(!condition)throw new Error(message)};
 const norm=(s:string)=>s.trim().toLocaleLowerCase();
-export const formatLabel=(format:Format)=>format==='knockout'?'Knockout':format==='league-final'?'League + final':format==='league-playoffs'?'League + playoffs':'League';
+export const formatLabel=(format:Format)=>format==='knockout'?'Knockout':format==='league-final'?'League + final':format==='league-playoffs'?'League + playoffs':format==='league-semis'?'League + semi-finals':'League';
 export const nrrText=(n:number|null)=>n===null?'—':(n>=0?'+':'')+n.toFixed(3);
 export const matchIdFor=(tournamentId:string,key:string)=>'tour-'+tournamentId+'-'+key;
 export function validSchedule(edit:FixtureEdit){
@@ -36,8 +40,12 @@ export function validSchedule(edit:FixtureEdit){
 export function validateTournament(t:Tournament){
  fail(/^[A-Za-z0-9_-]{1,64}$/.test(t.id),'Invalid tournament ID.');
  fail(t.name.trim()&&t.name.length<=70,'Enter a tournament name (up to 70 characters).');
- fail(['league','league-final','league-playoffs','knockout'].includes(t.format),'Choose a valid tournament format.');
- fail(t.format!=='league-playoffs'||t.teams.length>=4,'Select at least 4 squads for playoffs.');
+ fail(['league','league-final','league-playoffs','league-semis','knockout'].includes(t.format),'Choose a valid tournament format.');
+ fail(!['league-playoffs','league-semis'].includes(t.format)||t.teams.length>=4,'Select at least 4 squads for playoffs.');
+ if(t.rules==='eleven'){
+  fail(t.playersPerSide===11,'Use 11 players per side.');
+  for(const team of t.teams)fail(team.players.length>=11&&team.players.length<=15&&new Set(team.players.map(norm)).size===team.players.length,team.name+' needs 11–15 distinct players.');
+ }
  fail(t.teams.length>=2&&t.teams.length<=16,'Choose between 2 and 16 squads.');
  fail(new Set(t.teams.map(x=>x.id)).size===t.teams.length,'Choose different squads.');
  fail(new Set(t.teams.map(x=>norm(x.name))).size===t.teams.length,'Squad names must be different.');
@@ -46,6 +54,8 @@ export function validateTournament(t:Tournament){
  fail(Number.isInteger(t.playersPerSide)&&t.playersPerSide>=2&&t.playersPerSide<=30,'Players per side must be between 2 and 30.');
  fail(t.ground.length<=150,'Venue must be at most 150 characters.');
  fail(typeof t.createdAt==='string'&&t.createdAt.length<=40,'Invalid tournament creation date.');
+ if(t.excluded)fail(new Set(t.excluded).size===t.excluded.length&&t.excluded.length<t.teams.length&&t.excluded.every(id=>t.teams.some(team=>team.id===id)),'Invalid disqualification list.');
+ if(t.bracketSeeds)fail(new Set(t.bracketSeeds).size===t.bracketSeeds.length&&t.bracketSeeds.every(id=>t.teams.some(team=>team.id===id)),'Invalid bracket seeds.');
  const fixtures=new Map(generateFixtures(t).map(f=>[f.key,f]));
  for(const [key,edit] of Object.entries(t.edits)){
   const fixture=fixtures.get(key);fail(fixture,'Invalid fixture.');
@@ -57,6 +67,7 @@ export function validateTournament(t:Tournament){
 function make(t:Tournament,key:string,stage:Fixture['stage'],round:number,roundLabel:string,a:Slot,b:Slot):Fixture{return {key,matchId:matchIdFor(t.id,key),stage,round,roundLabel,a,b}}
 function knockoutLabel(remaining:number){return remaining===2?'Final':remaining===4?'Semi-finals':remaining===8?'Quarter-finals':'Round of '+remaining}
 export function generateFixtures(t:Tournament):Fixture[]{
+ if(!t.teams.length)return [];
  if(t.format==='knockout'){
   let size=2;while(size<t.teams.length)size*=2;
   // Seeded bracket: high seeds receive available byes. No phantom match is scored.
@@ -75,6 +86,13 @@ export function generateFixtures(t:Tournament):Fixture[]{
  for(let r=1;r<ring.length;r++){
   for(let n=0;n<ring.length/2;n++){const a=ring[n],b=ring[ring.length-1-n];if(a&&b)out.push(make(t,'L'+r+'-'+(n+1),'league',r,'Round '+r,{teamId:a.id},{teamId:b.id}))}
   ring.splice(1,0,ring.pop()!);
+ }
+ if(t.format==='league-semis'){
+  out.push(
+   make(t,'S1','knockout',ring.length,'Semi-final 1',{rank:1},{rank:4}),
+   make(t,'S2','knockout',ring.length,'Semi-final 2',{rank:2},{rank:3}),
+   make(t,'F1','final',ring.length+1,'Final',{winnerOf:'S1'},{winnerOf:'S2'})
+  );
  }
  if(t.format==='league-playoffs'){
   const round=ring.length;
@@ -97,6 +115,7 @@ function rowsFor(t:Tournament,fixtures:FixtureView[]):Standing[]{
   rows.forEach(row=>row.played++);
   if(f.status==='no-result'){rows.forEach(row=>{row.noResults++;row.points++});continue}
   for(const row of rows){if(!f.winnerId){row.ties++;row.points++}else if(f.winnerId===row.team.id){row.wins++;row.points+=2}else row.losses++}
+  if(f.reason||!f.score)continue; // Administrative wins award points without synthetic runs or balls.
   const match=f.match!,state=f.score!;
   const first=state.innings.find(i=>i.batting===0),second=state.innings.find(i=>i.batting===1);
   if(!first||!second){rows.forEach(r=>r.nrrIncomplete=true);continue}
@@ -107,12 +126,27 @@ function rowsFor(t:Tournament,fixtures:FixtureView[]):Standing[]{
   rows[1].runsFor+=second.runs;rows[1].runsAgainst+=first.runs;rows[1].ballsFor+=b;rows[1].ballsAgainst+=a;
  }
  const table:Standing[]=[...map.values()].map(row=>({...row,nrr:!row.nrrIncomplete&&row.ballsFor&&row.ballsAgainst?6*row.runsFor/row.ballsFor-6*row.runsAgainst/row.ballsAgainst:null}));
- return table.sort((a,b)=>b.points-a.points||((b.nrr??-Infinity)-(a.nrr??-Infinity))||b.wins-a.wins||a.seed-b.seed);
+ const ranked:Standing[]=table.map(row=>t.excluded?.includes(row.team.id)?{...row,disqualified:true}:row);
+ const rate=(a:Standing,b:Standing)=>(b.nrr??-Infinity)-(a.nrr??-Infinity);
+ ranked.sort((a,b)=>Number(!!a.disqualified)-Number(!!b.disqualified)||b.points-a.points||
+  (t.rules==='eleven'?b.wins-a.wins||rate(a,b):rate(a,b)||b.wins-a.wins)||a.seed-b.seed);
+ // Head-to-head points within each tied group, then published seed order.
+ if(t.rules==='eleven')for(let start=0,end=0;start<ranked.length;start=end){
+  const a=ranked[start];end=start+1;
+  while(end<ranked.length&&ranked[end].disqualified===a.disqualified&&ranked[end].points===a.points&&ranked[end].wins===a.wins&&ranked[end].nrr===a.nrr)end++;
+  if(end===start+1)continue;
+  const group=ranked.slice(start,end),pts=new Map(group.map(x=>[x.team.id,0]));
+  for(const f of fixtures)if(f.stage==='league'&&['completed','no-result'].includes(f.status)&&f.teams.every(x=>x&&pts.has(x.id))){
+   for(const x of f.teams)if(x)pts.set(x.id,pts.get(x.id)!+(!f.winnerId?1:f.winnerId===x.id?2:0));
+  }
+  ranked.splice(start,group.length,...group.sort((x,y)=>pts.get(y.team.id)!-pts.get(x.team.id)!||x.seed-y.seed));
+ }
+ return ranked;
 }
 function leadersFor(fixtures:FixtureView[]):Leader[]{
  const leaders=new Map<string,Leader>();
  for(const f of fixtures){
-  if((f.status!=='completed'&&f.status!=='tie-break')||!f.match||!f.score)continue;
+  if(f.reason||(f.status!=='completed'&&f.status!=='tie-break')||!f.match||!f.score)continue;
   const counted=new Set<string>();
   function player(team:Team,name:string){const key=JSON.stringify([team.id,norm(name)]);let p=leaders.get(key);if(!p){p={key,team,name,matches:0,runs:0,balls:0,highScore:0,fours:0,sixes:0,wickets:0,bowledBalls:0,conceded:0,batted:false,bowled:false};leaders.set(key,p)}if(!counted.has(key)){p.matches++;counted.add(key)}return p}
   for(const i of f.score.innings){const batting=f.teams[i.batting]!,bowling=f.teams[1-i.batting]!;
@@ -129,12 +163,13 @@ export function tournamentView(t:Tournament,matches:readonly Match[],includeLead
  const resolve=(slot:Slot):string|null|undefined=>{
   if(slot===null)return null;
   if('teamId' in slot)return slot.teamId;
-  if('winnerOf' in slot)return byFixture.get(slot.winnerOf)?.winnerId;
+  if('winnerOf' in slot){const prior=byFixture.get(slot.winnerOf);return prior?.winnerId??(prior&&done(prior)?null:undefined)}
   if('loserOf' in slot){
    const source=byFixture.get(slot.loserOf);
-   return source?.winnerId?source.teams.find(team=>team?.id!==source.winnerId)?.id:undefined;
+   if(!source||!done(source))return undefined;
+   return source.teams.find(team=>team&&team.id!==source.winnerId&&!t.excluded?.includes(team.id))?.id??null;
   }
-  return views.filter(f=>f.stage==='league').every(done)?table[slot.rank-1]?.team.id:undefined;
+  return views.filter(f=>f.stage==='league').every(done)?(t.bracketSeeds?.[slot.rank-1]??table.filter(r=>!r.disqualified)[slot.rank-1]?.team.id??null):undefined;
  };
  for(const fixture of generateFixtures(t)){
   if(fixture.stage!=='league'&&t.format!=='knockout'&&!table.length)table=rowsFor(t,views);
@@ -146,7 +181,7 @@ export function tournamentView(t:Tournament,matches:readonly Match[],includeLead
   else if(!teams[0]||!teams[1]||a===b)view={...view,status:'review',reason:'Invalid fixture teams.'};
   else if(match){
    const cfg=match.config;
-   if(cfg.teams[0].id!==a||cfg.teams[1].id!==b||cfg.overs!==t.overs||cfg.playersPerSide!==t.playersPerSide||cfg.initialTarget!==undefined||cfg.battingOnly){
+   if((t.rules==='eleven'&&(!cfg.lockedXI||cfg.teams.some((team,n)=>team.players.some(p=>!teams[n]?.players.includes(p)))))||cfg.teams[0].id!==a||cfg.teams[1].id!==b||cfg.overs!==t.overs||cfg.playersPerSide!==t.playersPerSide||cfg.initialTarget!==undefined||cfg.battingOnly){
     view={...view,status:'review',reason:'Fixture teams or match rules no longer match.'};
    }else try{
     const score=authoritativeScores?.get(match.config.id)??derive(match);
@@ -160,20 +195,31 @@ export function tournamentView(t:Tournament,matches:readonly Match[],includeLead
     }else view={...view,score,status:score.phase==='setup'?'ready':'live'};
    }catch{view={...view,status:'review',reason:'The linked match history needs review.'}}
   }else view={...view,status:edit.noResult?'no-result':'ready'};
+  if(['ready','live','tie-break','bye'].includes(view.status)&&teams.some(x=>x&&t.excluded?.includes(x.id))){
+   const winner=teams.find(x=>x&&!t.excluded?.includes(x.id));
+   view={...view,status:winner?'completed':fixture.stage==='league'?'no-result':'bye',winnerId:winner?.id,reason:winner?'Walkover · '+winner.name:'No eligible team'};
+  }
   views.push(view);byFixture.set(view.key,view);
  }
  if(t.format==='league')table=rowsFor(t,views);
  const total=views.filter(f=>f.status!=='bye').length,completed=views.filter(f=>f.status!=='bye'&&done(f)).length;
- const finished=views.every(done);
+ const finished=t.phase!=='cancelled'&&views.length>0&&views.every(done);
  const champion=finished?(t.format==='league'?table[0]?.team:byTeam.get(views.at(-1)?.winnerId??'')):undefined;
  return {fixtures:views,table,leaders:includeLeaders?leadersFor(views):[],completed,total,finished,champion,needsReview:views.some(f=>f.status==='review')};
 }
-export function createFixtureMatch(t:Tournament,allMatches:readonly Match[],key:string,battingFirst:Side,createdAt:string,view?:TournamentView):Match{
+export function createFixtureMatch(t:Tournament,allMatches:readonly Match[],key:string,battingFirst:Side,createdAt:string,view?:TournamentView,lineups?:Record<string,string[]>):Match{
+ if(t.phase&&t.phase!=='live')throw new Error('Tournament is not live.');
  if(t.archived)throw new Error('Restore this tournament before scoring.');
  const f=(view??tournamentView(t,allMatches,false)).fixtures.find(x=>x.key===key);
  if(!f||f.status!=='ready'||!f.teams[0]||!f.teams[1])throw new Error('This fixture is not ready to score.');
  if(f.match)return f.match;
- const cfg:MatchConfig={id:f.matchId,teams:[f.teams[0],f.teams[1]],overs:t.overs,playersPerSide:t.playersPerSide,battingFirst,ground:f.edit.ground??t.ground,createdAt};
+ const lineup=(team:Team)=>{
+  if(t.rules!=='eleven')return team;
+  const players=lineups?.[team.id]??team.players.slice(0,11);
+  fail(players.length===11&&new Set(players).size===11&&players.every(p=>team.players.includes(p)),'Select 11 different squad members for '+team.name+'.');
+  return {...team,players};
+ };
+ const cfg:MatchConfig={...(t.rules==='eleven'?{lockedXI:true as const}:{}),id:f.matchId,teams:[lineup(f.teams[0]),lineup(f.teams[1])],overs:t.overs,playersPerSide:t.playersPerSide,battingFirst,ground:f.edit.ground??t.ground,createdAt};
  validateConfig(cfg);
  return {config:cfg,events:[]};
 }
@@ -181,6 +227,7 @@ export function updateFixture(t:Tournament,matches:readonly Match[],key:string,p
  const state=view??tournamentView(t,matches,false);
  const current=state.fixtures.find(f=>f.key===key);
  if(!current)throw new Error('Fixture not found.');
+ if(t.phase==='cancelled'||(t.phase==='paused'&&('noResult' in patch||'tieWinnerId' in patch)))throw new Error('Tournament is '+t.phase+'.');
  const next={...t,edits:{...t.edits,[key]:{...current.edit,...patch}}};
  validateTournament(next);
  const edit=next.edits[key];
@@ -212,6 +259,8 @@ export function fixtureAccess(tournaments:readonly Tournament[],matches:readonly
  const t=tournaments.find(x=>matchId.startsWith('tour-'+x.id+'-'));
  if(!t)return {blocked:false,undoBlocked:false,reason:undefined};
  const view=tournamentView(t,matches,false),fixture=view.fixtures.find(x=>x.matchId===matchId);
+ if(t.phase&&t.phase!=='live')return {blocked:true,undoBlocked:true,reason:'Tournament is '+t.phase+'.'};
+ if(fixture?.reason)return {blocked:true,undoBlocked:true,reason:fixture.reason};
  if(t.archived)return {blocked:true,undoBlocked:true,reason:'Restore the archived tournament to edit this scorecard.'};
  if(!fixture||!['ready','live','completed','tie-break'].includes(fixture.status))return {blocked:true,undoBlocked:true,reason:fixture?.reason??'This fixture is not available for scoring. Open Tournament to review it.'};
  const undoBlocked=!!fixture.edit.tieWinnerId||hasDependentMatch(view,fixture.key);

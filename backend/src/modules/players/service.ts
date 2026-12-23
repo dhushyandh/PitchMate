@@ -4,7 +4,7 @@ import {clubPrefix,type ClubTeam,type ClubTeamDetail,type CricketProfile,type Pl
 import {ApiError,type Row} from '../matches/service.ts';
 
 export type ClubRow={captain_id?:string|null;keeper_id?:string|null;id:string;name:string;owner_id:string};
-export type RosterMember={userId:string;displayName:string};
+export type RosterMember={role?:CricketProfile['role'];userId:string;displayName:string};
 export interface CricketRepository{
  profile(userId:string):Promise<CricketProfile|null>;
  saveProfile(userId:string,profile:CricketProfile):Promise<void>;
@@ -24,6 +24,10 @@ export interface CricketRepository{
 }
 const ensure=(ok:unknown,status:number,message:string):void=>{if(!ok)throw new ApiError(status,message)};
 const normalize=(s:string)=>s.trim().toLocaleLowerCase();
+function roleSnapshot(roster:(RosterMember&{scoreName:string})[]){
+ const roles=Object.fromEntries(roster.flatMap(m=>m.role?[[m.scoreName,m.role] as const]:[]));
+ return Object.keys(roles).length?{roles}:{};
+}
 export function rosterLabels(members:RosterMember[]){
  const used=new Set<string>();
  return [...members].sort((a,b)=>a.userId.localeCompare(b.userId)).map(m=>{
@@ -61,7 +65,7 @@ export class Cricket{
  async requireProfile(user:string){ensure(await this.repo.profile(user),409,'Save your cricket profile first.')}
  private async summary(row:ClubRow,user:string):Promise<ClubTeam>{
   const roster=rosterLabels(await this.repo.roster(row.id));
-  return {id:clubPrefix+row.id,name:row.name,players:roster.map(m=>m.scoreName),isOwner:row.owner_id===user,isMember:roster.some(m=>m.userId===user)};
+  return {id:clubPrefix+row.id,name:row.name,players:roster.map(m=>m.scoreName),...roleSnapshot(roster),isOwner:row.owner_id===user,isMember:roster.some(m=>m.userId===user)};
  }
  private async row(id:string){if(!/^club:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))throw new ApiError(400,'Invalid registered team');const r=await this.repo.getTeam(id.slice(clubPrefix.length));if(!r)throw new ApiError(404,'Team not found');return r}
  async profile(user:string):Promise<PlayerPage>{
@@ -75,7 +79,7 @@ export class Cricket{
   const isMember=roster.some(m=>m.userId===user),isOwner=row.owner_id===user;
   ensure(isMember,404,'Team not found');
   return {id,name:row.name,captain:roster.find(m=>m.userId===row.captain_id)?.scoreName,
-   keeper:roster.find(m=>m.userId===row.keeper_id)?.scoreName,players:roster.map(m=>m.scoreName),isOwner,isMember,...(isOwner?{members:roster.map(m=>({id:m.userId,scoreName:m.scoreName,isOwner:m.userId===row.owner_id}))}:{})};
+   keeper:roster.find(m=>m.userId===row.keeper_id)?.scoreName,players:roster.map(m=>m.scoreName),...roleSnapshot(roster),isOwner,isMember,...(isOwner?{members:roster.map(m=>({id:m.userId,scoreName:m.scoreName,isOwner:m.userId===row.owner_id}))}:{})};
  }
  async deleteTeam(user:string,id:string){
   const team=await this.row(id);
@@ -104,7 +108,7 @@ export class Cricket{
    const t=teams[s];if(!t.id.startsWith(clubPrefix))continue;
    const row=await this.row(t.id), roster=rosterLabels(await this.repo.roster(row.id));
    if(s===side)ensure(roster.some(m=>m.userId===user),403,'You must belong to the registered team you represent.');
-   teams[s]={id:t.id,name:row.name,players:roster.map(m=>m.scoreName),
+   teams[s]={id:t.id,name:row.name,players:roster.map(m=>m.scoreName),...roleSnapshot(roster),
     captain:roster.find(m=>m.userId===row.captain_id)?.scoreName,
     keeper:roster.find(m=>m.userId===row.keeper_id)?.scoreName};
    links.push(...roster.map(m=>({side:s,userId:m.userId,scoreName:m.scoreName})));

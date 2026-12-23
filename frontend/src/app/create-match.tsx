@@ -33,7 +33,7 @@ export default function CreateMatch(){
 
  function toTeam(found:Team|undefined,fallbackName:string):Team{
   if(!found)return {id:id(),name:fallbackName,players:[]};
-  const clean:Team={id:found.id,name:found.name,players:[...found.players]};
+  const clean:Team={roles:found.roles,id:found.id,name:found.name,players:[...found.players]};
   if(found.captain)clean.captain=found.captain;
   if(found.keeper)clean.keeper=found.keeper;
   return clean;

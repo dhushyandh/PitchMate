@@ -25,6 +25,12 @@ test('all migrations: career backfill, fixture CAS/undo, account cleanup and gra
  const career=async(user:string)=>(await db.query<{stats:{matches:number;runs:number;wickets:number}}>('SELECT public.read_player_career($1) AS stats',[user])).rows[0].stats;
  assert.equal((await career(a)).runs,10);assert.equal((await career(b)).wickets,1);
  await db.query('SELECT public.refresh_match_career($1)',['m']);assert.equal((await career(a)).matches,1);
+ const reg={id:'00000000-0000-4000-8000-000000000012',owner_id:a,source_id:'registered',published:true,tournament:{phase:'registration',teams:[]}};
+ assert.equal((await db.query<{ok:boolean}>('select public.create_live_tournament($1,$2) as ok',[reg,'[]'])).rows[0].ok,true);
+ const schedule=()=>db.query<{ok:boolean}>('select public.schedule_tournament($1,0,$2,$3) as ok',[reg.id,{phase:'scheduled'},'["S1","S2","F1"]']);
+ assert.equal((await schedule()).rows[0].ok,true);
+ assert.equal((await schedule()).rows[0].ok,false);
+ assert.equal((await db.query('select * from public.live_tournament_fixtures where tournament_id=$1',[reg.id])).rows.length,3);
  const meta={id:'00000000-0000-4000-8000-000000000011',owner_id:a,source_id:'league',tournament:{format:'league-playoffs'},published:true};
  const publish=(count:number)=>db.query<{ok:boolean}>('SELECT public.create_live_tournament($1,$2) AS ok',[meta,JSON.stringify(Array.from({length:count},(_,i)=>({key:'L'+i})))]);
  await assert.rejects(publish(125),/Invalid fixtures/);
@@ -39,6 +45,7 @@ test('all migrations: career backfill, fixture CAS/undo, account cleanup and gra
  assert.deepEqual((await db.query('SELECT event_id FROM public.live_fixture_events WHERE revoked_at IS NULL')).rows,[{event_id:'start'}]);
  await db.query('INSERT INTO public.account_deletion_requests(user_id) VALUES($1)',[a]);
  await db.exec('RESET ROLE; SET ROLE authenticated');
+ await assert.rejects(schedule(),{code:'42501'});
  await assert.rejects(publish(124),{code:'42501'});
  await assert.rejects(db.query('SELECT * FROM public.account_deletion_requests'),{code:'42501'});
  await assert.rejects(db.query('SELECT public.pitchmate_account_active($1)',[a]),{code:'42501'});

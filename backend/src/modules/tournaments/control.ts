@@ -1,0 +1,84 @@
+import {changeCompetition} from '../../../../shared/tournament/controls.ts';
+import {z} from 'zod';
+import {clubIdSchema,idSchema,versionSchema} from '../../schemas.ts';
+import {ApiError} from '../../core/errors.ts';
+import {tournamentSchema} from '../backups/service.ts';
+import type {Team} from '../../../../shared/scoring-engine/index.ts';
+import type {Tournament,TournamentView} from '../../../../shared/tournament/index.ts';
+import {validateTournament} from '../../../../shared/tournament/index.ts';
+import type {Cricket} from '../players/service.ts';
+
+export const openSchema=tournamentSchema.pick({name:true,format:true,overs:true,ground:true}).strict();
+const review={revision:versionSchema,team:clubIdSchema};
+const reason=z.string().trim().min(3).max(200);
+export const controlSchema=z.discriminatedUnion('kind',[
+ z.object({kind:z.literal('approve'),...review}),
+ z.object({kind:z.literal('reject'),...review,reason}),
+ z.object({kind:z.literal('close'),revision:versionSchema}),
+ z.object({kind:z.literal('start'),revision:versionSchema}),
+ z.object({kind:z.literal('pause'),revision:versionSchema,reason}),
+ z.object({kind:z.literal('resume'),revision:versionSchema}),
+ z.object({kind:z.literal('cancel'),revision:versionSchema,reason}),
+ z.object({kind:z.literal('disqualify'),revision:versionSchema,team:idSchema,reason}),
+ z.object({kind:z.literal('swap'),revision:versionSchema,a:idSchema,b:idSchema})
+]);
+export const applySchema=z.object({team:clubIdSchema,players:z.array(idSchema).min(11).max(15)}).strict();
+type Entry={owner:string;ids:string[];team:Team;status:'pending'|'approved'|'rejected';reason?:string};
+export type Stored=Tournament&{listed?:boolean;applications?:Entry[]};
+export function check(condition:unknown,message:string):asserts condition{
+ if(!condition)throw new ApiError(409,message);
+}
+export async function snapshot(cricket:Pick<Cricket,'team'>,user:string,teamId:string,ids:string[]):Promise<Entry>{
+ const club=await cricket.team(user,teamId);
+ if(!club.isOwner||!club.members)throw new ApiError(403,'Only the registered team owner can enter a squad.');
+ check(ids.length>=11&&ids.length<=15&&new Set(ids).size===ids.length,'Choose 11–15 distinct members.');
+ const roster=new Map(club.members.map(m=>[m.id,m.scoreName]));
+ const players=ids.map(id=>{const name=roster.get(id);check(name,'Membership changed. Resubmit the squad.');return name});
+ const roles=Object.fromEntries(Object.entries(club.roles??{}).filter(([name])=>players.includes(name)));
+ const xi=players.slice(0,11);
+ check(club.captain&&club.keeper&&xi.includes(club.captain)&&xi.includes(club.keeper),'Include the registered captain and keeper in the starting XI.');
+ return {owner:user,ids,team:{id:club.id,name:club.name,players,captain:club.captain,keeper:club.keeper,roles},status:'pending'};
+}
+export function visibleTournament(t:Stored,owner:boolean){
+ const {applications,history,...base}=t;
+ return owner?{...base,history,entries:applications?.map(({team,status,reason})=>({team,status,reason}))}:base;
+}
+export async function transition(t:Stored,view:TournamentView,p:z.infer<typeof controlSchema>,cricket?:Pick<Cricket,'team'>):Promise<Stored>{
+ const phase=t.phase??'live';
+ check(!t.archived&&!view.finished&&phase!=='cancelled','Tournament is closed.');
+ const next={...t};
+ let action:string=p.kind;
+ if(p.kind==='approve'||p.kind==='reject'){
+  check(phase==='registration','Registration has closed.');
+  const entries=t.applications??[],entry=entries.find(e=>e.team.id===p.team);
+  check(entry&&entry.status!=='rejected','Application unavailable.');
+  action+=' · '+entry.team.name;
+  if(p.kind==='approve'){
+   check(entry.status==='pending'&&cricket,'Application already reviewed.');
+   const current=await snapshot(cricket,entry.owner,p.team,entry.ids);
+   check(JSON.stringify(current.team.players)===JSON.stringify(entry.team.players)&&current.team.name===entry.team.name,'Squad changed. Request a new application.');
+   const approved=entries.filter(e=>e.status==='approved');
+   check(approved.length<16,'Tournament is full.');
+   check(!approved.some(e=>e.ids.some(id=>entry.ids.includes(id))),'A member already represents another team.');
+   check(!approved.some(e=>e.team.name.toLowerCase()===entry.team.name.toLowerCase()),'A team with this name already qualified.');
+   next.applications=entries.map(e=>e===entry?{...current,status:'approved'}:e);
+  }else next.applications=entries.map(e=>e===entry?{...e,status:'rejected',reason:p.reason}:e);
+ }else if(p.kind==='close'){
+  check(phase==='registration','Already closed.');
+  check(!t.applications?.some(e=>e.status==='pending'),'Review pending teams first.');
+  next.teams=t.applications?.filter(e=>e.status==='approved').map(e=>e.team)??[];
+  next.phase='scheduled';
+  try{validateTournament(next)}catch(e){throw new ApiError(400,String(e))}
+  check(cricket,'Registered teams unavailable.');
+  const approved=t.applications?.filter(entry=>entry.status==='approved')??[];
+  for(const entry of approved){
+   const current=await snapshot(cricket,entry.owner,entry.team.id,entry.ids);
+   check(JSON.stringify(current.team.players)===JSON.stringify(entry.team.players)&&current.team.name===entry.team.name&&current.team.captain===entry.team.captain&&current.team.keeper===entry.team.keeper,entry.team.name+' changed. Return the application for review.');
+  }
+  delete next.applications;
+ }else{
+  try{const changed:Stored=changeCompetition(t,view,p);if(p.kind==='cancel')delete changed.applications;return changed}catch(e){throw new ApiError(409,e instanceof Error?e.message:'Invalid change')}
+ }
+ next.history=[...(t.history??[]),{action,reason:'reason' in p?p.reason:'',at:new Date().toISOString()}].slice(-100);
+ return next;
+}

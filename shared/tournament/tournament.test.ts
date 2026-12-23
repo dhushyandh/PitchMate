@@ -127,3 +127,66 @@ test('parallel starts require distinct grounds and squads',()=>{
  assert.throws(()=>updateFixture(t,[],'L2-1',{...slot,ground:'West'}),/Squad/);
  assert.doesNotThrow(()=>updateFixture(t,[],'L1-2',{...slot,ground:'West'}));
 });
+
+test('semi-finals are 1 v 4 and 2 v 3, results carry through to the final only',()=>{
+ const t=fixture('league-semis',5),matches:Match[]=[];
+ for(const game of generateFixtures(t).filter(x=>x.stage==='league'))matches.push(result(t,matches,game.key,[4],[5],0,true));
+ const before=tournamentView(t,matches);
+ assert.equal(before.total,13);
+ const [a,b,c,d]=before.table.map(r=>r.team.id);
+ assert.deepEqual(before.fixtures.slice(-3,-1).map(f=>f.teams.map(x=>x?.id)),[[a,d],[b,c]]);
+ matches.push(result(t,matches,'S1',[4],[5],0,true));
+ assert.throws(()=>createFixtureMatch(t,matches,'F1',0,now));
+ matches.push(result(t,matches,'S2',[4],[5],0,true));
+ assert.deepEqual(tournamentView(t,matches).fixtures.at(-1)?.teams.map(x=>x?.id),[d,c]);
+ matches.push(result(t,matches,'F1',[4],[5],0,true));
+ assert.equal(tournamentView(t,matches).champion?.id,c);
+ assert.deepEqual(tournamentView(t,matches).table,before.table);
+ assert.throws(()=>validateTournament(fixture('league-semis',3)));
+});
+test('registered competition enforces roster size, unique XI, and prevents scoring for reserves',()=>{
+ const t=fixture('league-semis',4);t.rules='eleven';t.playersPerSide=11;
+ const roster=Array.from({length:16},(_,i)=>'Player '+i);
+ for(const n of [10,11,15,16]){
+  t.teams.forEach(team=>team.players=roster.slice(0,n));
+  if(n===10||n===16)assert.throws(()=>validateTournament(t));else validateTournament(t);
+ }
+ t.teams.forEach(team=>team.players=roster.slice(0,15));
+ assert.throws(()=>createFixtureMatch(t,[],'L1-1',0,now,undefined,{t0:roster.slice(0,10)}));
+ const m=createFixtureMatch(t,[],'L1-1',0,now,undefined,{t0:roster.slice(1,12)});
+ assert.equal(m.config.teams[0].players.length,11);
+ assert.throws(()=>record(m,{type:'start',striker:'Player 0',nonStriker:'Player 1',bowler:'Player 2'}),/playing XI/);
+ assert.doesNotThrow(()=>record(m,{type:'start',striker:'Player 11',nonStriker:'Player 1',bowler:'Player 2'}));
+});
+test('walkovers preserve previous results and do not fabricate balls for NRR',()=>{
+ const t=fixture('league',4),matches=[result(t,[],'L1-1',[4],[5],0,true)];
+ t.excluded=['t0'];
+ const view=tournamentView(t,matches);
+ assert.equal(view.table.at(-1)?.team.id,'t0');
+ assert.equal(view.table.at(-1)?.ballsFor,6);
+ assert.equal(view.fixtures.filter(f=>f.reason?.startsWith('Walkover')).length,2);
+ assert.equal(view.table.find(r=>r.team.id==='t1')?.points,2);
+ assert.equal(view.table.find(r=>r.team.id==='t1')?.nrr,null);
+});
+
+test('offline controls resume without a reason and stop scoring permanently after cancellation',async()=>{
+ const {changeCompetition}=await import('./controls.ts');
+ const t=fixture(),match=createFixtureMatch(t,[],'L1-1',0,now);
+ const paused=changeCompetition(t,tournamentView(t,[match]),{kind:'pause',reason:'Rain delay'});
+ assert.ok(fixtureAccess([paused],[match],match.config.id).blocked);
+ const resume={kind:'resume' as const,reason:undefined};
+ const active=changeCompetition(paused,tournamentView(paused,[match]),resume);
+ assert.equal(active.history?.at(-1)?.reason,'');
+ assert.equal(fixtureAccess([active],[match],match.config.id).blocked,false);
+ const stopped=changeCompetition(active,tournamentView(active,[match]),{kind:'cancel',reason:'Flooding'});
+ assert.throws(()=>changeCompetition(stopped,tournamentView(stopped,[match]),resume));
+ assert.ok(fixtureAccess([stopped],[match],match.config.id).blocked);
+});
+
+test('playoffs do not leave the loser of a bye pending forever',()=>{
+ const t=fixture('league-playoffs');
+ t.excluded=['t0','t1','t2'];
+ const v=tournamentView(t,[]);
+ assert.equal(v.finished,true);
+ assert.equal(v.champion?.id,'t3');
+});

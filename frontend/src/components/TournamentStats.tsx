@@ -4,7 +4,7 @@ import {oversText,runRate} from '../../../shared/scoring-engine/index';
 import {Badge,Card,s} from './ui';
 import {useTheme} from '../lib/theme';
 
-export function Standings({rows}:{rows:Standing[]}){
+export function Standings({rows,cut=2}:{rows:Standing[];cut?:number}){
  const {palette,isDark}=useTheme();
  const {width}=useWindowDimensions();
  const compact=width<460;
@@ -37,7 +37,7 @@ export function Standings({rows}:{rows:Standing[]}){
      </View>
 
      {rows.map((row,n)=>{
-      const qualified=n<2;
+      const qualified=!row.disqualified&&n<cut;
       return (
        <View
         key={row.team.id}
@@ -72,7 +72,7 @@ export function Standings({rows}:{rows:Standing[]}){
           style={{flex:1,fontSize:12.5,fontWeight:'700',color:palette.ink}}
           numberOfLines={1}
          >
-          {row.team.name}
+          {row.disqualified?'DQ · ':''}{row.team.name}
          </Text>
         </View>
         {cols.map(c=>{

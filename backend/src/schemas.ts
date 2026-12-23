@@ -13,6 +13,7 @@ export const teamSchema = z
     id: idSchema,
     name: nameSchema,
     players: z.array(nameSchema).max(30),
+    roles: z.record(nameSchema,z.enum(['Batter','Bowler','All-rounder','Wicket-keeper'])).optional(),
     captain: nameSchema.optional(),
     keeper: nameSchema.optional()
   });
@@ -22,6 +23,7 @@ export const matchConfigSchema = z
     id: idSchema,
     teams: z.tuple([teamSchema, teamSchema]),
     overs: z.number().int().min(1).max(100),
+    lockedXI:z.literal(true).optional(),
     playersPerSide: z.number().int().min(2).max(30),
     battingFirst: sideSchema,
     ground: z.string().max(150),
