@@ -36,6 +36,9 @@ test('all migrations: career backfill, fixture CAS/undo, account cleanup and gra
  await assert.rejects(publish(125),/Invalid fixtures/);
  assert.equal((await publish(124)).rows[0].ok,true);
  assert.equal((await db.query('SELECT fixture_key FROM public.live_tournament_fixtures WHERE tournament_id=$1',[meta.id])).rows.length,124);
+ const double={...meta,id:'00000000-0000-4000-8000-000000000013',source_id:'double',tournament:{format:'double-round-robin'}};
+ const slots=Array.from({length:132},(_,i)=>({key:'L'+i}));
+ assert.equal((await db.query<{ok:boolean}>('SELECT public.create_live_tournament($1,$2) AS ok',[double,JSON.stringify(slots)])).rows[0].ok,true);
  const tournament='00000000-0000-4000-8000-000000000010';
  await db.query('INSERT INTO public.live_tournaments(id,owner_id,source_id,tournament) VALUES($1,$2,$3,$4)',[tournament,a,'source',{teams:[],edits:{}}]);
  await db.query('INSERT INTO public.live_tournament_fixtures(tournament_id,fixture_key,match,summary) VALUES($1,$2,$3,$4)',[tournament,'f1',{events:[{id:'start'}]},{phase:'scoring'}]);

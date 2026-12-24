@@ -1,3 +1,4 @@
+import { getFormatLimit } from '../../../../shared/tournament/limits.ts';
 import {changeCompetition} from '../../../../shared/tournament/controls.ts';
 import {z} from 'zod';
 import {clubIdSchema,idSchema,versionSchema} from '../../schemas.ts';
@@ -58,7 +59,7 @@ export async function transition(t:Stored,view:TournamentView,p:z.infer<typeof c
    const current=await snapshot(cricket,entry.owner,p.team,entry.ids);
    check(JSON.stringify(current.team.players)===JSON.stringify(entry.team.players)&&current.team.name===entry.team.name,'Squad changed. Request a new application.');
    const approved=entries.filter(e=>e.status==='approved');
-   check(approved.length<16,'Tournament is full.');
+   check(approved.length<getFormatLimit(t.format).maxTeams,'Tournament is full.');
    check(!approved.some(e=>e.ids.some(id=>entry.ids.includes(id))),'A member already represents another team.');
    check(!approved.some(e=>e.team.name.toLowerCase()===entry.team.name.toLowerCase()),'A team with this name already qualified.');
    next.applications=entries.map(e=>e===entry?{...current,status:'approved'}:e);

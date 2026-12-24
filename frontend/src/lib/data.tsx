@@ -29,6 +29,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<Data>(EMPTY);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [recoveryCount, setRecoveryCount] = useState(0);
   const hidden = useRef<Data['matches']>([]);
   const value = useRef(EMPTY),
     loaded = useRef(false);
@@ -40,6 +41,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         const { visible: saved, hidden: skipped } = recover(await loadData());
         if (active) {
           hidden.current = skipped;
+          setRecoveryCount(skipped.length);
           value.current = saved;
           loaded.current = true;
           setData(value.current);
@@ -70,6 +72,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       if (!loaded.current) return;
       const { visible: saved, hidden: skipped } = recover(await loadData());
       hidden.current = skipped;
+      setRecoveryCount(skipped.length);
       value.current = saved;
       setData(saved);
     });
@@ -82,7 +85,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   return (
     <C.Provider
       value={{
-        recoveryCount: hidden.current.length,
+        recoveryCount,
         reload,
         data,
         ready,

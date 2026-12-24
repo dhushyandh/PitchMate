@@ -60,7 +60,9 @@ export function validateTournament(t:Tournament){
  fail(typeof t.createdAt==='string'&&t.createdAt.length<=40,'Invalid tournament creation date.');
  if(t.excluded)fail(new Set(t.excluded).size===t.excluded.length&&t.excluded.length<t.teams.length&&t.excluded.every(id=>t.teams.some(team=>team.id===id)),'Invalid disqualification list.');
  if(t.bracketSeeds)fail(new Set(t.bracketSeeds).size===t.bracketSeeds.length&&t.bracketSeeds.every(id=>t.teams.some(team=>team.id===id)),'Invalid bracket seeds.');
+ if(t.groupCount!==undefined)fail(t.format==='group-knockout'&&Number.isInteger(t.groupCount)&&t.groupCount>=2&&t.groupCount<=Math.min(16,t.teams.length/2),'Choose a valid group count.');
  const fixtures=new Map(generateFixtures(t).map(f=>[f.key,f]));
+ fail(fixtures.size<=limit.maxFixtures,'Too many matches. Increase the number of groups.');
  for(const [key,edit] of Object.entries(t.edits)){
   const fixture=fixtures.get(key);fail(fixture,'Invalid fixture.');
   fail(validSchedule(edit),'Enter a valid fixture date, time and venue.');

@@ -163,7 +163,11 @@ export function createTournamentV2Router(v2Repo?: TournamentV2Repository | null)
         players: [],
       })),
     };
+    if(body.groupCount!==undefined && (body.format!=='group-knockout'||body.groupCount*2>body.teamCount)){
+      res.status(400).json({code:'GROUP_COUNT',message:'Each group needs two teams.'});return;
+    }
     const fixtures = generateFixtures(stub);
+    if(fixtures.length>limit.maxFixtures){res.status(400).json({code:'FIXTURE_LIMIT',message:'Increase the number of groups.'});return;}
     res.json({
       format: body.format,
       teamCount: body.teamCount,

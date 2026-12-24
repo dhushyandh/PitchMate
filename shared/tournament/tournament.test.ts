@@ -190,3 +190,29 @@ test('playoffs do not leave the loser of a bye pending forever',()=>{
  assert.equal(v.finished,true);
  assert.equal(v.champion?.id,'t3');
 });
+
+test('every format progresses through real scoring, including all 63 matches in both large draws',()=>{
+ for(const [format,count,total] of [
+  ['group-knockout',32,63],['knockout',64,63],['league',4,6],['double-round-robin',4,12],
+  ['league-semis',4,9],['league-playoffs',4,10],['league-final',4,7]
+ ] as const){
+  const t=fixture(format,count),matches:Match[]=[];
+  validateTournament(t);
+  for(let n=0;n<total;n++){
+   const view=tournamentView(t,matches,false);
+   const f=view.fixtures.find(x=>x.status==='ready');
+   assert.ok(f,format+' stalled at '+n);
+   assert.notEqual(f.teams[0]?.id,f.teams[1]?.id);
+   if(format==='group-knockout'&&n===48){
+    assert.equal(f.teams[0]?.id,view.table.find(row=>view.fixtures.some(x=>x.group===0&&x.teams.includes(row.team)))?.team.id);
+    assert.equal(f.teams[1]?.id,view.table.filter(row=>view.fixtures.some(x=>x.group===1&&x.teams.includes(row.team)))[1]?.team.id);
+   }
+   matches.push(result(t,matches,f.key,[0,0,0,0,0,0],[1]));
+  }
+  const final=tournamentView(t,matches);
+  assert.equal(final.finished,true,format);
+  assert.equal(final.completed,total);
+  assert.ok(final.champion);
+  if(format!=='league'&&format!=='double-round-robin')assert.equal(final.champion.id,final.fixtures.at(-1)?.winnerId);
+ }
+});

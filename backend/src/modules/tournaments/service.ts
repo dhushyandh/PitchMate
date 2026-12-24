@@ -1,3 +1,4 @@
+import {ABSOLUTE_MAX_FIXTURES} from '../../../../shared/tournament/limits.ts';
 import {snapshot,transition,visibleTournament,check,type Stored,type openSchema,type applySchema,type controlSchema} from './control.ts';
 import type {Cricket} from '../players/service.ts';
 import {createHmac,randomBytes,randomUUID,timingSafeEqual} from 'node:crypto';
@@ -26,8 +27,8 @@ export interface LiveRepository{
  create(meta:LiveMeta,slots:SlotRow[]):Promise<boolean>;
  change(change:Change):Promise<boolean>;
 }
-export const publishSchema=z.object({listed:z.boolean().optional(),tournament:tournamentSchema,matches:z.array(localMatchSchema).max(124)}).strict();
-export const fixtureKeySchema=z.string().regex(/^(?:L|K)\d{1,2}-\d{1,2}$|^(?:F1|S[12]|Q[12]|E1)$/);
+export const publishSchema=z.object({listed:z.boolean().optional(),tournament:tournamentSchema,matches:z.array(localMatchSchema).max(ABSOLUTE_MAX_FIXTURES)}).strict();
+export const fixtureKeySchema=z.string().regex(/^(?:L|K|G[A-P])\d{1,2}-\d{1,2}$|^(?:F1|S[12]|Q[12]|E1)$/);
 export const liveEventSchema=z.object({version:versionSchema,eventId:idSchema,command:commandSchema}).strict();
 export const liveUndoSchema=z.object({version:versionSchema,targetEventId:idSchema}).strict();
 export const liveStartSchema=z.object({version:versionSchema,lineups:z.record(idSchema,z.array(z.string().max(100)).length(11)).optional(),battingFirst:sideSchema}).strict();

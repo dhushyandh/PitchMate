@@ -1,3 +1,4 @@
+import { ABSOLUTE_MAX_TEAMS, FORMAT_LIMITS } from '../../../../shared/tournament/limits.ts';
 import {z} from 'zod';
 import {ApiError} from '../matches/service.ts';
 import {commandSchema,matchConfigSchema,teamSchema,idSchema,nameSchema} from '../../schemas.ts';
@@ -15,10 +16,10 @@ const eventSchema=z.object({id:idSchema,at:z.string().max(40)}).passthrough().su
 }).transform(e=>e as Event);
 const fixtureEdit=z.object({date:z.string().max(10).optional(),time:z.string().max(5).optional(),ground:z.string().max(150).optional(),noResult:z.literal(true).optional(),tieWinnerId:idSchema.optional()}).strict();
 export const tournamentSchema=z.object({
- phase:z.enum(['live','paused','cancelled']).optional(),
- excluded:z.array(idSchema).max(16).optional(),bracketSeeds:z.array(idSchema).max(16).optional(),
+ groupCount:z.number().int().min(2).max(16).optional(),phase:z.enum(['scheduled','live','paused','cancelled']).optional(),
+ excluded:z.array(idSchema).max(ABSOLUTE_MAX_TEAMS).optional(),bracketSeeds:z.array(idSchema).max(ABSOLUTE_MAX_TEAMS).optional(),
  history:z.array(z.object({action:z.string().max(250),reason:z.string().max(200),at:z.string().max(40)}).strict()).max(100).optional(),
- rules:z.literal('eleven').optional(),id:z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),name:z.string().trim().min(1).max(70),format:z.enum(['league','league-final','league-playoffs','league-semis','knockout']),teams:z.array(localTeam).min(2).max(16),overs:z.number().int().min(1).max(100),playersPerSide:z.number().int().min(2).max(30),ground:z.string().max(150),createdAt:z.string().max(40),edits:z.record(z.string().max(30),fixtureEdit),archived:z.literal(true).optional()}).strict();
+ rules:z.literal('eleven').optional(),id:z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),name:z.string().trim().min(1).max(70),format:z.enum(Object.keys(FORMAT_LIMITS) as (keyof typeof FORMAT_LIMITS)[]),teams:z.array(localTeam).min(2).max(ABSOLUTE_MAX_TEAMS),overs:z.number().int().min(1).max(100),playersPerSide:z.number().int().min(2).max(30),ground:z.string().max(150),createdAt:z.string().max(40),edits:z.record(z.string().max(30),fixtureEdit),archived:z.literal(true).optional()}).strict();
 export const localMatchSchema=z.object({config:localConfig,events:z.array(eventSchema).max(8000)}).strict();
 const recordSchema=z.discriminatedUnion('kind',[
  z.object({kind:z.literal('match'),match:localMatchSchema}).strict(),
