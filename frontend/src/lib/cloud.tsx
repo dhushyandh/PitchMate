@@ -1,5 +1,7 @@
 import {recoveryBuild} from './build-mode';
 import 'react-native-url-polyfill/auto';
+import Constants from 'expo-constants';
+import {watchSession} from './session-start';
 import React,{createContext,useCallback,useContext,useEffect,useRef,useState,type ReactNode} from 'react';
 import {AppState,Platform} from 'react-native';
 import {createClient,processLock,type Session} from '@supabase/supabase-js';
@@ -7,10 +9,11 @@ import * as SecureStore from 'expo-secure-store';
 import {signInWithNativeGoogle,signOutNativeGoogle} from './native-google';
 import type {MatchConfig,Event,ScoreState,Command} from '../../../shared/scoring-engine/index';
 
-const url=process.env.EXPO_PUBLIC_SUPABASE_URL;
-const key=process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
-const googleWebClientId=process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?.trim()??'';
-const rawApiURL=process.env.EXPO_PUBLIC_API_URL?.trim()??'';
+const cloud=Constants.expoConfig?.extra?.cloud;
+const url=cloud?.url as string|undefined;
+const key=cloud?.key as string|undefined;
+const googleWebClientId:string=cloud?.google??'';
+const rawApiURL:string=cloud?.api??'';
 export const apiURL=rawApiURL.replace(/\/api\/v1\/?$/i,'').replace(/\/$/,'');
 const enabled=!recoveryBuild&&Boolean(url&&key&&apiURL);
 const storage={
@@ -25,7 +28,19 @@ export function CloudProvider({children}:{children:ReactNode}){
  const [session,setSession]=useState<Session|null>(null);const [loading,setLoading]=useState(!!supabase);
  const viewer=useRef<Record<string,string>>({});
  const [signingIn,setSigningIn]=useState(false);const signInLock=useRef(false);const exchange=useRef<{code:string;task:Promise<void>}|null>(null);
- useEffect(()=>{if(!supabase)return;const client=supabase;let alive=true;client.auth.getSession().then(({data})=>{if(alive){setSession(data.session);setLoading(false)}}).catch(()=>{if(alive)setLoading(false)});const {data:{subscription}}=client.auth.onAuthStateChange((_event,s)=>{if(alive){setSession(s);setLoading(false)}});return()=>{alive=false;subscription.unsubscribe()}},[]);
+ useEffect(()=>{
+  const client=supabase;
+  if(!client)return;
+  return watchSession<Session|null>(
+   async()=> (await client.auth.getSession()).data.session,
+   receive=>{
+    const {data:{subscription}}=client.auth.onAuthStateChange((_event,value)=>receive(value));
+    return ()=>subscription.unsubscribe();
+   },
+   setSession,
+   ()=>setLoading(false)
+  );
+ },[]);
  useEffect(()=>{if(!supabase||Platform.OS==='web')return;const client=supabase;const refresh=(state:string)=>{if(state==='active')client.auth.startAutoRefresh();else client.auth.stopAutoRefresh()};refresh(AppState.currentState??'active');const sub=AppState.addEventListener('change',refresh);return()=>{sub.remove();client.auth.stopAutoRefresh()}},[]);
  // The browser result and Expo Router callback can both arrive for the same native authorization.
  // Deduplicate the one-time PKCE exchange, including cold starts with a saved verifier.

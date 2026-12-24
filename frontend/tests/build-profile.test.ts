@@ -27,3 +27,18 @@ test('a stale recovery flag cannot disable Google or updates in normal APKs', ()
     process.env = original;
   }
 });
+
+test('exports without injected env keep the four mobile values and never combine projects', () => {
+  const original = process.env;
+  try {
+    process.env = {EXPO_PUBLIC_RECOVERY:'1'};
+    const settings = configure({config}).extra.cloud;
+    assert.deepEqual(Object.keys(settings).sort(), ['api','google','key','url']);
+    assert.equal(settings.key, profiles.preview.env.EXPO_PUBLIC_SUPABASE_ANON_KEY);
+    assert.equal(settings.google, profiles.preview.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID);
+    process.env.EXPO_PUBLIC_API_URL='https://other.example';
+    assert.throws(()=>configure({config}),/Incomplete/);
+    process.env.EAS_BUILD_PROFILE='recovery';
+    assert.equal(configure({config}).extra.cloud,null);
+  } finally { process.env = original; }
+});

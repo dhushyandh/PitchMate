@@ -240,7 +240,7 @@ export default function Onboarding(){
               <View style={{gap:9}}>
                 {!session&&configured&&(
                   <Action
-                    label={signingIn?'Connecting…':'Continue with Google'}
+                    label={loading?'Checking account…':signingIn?'Connecting…':'Continue with Google'}
                     icon="logo-google"
                     disabled={busy||loading||signingIn}
                     onPress={()=>void google()}
