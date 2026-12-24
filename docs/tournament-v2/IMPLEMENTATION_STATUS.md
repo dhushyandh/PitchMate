@@ -1,34 +1,26 @@
-# PitchMate Tournament Management V2 — Implementation Status
+# Tournament V2 verification record
 
-Branch: `feat/tournament-management-v2`  
-Baseline V2 commit: `36cf13d98e882b35506766eed40394b1a61741b4`
+Branch `feat/tournament-management-v2`, reviewed from `14ff2e2`. Updated 24 December 2026.
 
-Legend: `Pending` · `In progress` · `Implemented` · `Integrated` · `Tested` · `Blocked`
+## Android startup incident
 
-| Area / Milestone | Status | Notes |
+The device closed after cloud sync and again offline. The exact native exception remains unknown. The branch validates cloud imports, pauses interrupted restores and isolates unreadable match histories. SQLite regression tests retain original invalid event rows while other matches remain usable. A React error boundary can pause backup on retry. These controls cannot catch an Android process kill.
+
+The internal `recovery` EAS profile uses the existing package, disables Expo updates and Supabase initialization, and offers a SQLite snapshot before mounting the data provider. Build with the existing project and original signing key. Install only as an in-place update. Keep the previous installation if Android rejects the signature or version. Save the private database to trusted storage before continuing offline. Never post the database or credentials in an issue. Verify native sharing, cold start and scoring on the affected phone before announcing resolution.
+
+## Evidence by workflow
+
+| Area | Verified here | Still required |
 | --- | --- | --- |
-| M1 Audit & status tracking | Tested | Repository audited; V1 + V2 baseline verified. |
-| M2 Unified competition limits & lifecycle | Tested | `shared/tournament/limits.ts` authoritative config + `lifecycle.ts` 10-state machine. |
-| M3 Persistent DB integration (`0016`) | Tested | `v2-repository.ts` wired to all 6 tables in `0016_tournament_management_v2.sql`; PGlite verified (`v21.test.ts`). |
-| M4 RBAC & authenticated V2 APIs | Tested | Venues, members, followers, awards, announcements, activity logs CRUD routes verified (`tournament-v2.test.ts`). |
-| M5 Complete competition format engine | Tested | All 7 formats executable: `league`, `double-round-robin`, `league-final`, `league-semis`, `league-playoffs`, `knockout` (up to 64), `group-knockout` (up to 64). |
-| M6 Unified local & online architecture | Integrated | Shared domain logic reused offline and server-side; existing `/live-tournaments` preserved. |
-| M7 Tournament Home & Create Wizard | Tested | Home upgraded with search & status pills; `create.tsx` updated with all 7 executable formats, `MATCH_PRESETS`, unified limits & large-league warnings. |
-| M8 Organizer dashboard | Tested | `[id].tsx` includes `NextActionCard`, `Schedule`, `Awards`, and per-group Standings tables for `group-knockout`. |
-| M9 Registration & squad management | Integrated | Existing registration/approval flow preserved; `discover.tsx` upgraded with search & format/status filters. |
-| M10 Venue management & auto-scheduler | Tested | `tournaments/schedule.tsx` wired to `autoScheduleFixtures()`, multi-ground rules, preview, conflict warnings & persistent save. |
-| M11 Match-day scoring workflow | Tested | Existing scoring engine & smart bottom sheets preserved untouched. |
-| M12 Standings, NRR & knockout bracket | Tested | `groupStandings()` + cross-group knockout resolution tested up to 32 teams (63 matches in 2.95ms). |
-| M13 Tournament analytics | Integrated | Existing `MatchInsights` & `TournamentStats` preserved. |
-| M14 Player comparison & career integration | Integrated | Existing `PlayerCareerView` preserved. |
-| M15 Awards & completion screen | Tested | `awards.tsx` + `awards.ts` engine integrated and unit-tested. |
-| M16 Public spectator & following | Tested | `tournament_followers` backend CRUD verified; Discover filters added. |
-| M17 Announcements & notifications | Tested | `tournament_announcements` backend CRUD with visibility scoping verified. |
-| M18 Offline synchronization | Integrated | Local SQLite persistence & scoring outbox preserved. |
-| M19 Scalability & benchmarks | Tested (local) | 32-team `group-knockout` (2.95ms) & 64-team `knockout` (0.56ms) verified locally; staging load tests with 500–5,000 spectators remain pending staging infra. |
-| M20 Final verification & release prep | Tested | Shared tests 25/25, Backend typecheck + V2 CRUD + PGlite migrations pass, Frontend typecheck + lint + Android & Web exports pass. |
+| Formats, registration and backup | API capacity and scheduled backup tests for seven formats. PGlite executes migrations through 0017. | Staging registration with real signed-in managers and concurrent approvals. |
+| Scheduling and progression | Tests for two 09:00 semifinals, rest and daily limits, reserved slots and stale previews. Simulated scoring through every format including 63 matches each in the 32-team group draw and 64-team knockout. | Field testing of irregular draws and constrained multi-ground calendars. |
+| Creation, brackets and stats | Chromium exercised interrupted restore, draft reload, four-team league plus semifinals, creation and bracket display in light and dark. Group tables and player comparison use competition results. | Physical device widths, accessibility, large scorecards and player comparison QA. |
+| Online operations | Authenticated routes and in-memory RBAC tests including visibility, fake awards and protected roles. Mobile hub supports updates, following, role assignment by account UUID, activity, venues and award confirmation. Online fixture editor can select saved grounds. | Authenticated mobile integration against staging. Account discovery, invite acceptance, push notifications, pinned posts, full calendar sync and offline conflict reconciliation for management edits remain open. Fixture scoring still uses existing assignments. |
+| Scale | Local domain tests only. | Redis multi-instance test, isolated PostgreSQL and Redis load tests with 50 matches and up to 5,000 spectators. |
 
-## Honest Remaining Work Before Production Cutover
-- **Real staging load testing:** Synthetic local unit benchmarks are verified; live PostgreSQL + Redis load tests (100–5,000 concurrent spectators) still require an isolated staging environment.
-- **Online UI screens for `0016` tables:** Backend CRUD endpoints and RBAC for `members`, `announcements`, `activity`, `followers`, and `awards` confirmation are implemented and tested; dedicated mobile management screens for online member invitations, pinned announcements feed, and online venue sync can be wired in the next UI pass.
-- **Physical device QA & screenshots:** Capture light/dark rendered screenshots across 320–430px devices before merging to `main`.
+## Local checks
+
+- 97 shared and frontend tests passed. Run `node --test frontend/tests/*.test.ts shared/tournament/*.test.ts shared/scoring-engine/*.test.ts` from the repository root.
+- Backend typecheck and 63 tests passed. One Redis integration test skipped.
+- Frontend typecheck and lint passed. Expo exported web and Android bundles. Exports do not establish signed APK behavior.
+- No main merge, OTA publication, production deployment, remote migration or live load test.
