@@ -22,9 +22,16 @@ export async function readRows(db:LocalSQL):Promise<Data|null>{
  const tournaments=await db.getAllAsync<{body:string}>('SELECT body FROM pm_tournaments ORDER BY position');
  const matches=await db.getAllAsync<{id:string;config:string}>('SELECT id,config FROM pm_matches ORDER BY position');
  const events=await db.getAllAsync<{match_id:string;body:string}>('SELECT match_id,body FROM pm_events ORDER BY match_id,seq');
- const grouped=new Map<string,Event[]>();
- for(const e of events){const list=grouped.get(e.match_id)??[];list.push(JSON.parse(e.body));grouped.set(e.match_id,list)}
- return normalizeData({...JSON.parse(meta.body),teams:teams.map(x=>JSON.parse(x.body) as Team),tournaments:tournaments.map(x=>JSON.parse(x.body) as Tournament),matches:matches.map(x=>({config:JSON.parse(x.config) as MatchConfig,events:grouped.get(x.id)??[]}))});
+ const grouped=new Map<string,Event[]>(),unreadable=new Set<string>();
+ for(const e of events){const list=grouped.get(e.match_id)??[];try{list.push(JSON.parse(e.body))}catch{unreadable.add(e.match_id)}grouped.set(e.match_id,list)}
+ return normalizeData({...JSON.parse(meta.body),teams:teams.map(x=>JSON.parse(x.body) as Team),tournaments:tournaments.map(x=>JSON.parse(x.body) as Tournament),matches:matches.map(x=>{
+  try{
+   const config=JSON.parse(x.config) as MatchConfig;
+   if(!unreadable.has(x.id)&&config.id===x.id)return {config,events:grouped.get(x.id)??[]};
+  }catch{ /* keep the original row in SQLite */ }
+  // The provider hides this placeholder and protects its ID against writes.
+  return {config:{id:x.id} as MatchConfig,events:[]};
+ })});
 }
 export async function writeRows(db:LocalSQL,next:Data,previous:Data|null){
  const prior=previous??EMPTY;
@@ -57,6 +64,7 @@ export async function writeRows(db:LocalSQL,next:Data,previous:Data|null){
  }
  for(const [n,m] of next.matches.entries()){
   const old=olds.get(m.config.id);if(old?.m===m&&old.n===n)continue;
+  if(!m.config.teams&&old?.m===m)continue;
   if(!old||old.n!==n||old.m.config!==m.config)await db.runAsync('INSERT INTO pm_matches(id,position,config) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET position=excluded.position,config=excluded.config',m.config.id,n,JSON.stringify(m.config));
   const prev=old?.m.events??[];
   if(prev===m.events)continue;

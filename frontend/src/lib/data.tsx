@@ -38,7 +38,13 @@ export function DataProvider({ children }: { children: ReactNode }) {
     let active = true;
     (async () => {
       try {
-        const { visible: saved, hidden: skipped } = recover(await loadData());
+        const original=await loadData();
+        const { visible: saved, hidden: skipped } = recover(original);
+        if(active&&saved.backup.enabled!==original.backup.enabled){
+          // Only persist metadata. Keep raw SQLite rows untouched, even when
+          // the user has previously saved a scorecard we cannot parse.
+          await saveData({...original,backup:saved.backup},original).catch(()=>undefined);
+        }
         if (active) {
           hidden.current = skipped;
           setRecoveryCount(skipped.length);
@@ -70,7 +76,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const reload = useCallback(() => {
     const task = queue.current.then(async () => {
       if (!loaded.current) return;
-      const { visible: saved, hidden: skipped } = recover(await loadData());
+      const { visible: saved, hidden: skipped } = recover(await loadData(), !value.current.backup.enabled);
       hidden.current = skipped;
       setRecoveryCount(skipped.length);
       value.current = saved;

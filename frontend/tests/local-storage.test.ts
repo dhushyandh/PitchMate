@@ -77,3 +77,27 @@ test('recovery keeps invalid scorecards on disk, pauses sync and preserves new s
  assert.equal(reopened.visible.matches[0].events.length,2);
  db.close();
 });
+test('unparseable deliveries cannot break every match or be overwritten during a later insert',async()=>{
+ const {recover,withOriginals}=await import('../src/lib/recovery.ts');
+ const db=new DatabaseSync(':memory:'),a=adapter(db,[]);await a.execAsync(schema);
+ await writeRows(a,normalizeData({matches:[legacyMatch]}),null);
+ await a.runAsync("UPDATE pm_events SET body=? WHERE match_id='legacy'",'{bad');
+ const {visible,hidden}=recover((await readRows(a))!);
+ assert.equal(visible.matches.length,0);
+ const next={...visible,matches:[{...legacyMatch,config:{...legacyMatch.config,id:'new'}}]};
+ await writeRows(a,withOriginals(next,hidden),withOriginals(visible,hidden));
+ assert.equal((await a.getFirstAsync<{body:string}>("SELECT body FROM pm_events WHERE match_id='legacy'"))?.body,'{bad');
+ assert.deepEqual(recover((await readRows(a))!).visible.matches,next.matches);
+ db.close();
+});
+test('cold boot pauses interrupted restores even when the internet is unavailable',async()=>{
+ const {recover}=await import('../src/lib/recovery.ts');
+ const {enableBackup}=await import('../src/lib/backup-state.ts');
+ const d=enableBackup(normalizeData({matches:[legacyMatch]}),'owner');
+ assert.equal(recover(d).visible.backup.enabled,false);
+ const synced={...d,backup:{...d.backup,lastSyncedAt:'2026-12-21'}};
+ assert.equal(recover(synced).visible.backup.enabled,true);
+ const stopped=recover(normalizeData({...synced,backup:{...synced.backup,restoring:true}}));
+ assert.equal(stopped.visible.backup.enabled,false);
+ assert.equal(enableBackup(stopped.visible,'owner').backup.restoring,undefined);
+});

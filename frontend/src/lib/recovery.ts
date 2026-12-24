@@ -76,7 +76,11 @@ export function checkedItem(key: string, item: BackupItem): BackupItem {
 
 // Keep incompatible rows outside the rendered data. Never write the filtered
 // view back as the whole store, including on web or after a pull to refresh.
-export function recover(data: Data) {
+export function recover(data: Data, startup = true) {
+  // Legacy builds didn't mark interrupted initial restores.
+  if(startup&&data.backup.enabled&&(data.backup.restoring||!data.backup.lastSyncedAt)){
+    data={...data,backup:{...data.backup,restoring:true,enabled:false}};
+  }
   const hidden: Match[] = [],
     matches: Match[] = [];
   for (const m of data.matches) (playable(m) ? matches : hidden).push(m);

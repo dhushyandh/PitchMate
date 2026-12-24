@@ -1,7 +1,7 @@
 import type {Data} from './local-data.ts';
 import {backupKey,validBackupKey,sameBackup,type BackupItem,type BackupRecord} from '../../../shared/backup/types.ts';
 export type Marker={version:number;dirty:boolean};
-export type BackupState={ownerId:string|null;enabled:boolean;markers:Record<string,Marker>;lastSyncedAt:string|null};
+export type BackupState={restoring?:true;ownerId:string|null;enabled:boolean;markers:Record<string,Marker>;lastSyncedAt:string|null};
 export const EMPTY_BACKUP:BackupState={ownerId:null,enabled:false,markers:{},lastSyncedAt:null};
 export function readBackupState(value:unknown):BackupState{
  if(!value||typeof value!=='object')return EMPTY_BACKUP;
@@ -11,7 +11,7 @@ export function readBackupState(value:unknown):BackupState{
  if(d.markers&&typeof d.markers==='object')for(const [key,m] of Object.entries(d.markers)){
   if(validBackupKey(key)&&m&&Number.isInteger(m.version)&&m.version>=0&&typeof m.dirty==='boolean')markers[key]=m;
  }
- return {ownerId:d.ownerId,enabled:d.enabled===true,markers,lastSyncedAt:typeof d.lastSyncedAt==='string'?d.lastSyncedAt:null};
+ return {...(d.restoring===true?{restoring:true as const}:{}),ownerId:d.ownerId,enabled:d.enabled===true,markers,lastSyncedAt:typeof d.lastSyncedAt==='string'?d.lastSyncedAt:null};
 }
 export function records(data:Data):Map<string,BackupRecord>{
  const out=new Map<string,BackupRecord>();
@@ -43,7 +43,7 @@ export function enableBackup(data:Data,ownerId:string):Data{
  if(data.backup.ownerId&&data.backup.ownerId!==ownerId)throw new Error('These records are connected to another account.');
  const markers={...data.backup.markers};
  for(const key of records(data).keys())if(!markers[key])markers[key]={version:0,dirty:true};
- return {...data,backup:{...data.backup,ownerId,enabled:true,markers}};
+ return {...data,backup:{...data.backup,ownerId,enabled:true,restoring:undefined,markers}};
 }
 export function markLocalChanges(prior:Data,next:Data):Data{
  if(!next.backup.ownerId||next.backup.ownerId!==prior.backup.ownerId||

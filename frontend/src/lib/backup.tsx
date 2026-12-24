@@ -26,7 +26,16 @@ export function BackupProvider({children}:{children:ReactNode}){
   const user=s.user.id,active=()=>current.current?.user.id===user&&permitted(getCurrent(),user);
   lock.current=true;setStatus('syncing');setMessage('');
   try{
-   const result=await syncBackups(user,transport(s.access_token),{get:getCurrent,commit:commitBackup,active},cursor.current);
+   // Save a sentinel in the same transaction as restored data. If the process
+   // exits before finishing the batch, next launch must not replay it unattended.
+   const guardedCommit=(fn:Parameters<typeof commitBackup>[0])=>commitBackup(d=>{
+    const next=fn(d);
+    if(next===d||next.backup.restoring)return next;
+    return {...next,backup:{...next.backup,restoring:true}};
+   });
+   const result=await syncBackups(user,transport(s.access_token),{get:getCurrent,commit:guardedCommit,active},cursor.current);
+   if(!active())return;
+   await commitBackup(d=>active()&&d.backup.restoring?{...d,backup:{...d.backup,restoring:undefined}}:d);
    if(!active())return;
    cursor.current=result.remaining?result.cursor:null;
    // Retain unresolved conflicts from earlier batches. Remove entries whose versions are now clean.
