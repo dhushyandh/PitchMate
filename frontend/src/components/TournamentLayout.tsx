@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Image, Pressable, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { formatLabel, type Tournament } from '../../../shared/tournament/index';
@@ -27,45 +27,22 @@ export function TournamentBanner({
           ? 'Registration open'
           : (event.phase ?? (completed ? 'In progress' : 'Scheduled'));
   return (
-    <LinearGradient
-      colors={['#241435', '#44226D', '#7947AD']}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={{ borderRadius: 25, overflow: 'hidden', padding: 17, gap: 13 }}
-    >
-      <View pointerEvents="none" style={{ position: 'absolute', right: 41, top: 54 }}>
-        {[64, 100, 136, 172, 208].map((n) => (
-          <View
-            key={n}
-            style={{
-              position: 'absolute',
-              top: -n / 2,
-              left: -n / 2,
-              borderRadius: n,
-              width: n,
-              height: n,
-              borderWidth: 1,
-              borderColor: '#F3D8FF29',
-            }}
-          />
-        ))}
-        <View
-          style={{
-            position: 'absolute',
-            left: -28,
-            top: -28,
-            width: 56,
-            height: 56,
-            borderRadius: 28,
-            backgroundColor: '#FFFFFF16',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <Ionicons name="trophy" size={30} color={champion ? '#FFDC87' : '#E6C9FF'} />
-        </View>
+    <View style={{ backgroundColor: '#241435', borderRadius: 25, overflow: 'hidden', padding: 17, gap: 13 }}>
+      <View pointerEvents="none" style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}>
+        <Image
+          accessible={false}
+          source={require('../../assets/cricket/stadium.jpg')}
+          fadeDuration={0}
+          resizeMode="contain"
+          style={{ position: 'absolute', top: 0, right: 0, width: '100%', maxWidth: 420, aspectRatio: 3 }}
+        />
+        <LinearGradient
+          colors={['#24143500', '#24143500', '#241435']}
+          locations={[0, 0.78, 1]}
+          style={{ position: 'absolute', top: 0, right: 0, width: '100%', maxWidth: 420, aspectRatio: 3 }}
+        />
       </View>
-      <View style={{ gap: 6, paddingRight: 54 }}>
+      <View style={{ gap: 6, paddingRight: '33%' }}>
         <Text
           style={{
             fontWeight: '700',
@@ -79,19 +56,27 @@ export function TournamentBanner({
           {role ? ' · ' + role : ''}
         </Text>
         <Text
-          style={{ fontSize: 22, letterSpacing: -0.5, fontFamily: 'PlusJakartaSans_800ExtraBold', color: 'white' }}
+          style={{
+            fontSize: 22,
+            letterSpacing: -0.5,
+            fontFamily: 'PlusJakartaSans_800ExtraBold',
+            color: 'white',
+          }}
         >
           {event.name}
         </Text>
         <Text style={{ fontSize: 13, lineHeight: 18, color: '#F1E2FF' }}>
-          {formatLabel(event.format)} · {event.teams.length} teams · {event.overs}{' '}
+          {formatLabel(event.format)} · {event.teams.length} teams · {event.overs}
+          {'\u00a0'}
           {event.overs === 1 ? 'over' : 'overs'}
         </Text>
       </View>
       {champion && <Text style={{ color: '#FFE4A0', fontWeight: '700' }}>Champion · {champion.name}</Text>}
       {total > 0 && (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <View style={{ height: 6, borderRadius: 4, backgroundColor: '#FFFFFF30', flex: 1, overflow: 'hidden' }}>
+          <View
+            style={{ height: 6, borderRadius: 4, backgroundColor: '#FFFFFF30', flex: 1, overflow: 'hidden' }}
+          >
             <View
               style={{
                 height: 6,
@@ -106,7 +91,7 @@ export function TournamentBanner({
           </Text>
         </View>
       )}
-    </LinearGradient>
+    </View>
   );
 }
 

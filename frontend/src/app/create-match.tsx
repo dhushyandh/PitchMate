@@ -1,3 +1,4 @@
+import {MatchToss} from '../components/MatchToss';
 import {useState,useRef} from 'react';
 import {View} from 'react-native';
 import {router} from 'expo-router';
@@ -144,7 +145,8 @@ export default function CreateMatch(){
    </Card>
    {!ourInnings&&(
     <Card>
-     <Heading>Toss / batting first</Heading>
+     <MatchToss key={JSON.stringify([teamALabel,teamBLabel])}/>
+     <Heading>Batting first</Heading>
      <View style={{gap:8}}>
       <Chip label={teamALabel} selected={batting===0} onPress={()=>setBatting(0)}/>
       <Chip label={teamBLabel} selected={batting===1} onPress={()=>setBatting(1)}/>

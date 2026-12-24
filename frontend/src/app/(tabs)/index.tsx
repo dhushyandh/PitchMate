@@ -1,3 +1,4 @@
+import {CricketArt} from '../../components/CricketArt';
 import {View,Text,Pressable} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {BrandLockup} from '../../components/Brand';
@@ -9,7 +10,7 @@ import {shouldShowWelcome} from '../../lib/preferences';
 import {derive} from '../../../../shared/scoring-engine/index';
 import {recentMatches} from '../../lib/recent';
 import {useData} from '../../lib/data';
-import {Action,Body,Card,Empty,Heading,IconButton,Loading,MatchCard,Screen,Title,s} from '../../components/ui';
+import {Action,Body,Card,Heading,IconButton,Loading,MatchCard,Screen,Title,s} from '../../components/ui';
 import {useTheme} from '../../lib/theme';
 export default function Home(){
  const {data,ready,error}=useData();
@@ -31,9 +32,9 @@ export default function Home(){
  <View style={s.between}><BrandLockup/><IconButton label="Profile" icon="person-outline" onPress={()=>router.push('/(tabs)/profile')}/></View>
  <View style={{gap:5,marginTop:1}}><Body muted>{new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'})}</Body><Title>{data.name?'Hey, '+data.name+'!':'Ready to play?'}</Title>{!data.matches.length&&!data.sharedMatches.length&&<Body muted>Every ball. Every story.</Body>}</View>
  <View style={s.row}><View style={{flex:1}}><Action label="Create match" icon="add" onPress={()=>router.push('/create-match')}/></View><View style={{flex:1}}><Action label="Join match" icon="qr-code-outline" secondary onPress={()=>router.push('/join')}/></View></View>
- <Pressable accessibilityRole="button" accessibilityLabel="Tournaments" onPress={()=>router.push('/tournaments')}><Card style={{padding:14}}><View style={s.row}><View style={{width:47,height:47,borderRadius:16,backgroundColor:palette.accentSoft,alignItems:'center',justifyContent:'center'}}><Ionicons name="trophy-outline" size={25} color={palette.accent}/></View><View style={{flex:1,gap:3}}><Heading>Tournaments</Heading><Body muted>{data.tournaments.length?data.tournaments.filter(t=>!t.archived).length+' saved events · fixtures & standings':'Create fixtures and track your local league'}</Body></View><Ionicons name="chevron-forward" size={20} color={palette.accent}/></View></Card></Pressable>
+ <Pressable accessibilityRole="button" accessibilityLabel="Tournaments" onPress={()=>router.push('/tournaments')}><Card style={{padding:14}}><View style={s.row}><CricketArt kind="ground" size={66}/><View style={{flex:1,gap:3}}><Heading>Tournaments</Heading><Body muted>{data.tournaments.length?'Fixtures, standings and results':'Create fixtures and track your local league'}</Body></View><Ionicons name="chevron-forward" size={20} color={palette.accent}/></View></Card></Pressable>
  <View style={s.between}><Heading>Live matches{ongoing.length?' ('+ongoing.length+')':''}</Heading><Pressable onPress={()=>router.push('/(tabs)/matches')}><Text style={{color:palette.accent,fontSize:13,fontWeight:'600'}}>See all</Text></Pressable></View>
- {ongoing.length?ongoing.slice(0,6).map(m=><MatchCard key={m.match.config.id} match={m.match} precomputedState={m.state}/>):<Empty title="No active matches" detail="Create your first match to start scoring."/>}
+ {ongoing.length?ongoing.slice(0,6).map(m=><MatchCard key={m.match.config.id} match={m.match} precomputedState={m.state}/>):<Card><Body muted>No matches in progress. Create or join one above.</Body></Card>}
  <SharedList compact/>
  <View style={s.between}><Heading>Recent matches</Heading><Pressable onPress={()=>router.push('/(tabs)/matches')}><Text style={{color:palette.accent,fontSize:13,fontWeight:'600'}}>See all</Text></Pressable></View>
  {recent.length?recent.map(m=><MatchCard key={m.match.config.id} match={m.match} precomputedState={m.state}/>):<Card style={{gap:10}}><View style={s.row}><View style={{width:38,height:38,borderRadius:19,backgroundColor:palette.chipBg,alignItems:'center',justifyContent:'center'}}><Ionicons name="time-outline" size={20} color={palette.accent}/></View><View style={{flex:1}}><Text style={[s.label,{color:palette.ink}]}>No completed matches yet</Text><Body muted>Finished scorecards will appear here.</Body></View></View></Card>}

@@ -1,3 +1,4 @@
+import {CricketArt} from './CricketArt';
 import {useMemo,useState} from 'react';
 import {Pressable,Text,View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -349,7 +350,7 @@ export function PlayerCareerView({
         </Card>
       ):(
         <Card style={{gap:10}}>
-          <Heading>Milestones & records</Heading>
+          <View style={s.row}><CricketArt kind="award" size={58}/><View style={{flex:1}}><Heading>Milestones</Heading><Body muted>{achievements.filter(a=>a.earned).length} of {achievements.length} earned</Body></View></View>
           {achievements.map(a=>(
             <View
               key={a.title}

@@ -1,3 +1,4 @@
+import {CricketArt} from './CricketArt';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {Animated,Easing,Modal,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
@@ -65,15 +66,15 @@ export function VictoryDialog({config,state,visible,onClose,onShare}:{config:Mat
       <LinearGradient colors={['#FFFBFF','#F0E3FC','#F9E8F4']} start={{x:0,y:0}} end={{x:1,y:1}} style={styles.panelInner}>
        <Pressable accessibilityRole="button" accessibilityLabel="Close celebration" onPress={onClose} style={styles.close}><Ionicons name="close" color={colors.sub} size={23}/></Pressable>
        <View style={{alignItems:'center',gap:10,paddingTop:12}}>
-        <View style={styles.ring}>
-         <LinearGradient colors={winner?['#FFF4C9','#F4C46B','#DAA54C']:['#F5E2FF','#D8B9F7','#B28AE3']} style={styles.medal}>
-          <Ionicons name={winner?'trophy':'ribbon-outline'} size={59} color={winner?'#8C5618':'#7642B9'}/>
+        {winner?<Animated.View style={{transform:[{translateY:reduced?0:entrance.interpolate({inputRange:[0,1],outputRange:[36,0]})}]}}><CricketArt kind="award" size={105}/></Animated.View>:<View style={styles.ring}>
+         <LinearGradient colors={['#F5E2FF','#D8B9F7','#B28AE3']} style={styles.medal}>
+          <Ionicons name={'ribbon-outline'} size={59} color={winner?'#8C5618':'#7642B9'}/>
          </LinearGradient>
          <View style={[styles.spark,{top:14,right:-14}]}><Ionicons name="sparkles" size={22} color="#B88435"/></View>
          <View style={[styles.spark,{left:-17,bottom:15}]}><Ionicons name="star" size={15} color="#AE7AD5"/></View>
-        </View>
+        </View>}
         <Text style={styles.eyebrow}>{winner?'VICTORY':'MATCH COMPLETE'}</Text>
-        <Text accessibilityRole="header" style={styles.headline}>{winner?winner.name+' wins!':'It’s a tie!'}</Text>
+        <Text accessibilityRole="header" style={styles.headline}>{winner?winner.name:'It’s a tie!'}</Text>
         {winner&&<Text style={styles.result}>{margin}</Text>}
        </View>
        <View style={styles.scores}>

@@ -1,3 +1,4 @@
+import {CricketArt} from '../../components/CricketArt';
 import {useCallback,useState} from 'react';
 import {ActivityIndicator,Image,Pressable,Text,View} from 'react-native';
 import {router,useFocusEffect} from 'expo-router';
@@ -23,7 +24,7 @@ function Avatar({name,photo}:{name:string;photo?:string}){
   {photo?.startsWith('https://')&&!failed
    ?<Image source={{uri:photo}} accessibilityLabel="Profile photo" onError={()=>setFailed(true)} style={{width:60,height:60,borderRadius:30}}/>
    :initials?<Text style={{fontFamily:'PlusJakartaSans_800ExtraBold',fontSize:21,color:'#402262'}}>{initials}</Text>
-   :<Ionicons name="person-outline" size={28} color="#402262"/>}
+   :<View style={{borderRadius:30,overflow:"hidden"}}><CricketArt kind="helmet" size={60}/></View>}
  </View>;
 }
 

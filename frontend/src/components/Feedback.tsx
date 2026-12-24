@@ -1,3 +1,5 @@
+import {CricketMotion} from './CricketMotion';
+import type {Highlight} from '../lib/cricket-events';
 import {createContext,useCallback,useContext,useEffect,useMemo,useRef,useState,type ReactNode,type ComponentProps} from 'react';
 import {AccessibilityInfo,Animated,Easing,Platform,Pressable,StyleSheet,Text,View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
@@ -6,7 +8,7 @@ import {useTheme} from '../lib/theme';
 
 type Tone='success'|'info'|'warning'|'error';
 export type ToastAction={label:string;onPress:()=>void};
-export type ToastMessage={title:string;detail?:string;tone?:Tone;icon?:ComponentProps<typeof Ionicons>['name'];duration?:number;action?:ToastAction};
+export type ToastMessage={highlight?:Highlight;title:string;detail?:string;tone?:Tone;icon?:ComponentProps<typeof Ionicons>['name'];duration?:number;action?:ToastAction};
 type ToastEntry=ToastMessage&{id:number};
 type ToastContextValue={notify:(message:ToastMessage)=>void;dismiss:()=>void};
 const ToastContext=createContext<ToastContextValue|null>(null);
@@ -58,7 +60,7 @@ function ToastBanner({entry,onDismiss}:{entry:ToastEntry;onDismiss:()=>void}){
     }
    ]}
   >
-   <Ionicons name={entry.icon??tone.symbol} size={26} color={iconColor}/>
+   {entry.highlight?<CricketMotion event={entry.highlight} reduced={reduced}/>:<Ionicons name={entry.icon??tone.symbol} size={26} color={iconColor}/>}
    <View pointerEvents="none" accessibilityLiveRegion="polite" style={{flex:1,gap:2}}>
     <Text style={[styles.toastTitle,{color:palette.toastTitle}]} numberOfLines={2}>{entry.title}</Text>
     {!!entry.detail&&<Text numberOfLines={2} style={[styles.toastDetail,{color:palette.toastDetail}]}>{entry.detail}</Text>}

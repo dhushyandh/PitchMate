@@ -1,3 +1,4 @@
+import {IllustratedEmpty} from '../../components/CricketArt';
 import {useCloud} from '../../lib/cloud';
 import {recentMatches} from '../../lib/recent';
 import {RecentRow} from '../../components/Highlights';
@@ -10,7 +11,7 @@ import {derive} from '../../../../shared/scoring-engine/index';
 import type {MatchFilter} from '../../../../shared/cricket/shared-match';
 import {SharedList} from '../../components/SharedList';
 import {useData} from '../../lib/data';
-import {Action,Body,Chip,Empty,Heading,IconButton,Loading,Screen,Title,s} from '../../components/ui';
+import {Action,Body,Chip,Heading,IconButton,Loading,Screen,Title,s} from '../../components/ui';
 
 export default function Matches(){
  const pull=usePull();
@@ -63,7 +64,7 @@ export default function Matches(){
         }
         renderItem={({item})=><RecentRow match={item.match} state={item.state}/>}
 
-        ListEmptyComponent={shared?undefined:<Empty title="No matches yet" detail="Your matches will appear here."/>}
+        ListEmptyComponent={shared?undefined:<IllustratedEmpty kind="bag" title={filter==='Completed'?'No results yet':filter==='Live'?'No live matches':'No matches yet'} detail="Your scorecards will appear here."/>}
       />
     </Screen>
   );

@@ -1,3 +1,4 @@
+import {IllustratedEmpty} from './CricketArt';
 import {Kicker,Panel,WhiteStats} from './Highlights';
 import {useMemo,useState} from 'react';
 import {Pressable,ScrollView,Text,View} from 'react-native';
@@ -225,7 +226,7 @@ export function MatchAnalytics({state,config}:{state:ScoreState;config:MatchConf
  const [selected,setSelected]=useState<number|null>(null);
  const index=Math.min(selected??state.innings.length-1,state.innings.length-1),i=state.innings[index];
  const a=useMemo(()=>i?analyzeInnings(i):null,[i]);
- if(!i||!a)return <Card><Body muted>Analytics will appear after the innings starts.</Body></Card>;
+ if(!i||!a)return <IllustratedEmpty kind="chart" title="Match analytics" detail="Start the innings to see scoring patterns and partnerships."/>;
  const isChaseInnings=(index===1||config.initialTarget!==undefined)&&state.target!==undefined;
  const chase=isChaseInnings?chaseStats(state.target!,i,config.overs):null;
  return <View style={{gap:12}}><InningsPicker state={state} config={config} selected={index} onChange={setSelected}/>

@@ -339,7 +339,7 @@ export default function Settings() {
         <ToggleRow
           icon="sparkles-outline"
           label="Scoring highlights"
-          detail="Milestones, wickets and over summaries"
+          detail="Boundaries, milestones, wickets and over summaries"
           disabled={busy}
           value={p.scoringHighlights}
           onChange={(v) => void change('scoringHighlights', v)}
