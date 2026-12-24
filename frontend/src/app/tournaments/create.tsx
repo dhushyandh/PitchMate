@@ -96,24 +96,115 @@ function TournamentForm({old}:{old?:Tournament}){
  const canContinue=step===0?!!name.trim():step===1?validOvers:open?!!session:count>=minimum&&!pickFrom;
  const submit=open?'Open registration':old?'Save changes':'Create tournament';
  const formats=FORMAT_SPECS.filter(f=>f.supportedInCurrentEngine).map(f=>[f.id,f.icon,f.description] as const);
- return <Screen key={step} compact footer={<View style={{gap:6}}>
-  {step===2&&!open&&<Text style={{fontSize:13,textAlign:'center',color:palette.ink,fontWeight:'700'}}>{count>=minimum?count+' teams · '+fixtureCount+' matches':'Add '+(minimum-count)+' more '+(minimum-count===1?'team':'teams')+' to continue'}</Text>}
-  <View style={{flexDirection:'row',gap:8}}>
-  {step>0&&<Action secondary disabled={busy} label="Back" onPress={()=>setStep(step-1)}/>}
-  <View style={{flex:1}}><Action label={last?submit:'Next · '+steps[step+1]} icon={last&&!open?'trophy-outline':last?undefined:'arrow-forward'} disabled={busy||!canContinue} onPress={()=>last?void save():setStep(step+1)}/></View>
- </View></View>}>
+ return <Screen key={step} compact footer={
+  <View style={{gap:8,paddingTop:8,paddingBottom:2,borderTopWidth:1,borderTopColor:palette.divider}}>
+   {step===2&&!open&&<Text style={{fontSize:12.5,textAlign:'center',color:palette.ink,fontWeight:'700'}}>{count>=minimum?count+' teams · '+fixtureCount+' matches':'Add '+(minimum-count)+' more '+(minimum-count===1?'team':'teams')+' to continue'}</Text>}
+   <View style={{flexDirection:'row',gap:10,alignItems:'center'}}>
+    {step>0&&(
+     <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Back"
+      disabled={busy}
+      onPress={()=>setStep(step-1)}
+      style={({pressed})=>({
+       flex:0.42,
+       minHeight:50,
+       borderRadius:18,
+       backgroundColor:palette.card,
+       borderColor:palette.cardBorder,
+       borderWidth:1,
+       flexDirection:'row',
+       alignItems:'center',
+       justifyContent:'center',
+       gap:6,
+       opacity:busy?0.45:pressed?0.78:1,
+      })}
+     >
+      <Ionicons name="arrow-back" size={18} color={palette.ink}/>
+      <Text style={{fontSize:14.5,fontWeight:'700',color:palette.ink}}>Back</Text>
+     </Pressable>
+    )}
+    <Pressable
+     accessibilityRole="button"
+     accessibilityLabel={last?submit:'Next · '+steps[step+1]}
+     disabled={busy||!canContinue}
+     onPress={()=>last?void save():setStep(step+1)}
+     style={({pressed})=>({
+      flex:1,
+      minHeight:50,
+      borderRadius:18,
+      overflow:'hidden',
+      opacity:busy||!canContinue?0.45:pressed?0.84:1,
+     })}
+    >
+     <LinearGradient
+      colors={palette.actionGradient}
+      start={{x:0,y:0}}
+      end={{x:1,y:1}}
+      style={{flex:1,minHeight:50,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8,paddingHorizontal:16}}
+     >
+      <Text numberOfLines={1} style={{fontSize:14.5,fontWeight:'800',color:'#FFFFFF'}}>
+       {last?submit:'Next · '+steps[step+1]}
+      </Text>
+      <Ionicons name={last&&!open?'trophy-outline':last?'checkmark-circle-outline':'arrow-forward'} size={18} color="#FFFFFF"/>
+     </LinearGradient>
+    </Pressable>
+   </View>
+  </View>
+ }>
   <Back title={old?'Tournament settings':'Create tournament'}/>
-  {!locked&&<View style={{flexDirection:'row',gap:8}}>{steps.map((title,n)=>
-   <Pressable key={n} accessibilityRole="button" disabled={busy||n>=step} accessibilityState={{selected:n===step}} onPress={()=>setStep(n)} style={{flex:1,gap:8,paddingVertical:6}}>
-    <Text style={{color:n<=step?palette.accent:palette.sub,fontWeight:'700',fontSize:13}}>{n+1}  {title}</Text>
-    <View style={{height:4,borderRadius:3,backgroundColor:n<=step?palette.accent:palette.divider}}/>
-   </Pressable>)}</View>}
-  <View style={{backgroundColor:'#241333',borderRadius:22,overflow:'hidden',justifyContent:'center',minHeight:124,padding:17,gap:5}}>
+  {!locked&&(
+   <View style={{flexDirection:'row',gap:6,padding:5,borderRadius:20,backgroundColor:palette.card,borderWidth:1,borderColor:palette.cardBorder}}>
+    {steps.map((title,n)=>{
+     const active=n===step;
+     const done=n<step;
+     return (
+      <Pressable
+       key={n}
+       accessibilityRole="button"
+       disabled={busy||n>step}
+       accessibilityState={{selected:active}}
+       onPress={()=>setStep(n)}
+       style={{
+        flex:1,
+        minHeight:42,
+        borderRadius:15,
+        backgroundColor:active?palette.accent:done?palette.accentSoft:'transparent',
+        flexDirection:'row',
+        alignItems:'center',
+        justifyContent:'center',
+        gap:6,
+        paddingHorizontal:6,
+       }}
+      >
+       <View style={{
+        width:22,
+        height:22,
+        borderRadius:11,
+        backgroundColor:active?'rgba(255,255,255,0.22)':done?palette.accent:palette.chipBg,
+        alignItems:'center',
+        justifyContent:'center',
+       }}>
+        {done
+         ?<Ionicons name="checkmark" size={13} color="#FFFFFF"/>
+         :<Text style={{fontSize:11,fontWeight:'800',color:active?'#FFFFFF':palette.sub}}>{n+1}</Text>}
+       </View>
+       <Text numberOfLines={1} style={{color:active?'#FFFFFF':done?palette.accent:palette.sub,fontWeight:'800',fontSize:12.5}}>
+        {title}
+       </Text>
+      </Pressable>
+     );
+    })}
+   </View>
+  )}
+  <View style={{backgroundColor:'#241333',borderRadius:24,overflow:'hidden',justifyContent:'center',height:132}}>
    <Image accessible={false} fadeDuration={0} source={require('../../../assets/cricket/stadium.jpg')} resizeMode="cover" style={{position:'absolute',top:0,right:0,bottom:0,left:0,width:'100%',height:'100%'}}/>
-   <LinearGradient colors={['rgba(36,19,51,0.94)','rgba(36,19,51,0.78)','rgba(36,19,51,0.12)']} locations={[0,0.56,1]} start={{x:0,y:0.5}} end={{x:1,y:0.5}} style={{position:'absolute',top:0,right:0,bottom:0,left:0}}/>
-   <Text style={{color:'#E3C6FF',letterSpacing:1.3,fontSize:10,fontWeight:'800'}}>{open?'PUBLIC REGISTRATION':'ON THIS DEVICE'}</Text>
-   <Text numberOfLines={2} style={{width:'65%',fontFamily:'PlusJakartaSans_800ExtraBold',fontSize:20,color:'#fff'}}>{name.trim()||'Your tournament'}</Text>
-   <Text style={{width:'66%',fontSize:12,color:'#EFE4FF'}}>{formatLabel(format)} · {validOvers?overs+' ov':'—'}</Text>
+   <LinearGradient colors={['rgba(36,19,51,0.95)','rgba(36,19,51,0.82)','rgba(36,19,51,0.10)']} locations={[0,0.55,1]} start={{x:0,y:0.5}} end={{x:1,y:0.5}} style={{position:'absolute',top:0,right:0,bottom:0,left:0}}/>
+   <View style={{paddingHorizontal:18,paddingVertical:14,gap:5,width:'66%'}}>
+    <Text style={{color:'#E3C6FF',letterSpacing:1.2,fontSize:10,fontWeight:'800'}}>{open?'PUBLIC REGISTRATION':'ON THIS DEVICE'}</Text>
+    <Text numberOfLines={2} style={{fontFamily:'PlusJakartaSans_800ExtraBold',fontSize:20,lineHeight:25,color:'#fff'}}>{name.trim()||'Your tournament'}</Text>
+    <Text numberOfLines={1} style={{fontSize:12.5,fontWeight:'600',color:'#EFE4FF'}}>{formatLabel(format)} · {validOvers?overs+' ov':'—'}</Text>
+   </View>
   </View>
   {step===0&&<>
    <Card><Field label="Tournament name" value={name} placeholder="e.g. Vellore Premier League" maxLength={70} onChangeText={setName}/>
