@@ -32,7 +32,7 @@ export function BackupProvider({children}:{children:ReactNode}){
    // Retain unresolved conflicts from earlier batches. Remove entries whose versions are now clean.
    setConflicts(prev=>{const map=new Map(prev.filter(c=>getCurrent().backup.markers[c.key]?.dirty).map(c=>[c.key,c]));for(const c of result.conflicts)map.set(c.key,c);return [...map.values()]});
    const pending=pendingCount(getCurrent());
-   if(result.errors.length||result.conflicts.length){setStatus('attention');setMessage(result.errors.length?'Could not back up: '+result.errors.slice(0,3).map(key=>{const item=recordAt(getCurrent(),key);return item?backupTitle(item):key}).join(', ')+'. Records remain on this phone.':'A scorecard or squad was changed on both phones. Review the versions below.')}
+   if(result.errors.length||result.conflicts.length){setStatus('attention');setMessage(result.errors.length?'Could not sync: '+result.errors.slice(0,3).map(key=>{const item=recordAt(getCurrent(),key);return item?backupTitle(item):key}).join(', ')+'. Originals were left unchanged.':'A scorecard or squad was changed on both phones. Review the versions below.')}
    else if(result.remaining||pending){setStatus('pending');setMessage('More records are waiting for the next backup.')}
    else{
     await commitBackup(d=>active()?{...d,backup:{...d.backup,lastSyncedAt:new Date().toISOString()}}:d);

@@ -58,3 +58,22 @@ test('tournaments migrate alongside existing scorecards and persist independentl
  const archived={...next,tournaments:[{...tournament,archived:true as const}]};await writeRows(a,archived,next);assert.deepEqual(await readRows(a),archived);
  db.close();
 });
+
+test('recovery keeps invalid scorecards on disk, pauses sync and preserves new scoring after restart',async()=>{
+ const {recover,withOriginals}=await import('../src/lib/recovery.ts');
+ const {enableBackup}=await import('../src/lib/backup-state.ts');
+ const db=new DatabaseSync(':memory:'),a=adapter(db,[]);await a.execAsync(schema);
+ const bad={...legacyMatch,config:{...legacyMatch.config,id:'bad',overs:0}};
+ const original=enableBackup(normalizeData({matches:[bad,legacyMatch]}),'owner');
+ await writeRows(a,original,null);
+ const {visible,hidden}=recover((await readRows(a))!);
+ assert.equal(visible.backup.enabled,false);
+ assert.deepEqual(visible.matches,[legacyMatch]);
+ assert.throws(()=>withOriginals(enableBackup(visible,'owner'),hidden));
+ const next={...visible,matches:[{...legacyMatch,events:[...legacyMatch.events,{type:'delivery' as const,id:'two',at:'now',runs:4}]}]};
+ await writeRows(a,withOriginals(next,hidden),withOriginals(visible,hidden));
+ const reopened=recover((await readRows(a))!);
+ assert.deepEqual(reopened.hidden,[bad]);
+ assert.equal(reopened.visible.matches[0].events.length,2);
+ db.close();
+});

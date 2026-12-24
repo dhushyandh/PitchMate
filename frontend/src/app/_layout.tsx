@@ -1,3 +1,4 @@
+import {RecoveryBoundary} from '../components/RecoveryBoundary';
 import {SeamReveal} from '../components/SeamReveal';
 import {View} from 'react-native';
 import {Stack} from 'expo-router';
@@ -34,7 +35,7 @@ export default function Root(){
     <View style={{flex:1}} onLayout={onRootLayout}>
       <CloudProvider>
         <DataProvider>
-          <ThemeProvider>
+          <RecoveryBoundary><ThemeProvider>
             <BackupProvider>
               <FeedbackProvider>
                 <ShareStudioProvider>
@@ -42,7 +43,7 @@ export default function Root(){
                 </ShareStudioProvider>
               </FeedbackProvider>
             </BackupProvider>
-          </ThemeProvider>
+          </ThemeProvider></RecoveryBoundary>
         </DataProvider>
       </CloudProvider>
       {!error && <SeamReveal/>}

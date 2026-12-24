@@ -109,3 +109,14 @@ test('squad removal survives backup without deleting matches or linked career re
  assert.equal(other.get().playerLinks.length,1);
  assert.deepEqual(other.get().matches[0].config.teams[0].players,team.players);
 });
+
+test('an incompatible cloud history is isolated before import and later matches still restore',async()=>{
+ const c=cloud(),phone=store(enableBackup(normalizeData({}),owner));
+ const bad={...base,config:{...base.config,id:'bad',overs:0}};
+ await c.transport.put('match:bad',{kind:'match',match:bad},0);
+ await c.transport.put('match:m',{kind:'match',match:started},0);
+ const report=await syncBackups(owner,c.transport,phone.access);
+ assert.deepEqual(report.errors,['match:bad']);
+ assert.deepEqual(phone.get().matches,[started]);
+ assert.equal(c.items.size,2);
+});
