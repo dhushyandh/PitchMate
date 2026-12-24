@@ -1,6 +1,7 @@
 import {IllustratedEmpty} from './CricketArt';
-import {Kicker,Panel,WhiteStats} from './Highlights';
-import {useMemo,useState} from 'react';
+import {Kicker,Panel} from './Highlights';
+import {tempo} from '../lib/tempo';
+import {useMemo,useRef,useState} from 'react';
 import {Pressable,ScrollView,Text,View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Svg,{Circle,Line,Polyline,Text as SvgText} from 'react-native-svg';
@@ -26,9 +27,9 @@ export function InningsPicker({state,config,selected,onChange}:{state:ScoreState
 
 function Ball({d}:{d:DeliveryRecord}){
  const {palette,isDark}=useTheme();
- const highlight=!d.extra&&(d.batRuns===4||d.batRuns===6);
- const bg=d.dismissal?(isDark?'#4E1D2E':'#F8D3DE'):d.extra?(isDark?'#4A3519':'#F6E2BE'):highlight?(isDark?'#402563':'#DCC5F8'):palette.chipBg;
- const fg=d.dismissal?(isDark?'#FF9BB4':'#A52343'):d.extra?(isDark?'#FCD085':'#875717'):highlight?(isDark?'#E3C8FF':'#61369B'):palette.ink;
+ const highlight=!d.dismissal&&(d.batRuns===4||d.batRuns===6);
+ const bg=d.dismissal?(isDark?'#4E1D2E':'#F8D3DE'):d.extra&&!highlight?(isDark?'#4A3519':'#F6E2BE'):highlight?(isDark?'#402563':'#DCC5F8'):palette.chipBg;
+ const fg=d.dismissal?(isDark?'#FF9BB4':'#A52343'):d.extra&&!highlight?(isDark?'#FCD085':'#875717'):highlight?(isDark?'#E3C8FF':'#61369B'):palette.ink;
  return <View style={{minWidth:31,height:31,borderRadius:16,paddingHorizontal:6,alignItems:'center',justifyContent:'center',backgroundColor:bg}}><Text style={{fontSize:11,fontWeight:'700',color:fg}}>{d.label}</Text></View>
 }
 
@@ -62,33 +63,69 @@ export function OverHistory({innings}:{innings:Innings}){
  </View>
 }
 
-function RunsChart({overs}:{overs:OverSummary[]}){
+function ScoringTempo({overs}:{overs:OverSummary[]}) {
  const {palette,isDark}=useTheme();
- const small={...smallBase,color:palette.sub};
- const label={...labelBase,color:palette.ink};
- const max=Math.max(1,...overs.map(o=>o.runs));const best=Math.max(...overs.map(o=>o.runs),0);
- return (
-  <Card style={{gap:12,padding:14}}>
-   <View style={s.between}><Heading>Runs per over</Heading><Text style={small}>Manhattan</Text></View>
-   {!overs.length?<Body muted>No deliveries yet.</Body>:(
-    <ScrollView horizontal showsHorizontalScrollIndicator={overs.length>7} contentContainerStyle={{alignItems:'flex-end',gap:8,flexGrow:1,paddingBottom:4}}>
-     {overs.map(o=>(
-      <View key={o.over} style={{flex:overs.length<=6?1:0,width:overs.length>6?44:undefined,minWidth:38,alignItems:'center',gap:4}} accessibilityLabel={'Over '+o.over+', '+o.runs+' runs'}>
-       <View style={{flexDirection:'row',gap:2,minHeight:9,alignItems:'center'}}>
-        {Array.from({length:Math.min(o.wickets,4)},(_,k)=><View key={k} style={{width:7,height:7,borderRadius:4,backgroundColor:'#E0527A'}}/>)}
-       </View>
-       <Text style={label}>{o.runs}</Text>
-       <View style={{height:92,width:'100%',justifyContent:'flex-end',backgroundColor:isDark?'#2F2144':'#E6D7F368',borderRadius:10,overflow:'hidden'}}>
-        <View style={{height:Math.max(3,o.runs/max*92),backgroundColor:o.runs===best?palette.accent:isDark?'#6D459E':'#C596E7',borderRadius:10}}/>
-       </View>
-       <Text style={small}>{o.over}{!o.complete?'*':''}</Text>
-      </View>
-     ))}
-    </ScrollView>
-   )}
-   {overs.some(o=>o.wickets>0)&&<View style={[s.row,{gap:6}]}><View style={{width:7,height:7,borderRadius:4,backgroundColor:'#E0527A'}}/><Text style={small}>Red dot = wicket fell in over</Text></View>}
-  </Card>
- );
+ const [windowSize,setWindowSize]=useState(0);
+ const [focus,setFocus]=useState<number|null>(null);
+ const chart=useRef<React.ComponentRef<typeof ScrollView>>(null);
+ const recent=useMemo(()=>windowSize?overs.slice(-windowSize):overs,[overs,windowSize]);
+ const active=recent.find(o=>o.over===focus)??recent.at(-1);
+ const t=useMemo(()=>tempo(recent),[recent]);
+ if(!active)return <IllustratedEmpty kind="chart" title="Scoring trends" detail="Record a delivery to see the scoring breakdown."/>;
+ const max=Math.max(1,...recent.map(o=>o.runs));
+ const sources=[
+  {name:t.fours+' fours',value:t.fours*4,color:'#9761ED'},
+  {name:t.sixes+' sixes',value:t.sixes*6,color:'#EA5893'},
+  {name:'Other bat runs',value:t.other,color:'#25B3A1'},
+  {name:'Extras',value:t.extras,color:'#E69B41'}
+ ];
+ const pale='#EEDBFF';
+ return <>
+ <Panel>
+  <View style={{flexDirection:'row',gap:5,flexWrap:'wrap'}}>
+   {[0,3,5].map(n=><Pressable key={n} accessibilityRole="button" accessibilityState={{selected:windowSize===n}} onPress={()=>{setWindowSize(n);setFocus(null)}} style={{paddingHorizontal:11,paddingVertical:9,borderRadius:20,backgroundColor:windowSize===n?'#EDD8FF':'#FFFFFF17'}}>
+    <Text style={{color:windowSize===n?'#301546':'#FFF',fontSize:12,fontWeight:'700'}}>{n?'Last '+n:'All overs'}</Text>
+   </Pressable>)}
+  </View>
+  <View style={s.between}>
+   <View style={{gap:3}}><Kicker>RUN RATE</Kicker><Text style={{color:'white',fontSize:36,fontWeight:'800',letterSpacing:-1}}>{t.balls?runRate(t.runs,t.balls):'—'}</Text></View>
+   <View style={{alignItems:'flex-end',gap:4}}><Text style={{fontSize:21,fontWeight:'800',color:'#FFF'}}>{t.runs}/{t.wickets}</Text><Text style={{color:pale,fontSize:12}}>{oversText(t.balls)} overs</Text></View>
+  </View>
+  <ScrollView key={windowSize} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{flexGrow:1,gap:5}} ref={chart} onContentSizeChange={()=>{if(focus===null)chart.current?.scrollToEnd({animated:false})}}>
+   {recent.map(o=>{
+    const selected=o.over===active.over;
+    const color=selected?'#FFCA94':'#C5A4FA';
+    return <Pressable key={o.over} accessibilityRole="button" accessibilityLabel={'Over '+o.over+', '+o.runs+' runs, '+o.wickets+' wickets'} accessibilityState={{selected}} onPress={()=>setFocus(o.over===recent.at(-1)?.over?null:o.over)} style={{flexGrow:1,minWidth:34,alignItems:'center',justifyContent:'flex-end',gap:6}}>
+     <View style={{flexDirection:'row',gap:3,height:6}}>{Array.from({length:Math.min(o.wickets,4)},(_,n)=><View key={n} style={{width:6,height:6,borderRadius:3,backgroundColor:'#FF85B5'}}/>)}</View>
+     <Text style={{fontSize:12,color:'white',fontWeight:'700'}}>{o.runs}</Text>
+     <View style={{height:74,justifyContent:'flex-end',backgroundColor:'#FFFFFF12',width:'80%',maxWidth:40,borderRadius:9}}>
+      <View style={{height:Math.max(2,o.runs/max*74),borderRadius:9,backgroundColor:color}}/>
+     </View>
+     <Text style={{fontSize:12,color:selected?color:pale,fontWeight:'700'}}>{o.over}{o.complete?'':'*'}</Text>
+    </Pressable>
+   })}
+  </ScrollView>
+  <View style={{gap:9,borderTopWidth:1,borderTopColor:'#FFFFFF38',paddingTop:12}}>
+   <View style={s.row}><Text style={{flex:1,color:'white',fontWeight:'700',fontSize:13}}>Over {active.over} · {active.bowler}</Text><Text style={{color:pale,fontSize:12}}>{active.runs} runs · {active.wickets} W</Text></View>
+   <View style={{flexDirection:'row',gap:6,flexWrap:'wrap'}}>{active.deliveries.map(d=><Ball key={d.number} d={d}/>)}</View>
+   <Text style={{color:pale,fontSize:11}}>Tap a bar to inspect an over. Pink dots mark wickets.{!recent.at(-1)?.complete?' * Partial over.':''}</Text>
+  </View>
+ </Panel>
+ <Card style={{gap:14,padding:16}}>
+  <View style={s.between}><Heading>Run sources</Heading><Text style={{color:palette.sub,fontSize:12}}>{windowSize?'Last '+recent.length+' overs':'Full innings'}</Text></View>
+  <View style={{height:13,flexDirection:'row',gap:2,borderRadius:9,overflow:'hidden',backgroundColor:palette.divider}}>
+   {sources.map(x=>x.value>0?<View key={x.name} style={{flex:x.value,backgroundColor:x.color}}/>:null)}
+  </View>
+  <View style={{flexDirection:'row',flexWrap:'wrap',rowGap:10,justifyContent:'space-between'}}>
+   {sources.map(x=><View key={x.name} style={{width:'48%',flexDirection:'row',alignItems:'center',gap:5}}>
+    <View style={{width:9,height:9,borderRadius:5,backgroundColor:x.color}}/><Text style={{flex:1,fontSize:12,color:palette.sub}}>{x.name}</Text><Text style={{fontWeight:'800',color:palette.ink}}>{x.value}</Text>
+   </View>)}
+  </View>
+  <View style={{flexDirection:'row',backgroundColor:isDark?'#35254C':palette.accentSoft,padding:12,borderRadius:16}}>
+   {[['Boundary runs',t.boundaryShare],['Dot balls',t.dotShare]].map(([label,value])=><View key={label} style={{flex:1,gap:3,alignItems:'center'}}><Text style={{fontSize:20,fontWeight:'800',color:palette.accent}}>{value===null?'—':value+'%'}</Text><Text style={{fontSize:12,color:palette.ink}}>{label}</Text></View>)}
+  </View>
+ </Card>
+ </>
 }
 
 function InningsComparison({state,config}:{state:ScoreState;config:MatchConfig}){
@@ -136,7 +173,7 @@ function InningsComparison({state,config}:{state:ScoreState;config:MatchConfig})
   <Card style={{gap:12,padding:14}}>
    <View style={s.between}>
     <Heading>{isChaseOnly?'Chase progression':inningsB?'Innings comparison':'Innings progression'}</Heading>
-    <Text style={small}>Cumulative runs</Text>
+
    </View>
 
    <View style={{flexDirection:'row',flexWrap:'wrap',gap:12}}>
@@ -227,26 +264,16 @@ export function MatchAnalytics({state,config}:{state:ScoreState;config:MatchConf
  const index=Math.min(selected??state.innings.length-1,state.innings.length-1),i=state.innings[index];
  const a=useMemo(()=>i?analyzeInnings(i):null,[i]);
  if(!i||!a)return <IllustratedEmpty kind="chart" title="Match analytics" detail="Start the innings to see scoring patterns and partnerships."/>;
+ if(!a.overs.length&&i.deliveries.length)return <Body muted>Ball-by-ball analytics are unavailable for this snapshot.</Body>;
  const isChaseInnings=(index===1||config.initialTarget!==undefined)&&state.target!==undefined;
  const chase=isChaseInnings?chaseStats(state.target!,i,config.overs):null;
  return <View style={{gap:12}}><InningsPicker state={state} config={config} selected={index} onChange={setSelected}/>
  {chase&&<Card style={{gap:10,padding:13}}><Heading>Chase tracker</Heading><View style={{flexDirection:'row',justifyContent:'space-between',gap:8}}>{[[chase.remaining,'Runs needed'],[chase.ballsLeft,'Balls left'],[chase.requiredRate===null?'—':chase.requiredRate.toFixed(2),'Required rate']].map(([value,name])=><View key={name} style={{alignItems:'center',flex:1,gap:3}}><Text style={{fontSize:22,fontWeight:'700',color:palette.ink}}>{value}</Text><Text style={{...small,textAlign:'center'}}>{name}</Text></View>)}</View></Card>}
- <Panel>
-  <View style={s.between}><Kicker>{a.overs.length>10?'LAST 10 OVERS':'SCORING TEMPO'}</Kicker><Text style={{color:'#EADCF8',fontSize:12}}>Runs per over</Text></View>
-  <View style={{flexDirection:'row',alignItems:'baseline',gap:8}}><Text style={{color:'white',fontSize:38,fontWeight:'800',letterSpacing:-1}}>{runRate(i.runs,i.balls)}</Text><Text style={{color:'#ECD9FF',fontSize:13}}>current rate</Text></View>
-  {a.overs.length>0&&<View style={{flexDirection:'row',alignItems:'flex-end',gap:6}}>{a.overs.slice(-10).map(o=><View key={o.over} style={{flex:1,alignItems:'center',gap:4}}>
-    <Text style={{fontSize:11,color:'#FFF',fontWeight:'700'}}>{o.runs}</Text>
-    <View style={{width:'85%',maxWidth:38,borderRadius:6,height:Math.max(3,66*o.runs/Math.max(1,a.bestOver?.runs??0)),backgroundColor:o.over===a.bestOver?.over?'#FEC490':'#CFABFF'}}/>
-    <Text style={{fontSize:11,color:'#EDDFFF'}}>{o.over}{o.complete?'':'*'}</Text>
-  </View>)}</View>}
-  {a.overs.at(-1)?.complete===false&&<Text style={{color:'#EADCF8',fontSize:11}}>* Over in progress</Text>}
-  <WhiteStats items={[[ 'Dot balls',a.dots],['Boundaries',a.fours+a.sixes],['Best over',a.bestOver?.runs??'—']]}/>
- </Panel>
- <Card style={{gap:10}}><View style={s.between}><Heading>Run sources</Heading><Text style={small}>{i.runs} runs</Text></View>
- <View style={{flexDirection:'row',gap:3,height:12,borderRadius:8,overflow:'hidden',backgroundColor:isDark?'#35254C':'#EADFF4'}}>{[a.fours*4,a.sixes*6,Math.max(0,i.runs-a.fours*4-a.sixes*6)].map((v,n)=>v>0?<View key={n} style={{flex:v,backgroundColor:['#8B5CF6','#EC4899','#14B8A6'][n]}}/>:null)}</View>
- <View style={s.between}>{[a.fours+' fours',a.sixes+' sixes','Other runs'].map((text,n)=><View key={text} style={{gap:3}}><Text style={small}>{text}</Text><Text style={label}>{[a.fours*4,a.sixes*6,i.runs-a.fours*4-a.sixes*6][n]}</Text></View>)}</View></Card>
+ <ScoringTempo key={index} overs={a.overs}/>
+ <Card style={{padding:14,gap:10}}><Heading>Full innings</Heading>
+ <View style={s.between}>{[['Dot balls',a.dots],['Boundaries',i.batters.reduce((n,b)=>n+b.fours+b.sixes,0)],['Best over',a.bestOver?a.bestOver.runs+' runs':'—']].map(([title,value])=><View key={title} style={{gap:4}}><Text style={small}>{title}</Text><Text style={label}>{value}</Text></View>)}</View></Card>
  <InningsComparison state={state} config={config}/>
- <RunsChart overs={a.overs}/>
+
  <Card style={{gap:12}}><Heading>Partnerships</Heading>{a.partnerships.length?a.partnerships.map((p,n)=><View key={n} style={{gap:6}}><View style={s.between}><View style={{flex:1}}><Text style={label} numberOfLines={1}>{p.players.join(' & ')}</Text><Text style={small}>{p.balls} legal balls{p.ended?'':' · Ongoing'}</Text></View><Text style={{...label,color:palette.accent}}>{p.runs} runs</Text></View><View style={{height:7,borderRadius:4,backgroundColor:isDark?'#35254C':'#E5D6F3',overflow:'hidden'}}><View style={{height:7,width:`${p.runs/Math.max(1,...a.partnerships.map(x=>x.runs))*100}%`,backgroundColor:palette.accent,borderRadius:4}}/></View></View>):<Body muted>No deliveries yet.</Body>}</Card>
  {i.history?.length>0&&<Card style={{gap:12}}><Heading>Innings highlights</Heading>{a.topBatter&&<View style={s.between}><View style={{flex:1}}><Text style={small}>Leading batter</Text><Text style={label}>{a.topBatter.name}</Text></View><Text style={label}>{a.topBatter.runs} ({a.topBatter.balls})</Text></View>}{a.bestBowler&&<View style={s.between}><View style={{flex:1}}><Text style={small}>Leading bowler</Text><Text style={label}>{a.bestBowler.name}</Text></View><Text style={label}>{a.bestBowler.wickets}/{a.bestBowler.runs}</Text></View>}</Card>}
  </View>
