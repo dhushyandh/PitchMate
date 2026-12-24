@@ -1,5 +1,5 @@
 import {useMemo,useState} from 'react';
-import {Pressable,ScrollView,Text,View} from 'react-native';
+import {Pressable,Text,View} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {router} from 'expo-router';
 import {localPlayerCareer,type LocalCareer,type LocalPlayerLink} from '../../../shared/scoring-engine/analytics';
@@ -64,16 +64,17 @@ export function PlayerCareerView({
   teams,
   playerName,
   playerLinks,
-  sourceLabel='On-device records',
+  hero,
 }:{
   matches:Match[];
   teams:Team[];
   playerName:string;
   playerLinks:LocalPlayerLink[];
-  sourceLabel?:string;
+  hero:(stats:LocalCareer,source:string)=>React.ReactNode;
 }){
   const {palette}=useTheme();
   const [tab,setTab]=useState<ProfileTab>('Overview');
+  const [expanded,setExpanded]=useState(false);
   const [source,setSource]=useState<SourceFilter>('all');
   const [selectedTeamId,setSelectedTeamId]=useState<string|undefined>(undefined);
 
@@ -83,43 +84,34 @@ export function PlayerCareerView({
     return matches;
   },[matches,source]);
 
-  const stats=useMemo(
-    ()=>localPlayerCareer(filteredMatches,playerName,playerLinks,selectedTeamId?{teamId:selectedTeamId}:undefined),
-    [filteredMatches,playerName,playerLinks,selectedTeamId]
-  );
-
+  const all=useMemo(()=>localPlayerCareer(matches,playerName,playerLinks),[matches,playerName,playerLinks]);
+  const team=all.teamStats.find(t=>t.teamId===selectedTeamId);
+  const stats=useMemo(()=>team||filteredMatches!==matches
+    ?localPlayerCareer(filteredMatches,playerName,playerLinks,team?{teamId:team.teamId}:undefined)
+    :all,[all,filteredMatches,matches,playerName,playerLinks,team]);
+  const filter=team?.teamName??(source==='quick'?'Quick matches':source==='tournaments'?'Tournaments':'All matches');
   const achievements=useMemo(()=>buildAchievements(stats),[stats]);
   const tabs:ProfileTab[]=['Overview','Statistics','Teams','Achievements'];
   const bestBowlText=stats.bestBowling?`${stats.bestBowling.wickets}/${stats.bestBowling.runs}`:'—';
   const trimmed=playerName.trim();
 
-  if(!trimmed&&!playerLinks.length){
-    return (
-      <Card>
-        <Heading>Career profile</Heading>
-        <Body muted>Save your name in your cricket profile to automatically track batting, bowling, team records, and milestones from completed matches.</Body>
-        <Action label="Set up player profile" icon="person-add-outline" secondary onPress={()=>router.push('/player-editor')}/>
-      </Card>
-    );
-  }
-
-  return (
-    <View style={{gap:11}}>
-      {/* Section Header */}
+  return (<>
+    {hero(stats,team||source!=='all'?filter:'On this device')}
+    <View style={{gap:12}}>
       <View style={s.between}>
-        <Heading>Career profile</Heading>
-        <Text style={{fontSize:11,fontWeight:'700',color:palette.accent}}>{sourceLabel}</Text>
+        <Heading>My career</Heading>
+        <Pressable accessibilityRole="button" accessibilityState={{expanded}} onPress={()=>setExpanded(!expanded)}
+          style={{maxWidth:'56%',minHeight:44,flexDirection:'row',alignItems:'center',gap:6}}>
+          <Ionicons name="options-outline" size={17} color={palette.accent}/>
+          <Text numberOfLines={1} style={{flexShrink:1,fontSize:13,fontWeight:'700',color:palette.accent}}>{filter}</Text>
+          <Ionicons name={expanded?'chevron-up':'chevron-down'} size={14} color={palette.accent}/>
+        </Pressable>
       </View>
-
       {/* 4-Tab Bar */}
       <View
         style={{
           flexDirection:'row',
-          backgroundColor:palette.card,
-          borderColor:palette.cardBorder,
-          borderWidth:1,
-          borderRadius:18,
-          padding:3,
+          borderBottomWidth:1,borderBottomColor:palette.divider,
           gap:2,
         }}
       >
@@ -133,15 +125,12 @@ export function PlayerCareerView({
               onPress={()=>setTab(t)}
               style={{
                 flex:1,
-                minHeight:36,
-                borderRadius:14,
-                alignItems:'center',
-                justifyContent:'center',
-                backgroundColor:active?palette.accent:'transparent',
+                minHeight:44,alignItems:'center',justifyContent:'center',
+                borderBottomWidth:3,borderBottomColor:active?palette.accent:'transparent',
                 paddingHorizontal:2,
               }}
             >
-              <Text style={{fontSize:11.5,fontWeight:'700',color:active?'#FFFFFF':palette.ink}} numberOfLines={1}>
+              <Text style={{fontSize:13,fontWeight:'700',color:active?palette.accent:palette.sub}} adjustsFontSizeToFit numberOfLines={1}>
                 {t==='Statistics'?'Stats':t==='Achievements'?'Awards':t}
               </Text>
             </Pressable>
@@ -150,10 +139,10 @@ export function PlayerCareerView({
       </View>
 
       {/* Filter Row */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:6}}>
+      {expanded&&<View style={{flexDirection:'row',flexWrap:'wrap',gap:7}}>
         {([
           {key:'all',label:'All matches'},
-          {key:'quick',label:'Local matches'},
+          {key:'quick',label:'Quick matches'},
           {key:'tournaments',label:'Tournaments'},
         ] as const).map(f=>{
           const active=source===f.key&&!selectedTeamId;
@@ -161,10 +150,10 @@ export function PlayerCareerView({
             <Pressable
               key={f.key}
               accessibilityRole="button"
-              onPress={()=>{setSource(f.key);setSelectedTeamId(undefined)}}
+              onPress={()=>{setSource(f.key);setSelectedTeamId(undefined);setExpanded(false)}}
               style={{
                 paddingHorizontal:11,
-                paddingVertical:6,
+                paddingVertical:12,maxWidth:'100%',
                 borderRadius:12,
                 backgroundColor:active?palette.accentSoft:palette.card,
                 borderWidth:1,
@@ -177,16 +166,16 @@ export function PlayerCareerView({
             </Pressable>
           );
         })}
-        {stats.teamStats.map(ts=>{
+        {all.teamStats.map(ts=>{
           const active=selectedTeamId===ts.teamId;
           return (
             <Pressable
               key={ts.teamId}
               accessibilityRole="button"
-              onPress={()=>setSelectedTeamId(active?undefined:ts.teamId)}
+              onPress={()=>{setSource('all');setSelectedTeamId(active?undefined:ts.teamId);setExpanded(false)}}
               style={{
                 paddingHorizontal:11,
-                paddingVertical:6,
+                paddingVertical:12,maxWidth:'100%',
                 borderRadius:12,
                 backgroundColor:active?palette.accentSoft:palette.card,
                 borderWidth:1,
@@ -199,34 +188,23 @@ export function PlayerCareerView({
             </Pressable>
           );
         })}
-      </ScrollView>
+      </View>}
 
       {/* Tab Content */}
       {stats.matches===0&&tab!=='Teams'?(
         <Card>
           <Body muted>
-            {playerLinks.length
+            {!trimmed&&!playerLinks.length?'Add your name or link your player in a squad to track your career.':team||source!=='all'||playerLinks.length
               ?'No completed performances match this filter yet.'
               :`No completed matches found yet for “${trimmed}”. Use the same player name inside your local squad or link it with “This is me”.`}
           </Body>
+          <Action secondary label="My teams" onPress={()=>router.push('/(tabs)/teams')}/>
         </Card>
       ):tab==='Overview'?(
         <>
-          <View style={s.row}>
-            <StatBox label="Matches" value={stats.matches} accent/>
-            <StatBox label="Runs" value={stats.runs}/>
-            <StatBox label="Wickets" value={stats.wickets}/>
-            <StatBox label="Wins" value={stats.wins}/>
-          </View>
-          <Card style={{gap:10}}>
-            <Heading>Key averages</Heading>
-            <View style={s.row}>
-              <StatBox label="Bat avg" value={stats.average!==null?stats.average.toFixed(1):'—'}/>
-              <StatBox label="Strike rate" value={stats.strikeRate!==null?stats.strikeRate.toFixed(1):'—'}/>
-              <StatBox label="Economy" value={stats.economy!==null?stats.economy.toFixed(2):'—'}/>
-              <StatBox label="Best bowl" value={bestBowlText}/>
-            </View>
-          </Card>
+          <SkillSummary
+            batting={[[ 'High score',stats.highScore],['Average',stats.average?.toFixed(1)??'—'],['Strike rate',stats.strikeRate?.toFixed(1)??'—']]}
+            bowling={[[ 'Best figures',bestBowlText],['Economy',stats.economy?.toFixed(2)??'—'],['Overs',oversText(stats.bowledBalls)]]}/>
           {stats.recent.some(r=>r.batted)&&(
             <Card style={{gap:10}}>
               <View style={s.between}>
@@ -409,5 +387,27 @@ export function PlayerCareerView({
         </Card>
       )}
     </View>
+  </>
   );
+}
+
+type Entries=[string,number|string][];
+export function SkillSummary({batting,bowling}:{batting:Entries;bowling:Entries}){
+ const {palette}=useTheme();
+ return <Card style={{gap:16}}>
+  {[batting,bowling].map((items,i)=><View key={i} style={{gap:12,borderTopWidth:i?1:0,borderColor:palette.divider,paddingTop:i?15:0}}>
+   <View style={[s.row,{gap:9}]}>
+    <View style={{height:32,width:32,borderRadius:12,alignItems:'center',justifyContent:'center',backgroundColor:i?'#D4F4E9':'#EBD9FF'}}>
+     <Ionicons name={i?'baseball-outline':'stats-chart-outline'} size={18} color={i?'#136653':'#653299'}/>
+    </View>
+    <Text style={{fontFamily:'PlusJakartaSans_800ExtraBold',fontSize:16,color:palette.ink}}>{i?'Bowling':'Batting'}</Text>
+   </View>
+   <View style={{flexDirection:'row'}}>
+    {items.map(([label,value],index)=><View key={label} style={{flex:1,gap:4,paddingLeft:index?10:0,borderLeftWidth:index?1:0,borderColor:palette.divider}}>
+     <Text numberOfLines={1} adjustsFontSizeToFit style={{fontFamily:'PlusJakartaSans_800ExtraBold',fontSize:20,color:palette.ink}}>{value}</Text>
+     <Text style={{fontSize:12,color:palette.sub}}>{label}</Text>
+    </View>)}
+   </View>
+  </View>)}
+ </Card>;
 }

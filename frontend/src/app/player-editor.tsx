@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {View} from 'react-native';
 import {router} from 'expo-router';
 import {battingHands,playerRoles,type CricketProfile,type PlayerPage} from '../../../shared/cricket/types';
-import {api,useCloud} from '../lib/cloud';
+import {api,ApiHttpError,useCloud} from '../lib/cloud';
 import {useData} from '../lib/data';
 import {Action,Back,Body,Card,Chip,Field,Heading,Loading,Screen} from '../components/ui';
 import {useFeedback} from '../components/Feedback';
@@ -105,8 +105,8 @@ function LocalEditor(){
       await commit(d=>({...d,name:clean.displayName,localProfile:clean}));
       notify({title:'Local profile saved',detail:'Stored on this device.',tone:'success'});
       router.back();
-    }catch(e){
-      notify({title:'Profile not saved',detail:e instanceof Error?e.message:String(e),tone:'error'});
+    }catch{
+      notify({title:'Profile not saved',detail:'Check your device storage and try again.',tone:'error'});
     }finally{lock.current=false;setBusy(false)}
   }
   return (
@@ -123,14 +123,16 @@ function CloudEditor({token,name}:{token:string;name:string}){
   const {notify}=useFeedback();
   const [initial,setInitial]=useState<CricketProfile|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   const lock=useRef(false);
+  const [attempt,retry]=useState(0);
   useEffect(()=>{
     let active=true;
+    void attempt;
     void api<PlayerPage>('/cricket/profile',{token})
       .then(p=>{if(active)setInitial(p.profile??{displayName:name.slice(0,70),role:'All-rounder',battingHand:'Not set',bowlingStyle:'',location:''})})
-      .catch(e=>{if(active)setError(String(e))});
+      .catch(e=>{if(active)setError(e instanceof ApiHttpError&&e.status===401?'Sign in again to edit your profile.':'Couldn’t load your profile. Check your connection and try again.')});
     return()=>{active=false};
-  },[token,name]);
-  if(error)return <Screen><Back title="Edit profile"/><Body>{error}</Body></Screen>;
+  },[token,name,attempt]);
+  if(error)return <Screen><Back title="Edit profile"/><Body>{error}</Body><Action label="Retry" onPress={()=>{setError('');retry(n=>n+1)}}/></Screen>;
   if(!initial)return <Loading/>;
   async function save(draft:CricketProfile){
     if(lock.current)return;
@@ -141,7 +143,7 @@ function CloudEditor({token,name}:{token:string;name:string}){
       notify({title:'Cricket profile saved',tone:'success'});
       router.back();
     }catch(e){
-      notify({title:'Profile not saved',detail:String(e),tone:'error'});
+      notify({title:'Profile not saved',detail:e instanceof ApiHttpError&&e.status===401?'Sign in again to save changes.':'Check your details and connection, then try again.',tone:'error'});
     }finally{lock.current=false;setBusy(false)}
   }
   return (
