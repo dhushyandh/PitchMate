@@ -10,7 +10,7 @@ import type {CareerStats,PlayerPage} from '../../../../shared/cricket/types';
 import {api,ApiHttpError,useCloud} from '../../lib/cloud';
 import {useData} from '../../lib/data';
 import {useTheme} from '../../lib/theme';
-import {Action,Body,Card,Field,Heading,IconButton,Loading,Screen,Title,s} from '../../components/ui';
+import {Action,Body,Card,ErrorBanner,Field,Heading,IconButton,Loading,Screen,Title,s} from '../../components/ui';
 import {useFeedback} from '../../components/Feedback';
 import {useOnPull} from '../../components/Refresh';
 import {PlayerCareerView,SkillSummary} from '../../components/PlayerCareerView';
@@ -149,18 +149,12 @@ function PlayerScreen(){
      </Pressable>;
     })}
    </View>
-   {!!failure&&<View style={[s.row,{gap:8}]} accessibilityLiveRegion="polite">
-    <Ionicons name="cloud-offline-outline" size={18} color={palette.sub}/>
-    <Text style={{flex:1,fontSize:13,color:palette.sub}}>{failure}</Text>
-    <Pressable accessibilityRole="button" disabled={pending} onPress={retry} style={{minHeight:44,justifyContent:'center',paddingHorizontal:8}}>
-     <Text style={{fontWeight:'700',color:palette.accent}}>{pending?'Retrying…':'Retry'}</Text>
-    </Pressable>
-   </View>}
+   {!!failure&&<ErrorBanner title="Couldn’t refresh" message={failure} onRetry={retry} retryLabel={pending?'Retrying…':'Retry'}/>}
   </View>}
  </>;
  return <Screen>
   <View style={s.between}><Title>Profile</Title><View style={s.row}>
-   {session&&<IconButton icon="refresh-outline" label="Refresh statistics" onPress={retry}/>}
+   {session&&(pending?<View style={{width:44,height:44,borderRadius:22,backgroundColor:palette.circleBg,alignItems:'center',justifyContent:'center'}}><ActivityIndicator size="small" color={palette.accent}/></View>:<IconButton icon="refresh-outline" label="Refresh statistics" onPress={retry}/>)}
    <IconButton icon="settings-outline" label="Settings" onPress={()=>router.push('/settings')}/>
   </View></View>
   {verified&&page?<>{hero(page.stats,'Verified matches')}<Verified page={page}/></>:
