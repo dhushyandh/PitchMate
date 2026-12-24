@@ -9,7 +9,7 @@ const start=(m=fresh())=>add(m,{type:'start',striker:'Arun',nonStriker:'Pranav',
 const send=(m:Match,runs:number)=>add(m,{type:'delivery',runs});
 test('over history includes extras without consuming a legal-ball number, and cumulative scores match',()=>{
  let m=start();m=add(m,{type:'delivery',runs:0,extra:'wide'});m=send(m,4);m=add(m,{type:'delivery',runs:2,extra:'no-ball'});m=send(m,1);m=send(m,6);m=send(m,0);m=add(m,{type:'delivery',runs:2,extra:'bye'});m=send(m,1);
- let i=derive(m).innings[0],a=analyzeInnings(i);assert.equal(i.runs,18);assert.equal(a.overs[0].legalBalls,6);assert.deepEqual(a.overs[0].deliveries.map(d=>d.label),['1Wd','4','3Nb','1','6','0','2B','1']);assert.deepEqual(a.overs[0].deliveries.map(d=>d.ball),[1,1,2,2,3,4,5,6]);assert.equal(a.dots,1);assert.equal(a.fours,1);assert.equal(a.sixes,1);
+ let i=derive(m).innings[0],a=analyzeInnings(i);assert.equal(i.runs,18);assert.equal(a.overs[0].legalBalls,6);assert.deepEqual(a.overs[0].deliveries.map(d=>d.label),['Wd','4','3Nb','1','6','0','2B','1']);assert.deepEqual(a.overs[0].deliveries.map(d=>d.ball),[1,1,2,2,3,4,5,6]);assert.equal(a.dots,1);assert.equal(a.fours,1);assert.equal(a.sixes,1);
  m=add(m,{type:'new-bowler',name:'Dev'});m=send(m,2);i=derive(m).innings[0];a=analyzeInnings(i);assert.equal(a.overs[1].over,2);assert.equal(a.overs[1].total,20);assert.equal(a.overs[1].bowler,'Dev');assert.equal(a.overs[1].complete,false);assert.equal(a.overs.reduce((v,o)=>v+o.runs,0),i.runs);
 });
 test('wicket closes partnership, odd strike rotations keep the same pairing, fall of wicket is correct',()=>{

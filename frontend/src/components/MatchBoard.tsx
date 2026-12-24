@@ -269,10 +269,11 @@ export function MatchBoard({posterOrigin,match,busy,canScore,mode,onCommand,onUn
    <Card style={{width:'100%',maxWidth:380,padding:20,gap:14,backgroundColor:isDark?'#1E142C':'#FBF6FF',borderRadius:26}}>
     <Heading>{changingBowler?`Replace bowler ${changingBowler}`:'Change bowler'}</Heading>
     <Body muted>Choose a teammate to finish the remaining balls of the current over.</Body>
-    <PlayerPickerField label="New bowler" mode="bowler" value={replacementName} onChange={setReplacementName} roles={bowl.roles} names={bowl.players} bowlers={i?.bowlers} excludeNames={changingBowler?[changingBowler]:[]}/>
+    <PlayerPickerField label="New bowler" mode="bowler" value={replacementName} onChange={setReplacementName} roles={bowl.roles} names={bowl.players} bowlers={i?.bowlers} lastBowler={i?.lastBowler} excludeNames={[...(changingBowler?[changingBowler]:[]),...(i?.lastBowler?[i.lastBowler]:[])]}/>
+    {i?.lastBowler&&<Text style={small}>Previous over: {i.lastBowler} cannot bowl consecutive overs.</Text>}
     <View style={{flexDirection:'row',gap:9}}>
      <View style={{flex:1}}><Action label="Cancel" secondary onPress={()=>setChangingBowler(null)}/></View>
-     <View style={{flex:1}}><Action label="Confirm" disabled={busy||!replacementName.trim()} onPress={()=>{const nextName=replacementName.trim();setChangingBowler(null);setReplacementName('');if(nextName)void onCommand({type:'change-bowler',name:nextName})}}/></View>
+     <View style={{flex:1}}><Action label="Confirm" disabled={busy||!replacementName.trim()||(!!i?.lastBowler&&replacementName.trim().toLocaleLowerCase()===i.lastBowler.trim().toLocaleLowerCase())} onPress={()=>{const nextName=replacementName.trim();setChangingBowler(null);setReplacementName('');if(nextName)void onCommand({type:'change-bowler',name:nextName})}}/></View>
     </View>
    </Card>
   </View>

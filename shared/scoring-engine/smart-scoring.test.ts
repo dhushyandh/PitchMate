@@ -146,3 +146,35 @@ test('local player directory enforces UUIDs, duplicate protection, and claim loc
   assert.equal(claimed.player.claimedByUserId, 'user-111');
   assert.throws(() => claimLocalPlayer(claimed.list, first.player.id, 'user-222'));
 });
+
+test('wide+0 shows Wd, wide+1 shows 1Wd, and change-bowler rejects previous over bowler', () => {
+  let m: Match = {
+    config: {
+      id: 'logic-fix',
+      teams: [
+        { id: 't1', name: 'Batters', players: ['A', 'B', 'C'] },
+        { id: 't2', name: 'Bowlers', players: ['Bowler1', 'Bowler2', 'Bowler3'] },
+      ],
+      overs: 2,
+      playersPerSide: 3,
+      battingFirst: 0,
+      ground: '',
+      createdAt: '2026-12-24T00:00:00Z',
+    },
+    events: [],
+  };
+  let seq = 1;
+  const push = (cmd: Parameters<typeof append>[1]) => { m = append(m, cmd, String(seq++), '2026-12-24T00:00:00Z'); };
+  push({ type: 'start', striker: 'A', nonStriker: 'B', bowler: 'Bowler1' });
+  push({ type: 'delivery', runs: 0, extra: 'wide' });
+  push({ type: 'delivery', runs: 1, extra: 'wide' });
+  const over1 = derive(m).innings[0];
+  assert.equal(over1.runs, 3);
+  assert.deepEqual(over1.deliveries, ['Wd', '1Wd']);
+
+  for (let b = 0; b < 6; b++) push({ type: 'delivery', runs: 0 });
+  push({ type: 'new-bowler', name: 'Bowler2' });
+  assert.throws(() => append(m, { type: 'change-bowler', name: 'Bowler1' }, String(seq++), '2026-12-24T00:00:00Z'), /consecutive overs/);
+  push({ type: 'change-bowler', name: 'Bowler3' });
+  assert.equal(derive(m).innings[0].bowler, 'Bowler3');
+});

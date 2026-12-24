@@ -228,6 +228,7 @@ function replay(c:MatchConfig, events:Event[], previous?:ScoreState):ScoreState 
       assert(i.bowler, 'Use new-bowler between overs.');
       const n = nameOf(ev.name);
       assert(n && !same(i.bowler, n), 'Choose a different bowler to continue the over.');
+      assert(!i.lastBowler || !same(i.lastBowler, n), 'The previous over bowler cannot bowl consecutive overs.');
       const existing = i.bowlers.find(b => same(b.name,n));
       i.bowler = existing?.name ?? n;
       if (!existing) i.bowlers.push(bowler(n));
@@ -301,7 +302,9 @@ function replay(c:MatchConfig, events:Event[], previous?:ScoreState):ScoreState 
     const labels: Record<Extra,string> = {wide:'Wd','no-ball':'Nb',bye:'B','leg-bye':'Lb'};
     const label = ev.dismissal
       ? (isRunOut && total > 0 ? `${total}${ev.extra?labels[ev.extra]:''}+W` : 'W')
-      : ev.extra ? (total + labels[ev.extra]) : String(ev.runs);
+      : ev.extra === 'wide'
+        ? (ev.runs === 0 ? 'Wd' : `${ev.runs}Wd`)
+        : ev.extra ? (total + labels[ev.extra]) : String(ev.runs);
     i.deliveries.push(label);
     i.history.push({
       number: i.history.length + 1, over: Math.floor(before / 6) + 1, ball: before % 6 + 1, legal, label,
