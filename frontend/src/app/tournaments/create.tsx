@@ -2,6 +2,7 @@ import {useMemo,useRef,useState} from 'react';
 import {Image,Pressable,Text,View} from 'react-native';
 import {router,useLocalSearchParams} from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import {LinearGradient} from 'expo-linear-gradient';
 import {formatLabel,generateFixtures,validateTournament,type Format,type Tournament} from '../../../../shared/tournament/index';
 import {FORMAT_SPECS,MATCH_PRESETS} from '../../../../shared/tournament/formats';
 import {getFormatLimit,largeLeagueWarning} from '../../../../shared/tournament/limits';
@@ -107,8 +108,9 @@ function TournamentForm({old}:{old?:Tournament}){
     <Text style={{color:n<=step?palette.accent:palette.sub,fontWeight:'700',fontSize:13}}>{n+1}  {title}</Text>
     <View style={{height:4,borderRadius:3,backgroundColor:n<=step?palette.accent:palette.divider}}/>
    </Pressable>)}</View>}
-  <View style={{backgroundColor:'#241333',borderRadius:22,overflow:'hidden',justifyContent:'center',minHeight:116,padding:17,gap:5}}>
-   <Image accessible={false} fadeDuration={0} source={require('../../../assets/cricket/stadium.jpg')} resizeMode="stretch" style={{position:'absolute',top:0,right:0,width:'100%',height:'100%'}}/>
+  <View style={{backgroundColor:'#241333',borderRadius:22,overflow:'hidden',justifyContent:'center',minHeight:124,padding:17,gap:5}}>
+   <Image accessible={false} fadeDuration={0} source={require('../../../assets/cricket/stadium.jpg')} resizeMode="cover" style={{position:'absolute',top:0,right:0,bottom:0,left:0,width:'100%',height:'100%'}}/>
+   <LinearGradient colors={['rgba(36,19,51,0.94)','rgba(36,19,51,0.78)','rgba(36,19,51,0.12)']} locations={[0,0.56,1]} start={{x:0,y:0.5}} end={{x:1,y:0.5}} style={{position:'absolute',top:0,right:0,bottom:0,left:0}}/>
    <Text style={{color:'#E3C6FF',letterSpacing:1.3,fontSize:10,fontWeight:'800'}}>{open?'PUBLIC REGISTRATION':'ON THIS DEVICE'}</Text>
    <Text numberOfLines={2} style={{width:'65%',fontFamily:'PlusJakartaSans_800ExtraBold',fontSize:20,color:'#fff'}}>{name.trim()||'Your tournament'}</Text>
    <Text style={{width:'66%',fontSize:12,color:'#EFE4FF'}}>{formatLabel(format)} · {validOvers?overs+' ov':'—'}</Text>

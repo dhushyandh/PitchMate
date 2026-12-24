@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { formatLabel, type Tournament } from '../../../shared/tournament/index';
@@ -28,18 +28,20 @@ export function TournamentBanner({
           : (event.phase ?? (completed ? 'In progress' : 'Scheduled'));
   return (
     <View style={{ backgroundColor: '#241435', borderRadius: 25, overflow: 'hidden', padding: 17, gap: 13 }}>
-      <View pointerEvents="none" style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}>
+      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
         <Image
           accessible={false}
           source={require('../../assets/cricket/stadium.jpg')}
           fadeDuration={0}
-          resizeMode="contain"
-          style={{ position: 'absolute', top: 0, right: 0, width: '100%', maxWidth: 420, aspectRatio: 3 }}
+          resizeMode="cover"
+          style={{ width: '100%', height: '100%' }}
         />
         <LinearGradient
-          colors={['#24143500', '#24143500', '#241435']}
-          locations={[0, 0.78, 1]}
-          style={{ position: 'absolute', top: 0, right: 0, width: '100%', maxWidth: 420, aspectRatio: 3 }}
+          colors={['rgba(36,20,53,0.96)', 'rgba(36,20,53,0.82)', 'rgba(36,20,53,0.18)']}
+          locations={[0, 0.56, 1]}
+          start={{ x: 0, y: 0.5 }}
+          end={{ x: 1, y: 0.5 }}
+          style={StyleSheet.absoluteFill}
         />
       </View>
       <View style={{ gap: 6, paddingRight: '33%' }}>
@@ -101,12 +103,14 @@ export function TournamentAction({
   onPress,
   primary,
   disabled,
+  stacked,
 }: {
   icon: ComponentProps<typeof Ionicons>['name'];
   label: string;
   onPress: () => void;
   primary?: boolean;
   disabled?: boolean;
+  stacked?: boolean;
 }) {
   const { palette } = useTheme();
   return (
@@ -117,22 +121,26 @@ export function TournamentAction({
       onPress={onPress}
       style={({ pressed }) => ({
         flex: 1,
-        minHeight: 52,
+        minHeight: stacked ? 62 : 48,
         alignItems: 'center',
         justifyContent: 'center',
-        gap: 6,
+        gap: stacked ? 5 : 7,
         backgroundColor: primary ? palette.accent : palette.card,
-        borderRadius: 17,
-        opacity: disabled ? 0.5 : pressed ? 0.7 : 1,
-        padding: 8,
-        flexDirection: 'row',
-        flexWrap: 'wrap',
+        borderColor: primary ? palette.accent : palette.cardBorder,
+        borderWidth: 1,
+        borderRadius: 16,
+        opacity: disabled ? 0.5 : pressed ? 0.78 : 1,
+        paddingHorizontal: stacked ? 4 : 10,
+        paddingVertical: stacked ? 8 : 10,
+        flexDirection: stacked ? 'column' : 'row',
       })}
     >
-      <Ionicons name={icon} size={18} color={primary ? 'white' : palette.accent} />
+      <Ionicons name={icon} size={stacked ? 19 : 18} color={primary ? 'white' : palette.accent} />
       <Text
+        numberOfLines={1}
+        adjustsFontSizeToFit
         style={{
-          fontSize: 13,
+          fontSize: stacked ? 11.5 : 13,
           fontWeight: '700',
           color: primary ? 'white' : palette.ink,
           textAlign: 'center',

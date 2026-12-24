@@ -377,6 +377,7 @@ function TournamentDetail({ t, view }: { t: Tournament; view: TournamentView }) 
       <View style={{ flexDirection: 'row', gap: 7 }}>
         {!t.archived && (
           <TournamentAction
+            stacked
             label="Manage"
             icon="options-outline"
             onPress={() => router.push({ pathname: '/tournaments/manage', params: { id: t.id, local: '1' } })}
@@ -384,18 +385,21 @@ function TournamentDetail({ t, view }: { t: Tournament; view: TournamentView }) 
         )}
         {!t.archived && (
           <TournamentAction
+            stacked
             label="Schedule"
             icon="calendar-outline"
             onPress={() => router.push({ pathname: '/tournaments/schedule', params: { id: t.id } })}
           />
         )}
         <TournamentAction
+          stacked
           label="Awards"
           icon="trophy-outline"
           onPress={() => router.push({ pathname: '/tournaments/awards', params: { id: t.id } })}
         />
-        <TournamentAction label="Posters" icon="image-outline" onPress={openPosters} />
+        <TournamentAction stacked label="Posters" icon="image-outline" onPress={openPosters} />
         <TournamentAction
+          stacked
           label="Go live"
           icon="radio-outline"
           primary
