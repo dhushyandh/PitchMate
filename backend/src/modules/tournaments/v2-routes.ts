@@ -1,16 +1,21 @@
 import express, { type Router } from 'express';
 import { z } from 'zod';
 import { FORMAT_SPECS, MATCH_PRESETS } from '../../../../shared/tournament/formats.ts';
+import { ABSOLUTE_MAX_FIXTURES, ABSOLUTE_MAX_TEAMS, getFormatLimit } from '../../../../shared/tournament/limits.ts';
+import { hasPermission, type TournamentPermission, type TournamentRole } from '../../../../shared/tournament/lifecycle.ts';
 import { autoScheduleFixtures } from '../../../../shared/tournament/scheduler.ts';
 import { suggestTournamentAwards } from '../../../../shared/tournament/awards.ts';
 import { generateFixtures, type Format, type Tournament } from '../../../../shared/tournament/index.ts';
-import { parse } from '../../core/errors.ts';
+import { ApiError, parse } from '../../core/errors.ts';
+import { uuidSchema } from '../../schemas.ts';
+import type { TournamentV2Repository } from './v2-repository.ts';
 
 const previewSchema = z.object({
   id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).default('preview'),
   name: z.string().min(1).max(70).default('Preview'),
-  format: z.enum(['league', 'league-final', 'league-playoffs', 'league-semis', 'knockout']),
-  teamCount: z.number().int().min(2).max(64),
+  format: z.enum(['league', 'double-round-robin', 'league-final', 'league-playoffs', 'league-semis', 'knockout', 'group-knockout']),
+  teamCount: z.number().int().min(2).max(ABSOLUTE_MAX_TEAMS),
+  groupCount: z.number().int().min(2).max(16).optional(),
   overs: z.number().int().min(1).max(100).default(10),
 });
 
@@ -22,7 +27,7 @@ const schedulePreviewSchema = z.object({
       status: z.enum(['waiting', 'ready', 'live', 'completed', 'no-result', 'bye', 'tie-break', 'review']).default('ready'),
       teamIds: z.tuple([z.string().nullable(), z.string().nullable()]),
     })
-  ).max(256),
+  ).max(ABSOLUTE_MAX_FIXTURES),
   venues: z.array(
     z.object({
       id: z.string().min(1).max(64),
@@ -63,13 +68,59 @@ const awardsSuggestSchema = z.object({
   minOversForEconomy: z.number().int().min(1).max(50).optional(),
 });
 
+const createVenueSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  location: z.string().trim().max(200).default(''),
+  timezone: z.string().trim().min(1).max(64).default('Asia/Kolkata'),
+  open_minutes: z.number().int().min(0).max(1439).default(480),
+  close_minutes: z.number().int().min(1).max(1440).default(1320),
+  unavailable_dates: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).max(60).default([]),
+}).refine((v) => v.close_minutes > v.open_minutes, { message: 'Closing time must be after opening time.' });
+
+const upsertMemberSchema = z.object({
+  userId: uuidSchema,
+  role: z.enum(['ADMIN', 'SCORER', 'UMPIRE', 'TEAM_MANAGER', 'PLAYER', 'VIEWER']),
+});
+
+const confirmAwardSchema = z.object({
+  awardId: z.string().trim().min(1).max(64),
+  title: z.string().trim().min(1).max(120),
+  playerKey: z.string().min(1).max(250),
+  playerName: z.string().trim().min(1).max(120),
+  teamName: z.string().trim().min(1).max(120),
+  valueLabel: z.string().trim().max(80),
+  isOverride: z.boolean().default(false),
+  reason: z.string().trim().max(300).default(''),
+});
+
+const announcementSchema = z.object({
+  title: z.string().trim().min(1).max(120),
+  body: z.string().trim().min(1).max(1000),
+  visibility: z.enum(['public', 'participants', 'organizers']).default('public'),
+});
+
 /**
- * Pure, stateless V2 tournament planning endpoints.
- * Keeps existing /api/v1/live-tournaments routes untouched for full backward compatibility.
+ * Tournament Management V2 routes mounted at /api/v1/tournaments.
+ * Preserves existing /api/v1/live-tournaments routes untouched.
  */
-export function createTournamentV2Router(): Router {
+export function createTournamentV2Router(v2Repo?: TournamentV2Repository | null): Router {
   const router = express.Router();
 
+  const repo = () => {
+    if (!v2Repo) throw new ApiError(503, 'Tournament V2 persistence is not configured');
+    return v2Repo;
+  };
+
+  const requireRole = async (tournamentId: string, userId: string, permission: TournamentPermission): Promise<TournamentRole> => {
+    const role = await repo().getRole(tournamentId, userId);
+    if (!role) throw new ApiError(404, 'Tournament not found');
+    if (!hasPermission(role, permission)) {
+      throw new ApiError(403, `Role ${role} cannot ${permission.replace(/_/g, ' ')}.`);
+    }
+    return role;
+  };
+
+  // --- Planning & Format Metadata ---
   router.get('/formats', (_req, res) => {
     res.set('Cache-Control', 'public, max-age=300').json({
       formats: FORMAT_SPECS.map((f) => ({
@@ -88,11 +139,11 @@ export function createTournamentV2Router(): Router {
 
   router.post('/fixtures/preview', (req, res) => {
     const body = parse(previewSchema, req.body);
-    const maxTeams = body.format === 'knockout' ? 64 : 16;
-    if (body.teamCount > maxTeams) {
+    const limit = getFormatLimit(body.format as Format);
+    if (body.teamCount < limit.minTeams || body.teamCount > limit.maxTeams) {
       res.status(400).json({
         code: 'TEAM_LIMIT_EXCEEDED',
-        message: `${body.format} supports up to ${maxTeams} teams in preview mode.`,
+        message: `${body.format} supports between ${limit.minTeams} and ${limit.maxTeams} teams.`,
       });
       return;
     }
@@ -100,6 +151,7 @@ export function createTournamentV2Router(): Router {
       id: body.id,
       name: body.name,
       format: body.format as Format,
+      groupCount: body.groupCount,
       overs: body.overs,
       playersPerSide: 11,
       ground: '',
@@ -150,6 +202,159 @@ export function createTournamentV2Router(): Router {
       minOversForEconomy: body.minOversForEconomy,
     });
     res.json({ awards });
+  });
+
+  // --- Followed Tournaments ---
+  router.get('/following', async (_req, res) => {
+    const ids = await repo().listFollowedIds(res.locals.userId);
+    res.set('Cache-Control', 'no-store').json({ tournamentIds: ids });
+  });
+
+  router.post('/:id/follow', async (req, res) => {
+    const id = parse(uuidSchema, req.params.id);
+    await repo().follow(id, res.locals.userId);
+    res.json({ following: true, tournamentId: id });
+  });
+
+  router.delete('/:id/follow', async (req, res) => {
+    const id = parse(uuidSchema, req.params.id);
+    await repo().unfollow(id, res.locals.userId);
+    res.json({ following: false, tournamentId: id });
+  });
+
+  // --- Persistent Venues ---
+  router.get('/:id/venues', async (req, res) => {
+    const id = parse(uuidSchema, req.params.id);
+    await requireRole(id, res.locals.userId, 'view_public');
+    res.set('Cache-Control', 'no-store').json({ venues: await repo().listVenues(id) });
+  });
+
+  router.post('/:id/venues', async (req, res) => {
+    const id = parse(uuidSchema, req.params.id);
+    await requireRole(id, res.locals.userId, 'edit_fixtures');
+    const body = parse(createVenueSchema, req.body);
+    const venue = await repo().createVenue({ tournament_id: id, ...body });
+    await repo().logActivity({ tournament_id: id, actor_id: res.locals.userId, action: 'venue_added', reason: venue.name, metadata: { venueId: venue.id } });
+    res.status(201).json(venue);
+  });
+
+  router.delete('/:id/venues/:venueId', async (req, res) => {
+    const id = parse(uuidSchema, req.params.id);
+    const venueId = parse(uuidSchema, req.params.venueId);
+    await requireRole(id, res.locals.userId, 'edit_fixtures');
+    const deleted = await repo().deleteVenue(id, venueId);
+    if (!deleted) throw new ApiError(404, 'Venue not found');
+    await repo().logActivity({ tournament_id: id, actor_id: res.locals.userId, action: 'venue_removed', reason: '', metadata: { venueId } });
+    res.json({ deleted: true });
+  });
+
+  // --- RBAC Members ---
+  router.get('/:id/members', async (req, res) => {
+    const id = parse(uuidSchema, req.params.id);
+    await requireRole(id, res.locals.userId, 'edit_tournament');
+    res.set('Cache-Control', 'no-store').json({ members: await repo().listMembers(id) });
+  });
+
+  router.post('/:id/members', async (req, res) => {
+    const id = parse(uuidSchema, req.params.id);
+    await requireRole(id, res.locals.userId, 'assign_scorers');
+    const body = parse(upsertMemberSchema, req.body);
+    const member = await repo().upsertMember({
+      tournament_id: id,
+      user_id: body.userId,
+      role: body.role,
+      invited_by: res.locals.userId,
+    });
+    await repo().logActivity({ tournament_id: id, actor_id: res.locals.userId, action: 'member_role_updated', reason: body.role, metadata: { targetUserId: body.userId } });
+    res.status(201).json(member);
+  });
+
+  router.delete('/:id/members/:userId', async (req, res) => {
+    const id = parse(uuidSchema, req.params.id);
+    const targetUserId = parse(uuidSchema, req.params.userId);
+    await requireRole(id, res.locals.userId, 'assign_scorers');
+    const removed = await repo().removeMember(id, targetUserId);
+    if (!removed) throw new ApiError(404, 'Member not found');
+    await repo().logActivity({ tournament_id: id, actor_id: res.locals.userId, action: 'member_removed', reason: '', metadata: { targetUserId } });
+    res.json({ removed: true });
+  });
+
+  // --- Confirmed Awards ---
+  router.get('/:id/awards', async (req, res) => {
+    const id = parse(uuidSchema, req.params.id);
+    res.set('Cache-Control', 'no-store').json({ awards: await repo().listAwards(id) });
+  });
+
+  router.post('/:id/awards', async (req, res) => {
+    const id = parse(uuidSchema, req.params.id);
+    await requireRole(id, res.locals.userId, 'manage_awards');
+    const body = parse(confirmAwardSchema, req.body);
+    if (body.isOverride && body.reason.length < 3) {
+      throw new ApiError(400, 'Provide a short reason when overriding an automatic award.');
+    }
+    const award = await repo().upsertAward({
+      tournament_id: id,
+      award_id: body.awardId,
+      title: body.title,
+      player_key: body.playerKey,
+      player_name: body.playerName,
+      team_name: body.teamName,
+      value_label: body.valueLabel,
+      is_override: body.isOverride,
+      reason: body.reason,
+      confirmed_by: res.locals.userId,
+    });
+    await repo().logActivity({
+      tournament_id: id,
+      actor_id: res.locals.userId,
+      action: body.isOverride ? 'award_overridden' : 'award_confirmed',
+      reason: body.reason || body.title,
+      metadata: { awardId: body.awardId, playerName: body.playerName },
+    });
+    res.status(201).json(award);
+  });
+
+  // --- Announcements ---
+  router.get('/:id/announcements', async (req, res) => {
+    const id = parse(uuidSchema, req.params.id);
+    const role = await repo().getRole(id, res.locals.userId);
+    const visibilities: ('public' | 'participants' | 'organizers')[] =
+      role && hasPermission(role, 'edit_tournament')
+        ? ['public', 'participants', 'organizers']
+        : role
+          ? ['public', 'participants']
+          : ['public'];
+    res.set('Cache-Control', 'no-store').json({ announcements: await repo().listAnnouncements(id, visibilities) });
+  });
+
+  router.post('/:id/announcements', async (req, res) => {
+    const id = parse(uuidSchema, req.params.id);
+    await requireRole(id, res.locals.userId, 'edit_tournament');
+    const body = parse(announcementSchema, req.body);
+    const row = await repo().createAnnouncement({
+      tournament_id: id,
+      author_id: res.locals.userId,
+      ...body,
+    });
+    await repo().logActivity({ tournament_id: id, actor_id: res.locals.userId, action: 'announcement_posted', reason: body.title, metadata: { announcementId: row.id } });
+    res.status(201).json(row);
+  });
+
+  router.delete('/:id/announcements/:announcementId', async (req, res) => {
+    const id = parse(uuidSchema, req.params.id);
+    const announcementId = parse(uuidSchema, req.params.announcementId);
+    await requireRole(id, res.locals.userId, 'edit_tournament');
+    const deleted = await repo().deleteAnnouncement(id, announcementId);
+    if (!deleted) throw new ApiError(404, 'Announcement not found');
+    res.json({ deleted: true });
+  });
+
+  // --- Activity Logs ---
+  router.get('/:id/activity', async (req, res) => {
+    const id = parse(uuidSchema, req.params.id);
+    await requireRole(id, res.locals.userId, 'edit_tournament');
+    const limit = parse(z.coerce.number().int().min(1).max(100).default(50), req.query.limit);
+    res.set('Cache-Control', 'no-store').json({ activity: await repo().listActivity(id, limit) });
   });
 
   return router;

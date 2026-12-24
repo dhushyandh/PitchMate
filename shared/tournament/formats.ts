@@ -1,10 +1,7 @@
+import { getFormatLimit } from './limits.ts';
 import type { Format } from './index.ts';
 
-export type ExtendedFormat =
-  | Format
-  | 'double-round-robin'
-  | 'group-knockout'
-  | 'group-playoffs';
+export type ExtendedFormat = Format;
 
 export interface FormatSpec {
   id: ExtendedFormat;
@@ -95,9 +92,9 @@ export const FORMAT_SPECS: readonly FormatSpec[] = [
     shortLabel: 'Double league',
     description: 'Every team plays every other team twice (home & away legs).',
     icon: 'repeat-outline',
-    minTeams: 2,
-    maxTeams: 16,
-    supportedInCurrentEngine: false,
+    minTeams: getFormatLimit('double-round-robin').minTeams,
+    maxTeams: getFormatLimit('double-round-robin').maxTeams,
+    supportedInCurrentEngine: true,
     estimateMatches: (n) => roundRobinMatches(n) * 2,
     estimateRounds: (n) => roundRobinRounds(n) * 2,
     qualificationNote: 'Top team across both legs finishes first.',
@@ -108,9 +105,9 @@ export const FORMAT_SPECS: readonly FormatSpec[] = [
     shortLabel: 'Groups + KO',
     description: 'Split teams into balanced groups, then advance leaders to knockout.',
     icon: 'grid-outline',
-    minTeams: 6,
-    maxTeams: 64,
-    supportedInCurrentEngine: false,
+    minTeams: getFormatLimit('group-knockout').minTeams,
+    maxTeams: getFormatLimit('group-knockout').maxTeams,
+    supportedInCurrentEngine: true,
     estimateMatches: (n, groups = 2) => {
       const g = Math.max(2, groups);
       const base = Math.floor(n / g);

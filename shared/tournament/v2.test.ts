@@ -16,7 +16,15 @@ import {
   minutesToHHMM,
 } from './scheduler.ts';
 import { suggestTournamentAwards } from './awards.ts';
-import type { Leader, Tournament } from './index.ts';
+import {
+  generateFixtures,
+  groupStandings,
+  tournamentView,
+  validateTournament,
+  type Leader,
+  type Tournament,
+} from './index.ts';
+import { getFormatLimit, largeLeagueWarning } from './limits.ts';
 
 test('lifecycle enforces valid transitions and blocks invalid ones', () => {
   assert.equal(validateTransition('DRAFT', 'FIXTURES_READY', { teamCount: 4, minTeams: 2 }).ok, true);
@@ -152,4 +160,85 @@ test('award suggestion engine respects minimums and excludes zero-data awards', 
   assert.equal(awards.find((a) => a.id === 'best-economy')?.winner?.name, 'Vikram');
   assert.equal(awards.find((a) => a.id === 'most-sixes')?.winner?.name, 'Arjun');
   assert.equal(awards.find((a) => a.id === 'player-of-tournament')?.winner?.name, 'Vikram');
+});
+
+test('double round robin executes home and away legs with unified format limits', () => {
+  const teams = Array.from({ length: 4 }, (_, i) => ({
+    id: `t${i + 1}`,
+    name: `Club ${i + 1}`,
+    players: ['P1', 'P2', 'P3', 'P4'],
+  }));
+  const t: Tournament = {
+    id: 'drr1',
+    name: 'Double League',
+    format: 'double-round-robin',
+    teams,
+    overs: 6,
+    playersPerSide: 4,
+    ground: 'Main Ground',
+    createdAt: '2026-12-24T00:00:00Z',
+    edits: {},
+  };
+  validateTournament(t);
+  const fixtures = generateFixtures(t);
+  assert.equal(fixtures.length, 12);
+  assert.equal(getFormatLimit('double-round-robin').maxTeams, 12);
+  assert.ok(largeLeagueWarning('double-round-robin', 10));
+});
+
+test('Scenario C: 32-team group-knockout generates 8 groups (48 group + 15 KO = 63 matches)', () => {
+  const teams = Array.from({ length: 32 }, (_, i) => ({
+    id: `gteam-${i + 1}`,
+    name: `Team ${i + 1}`,
+    players: ['P1', 'P2'],
+  }));
+  const t: Tournament = {
+    id: 'gk32',
+    name: 'Mega 32 Cup',
+    format: 'group-knockout',
+    groupCount: 8,
+    teams,
+    overs: 10,
+    playersPerSide: 2,
+    ground: 'Stadium',
+    createdAt: '2026-12-24T00:00:00Z',
+    edits: {},
+  };
+  const started = performance.now();
+  validateTournament(t);
+  const fixtures = generateFixtures(t);
+  const view = tournamentView(t, [], false);
+  const groups = groupStandings(t, view);
+  const elapsedMs = performance.now() - started;
+
+  const groupFixtures = fixtures.filter((f) => f.stage === 'league');
+  const koFixtures = fixtures.filter((f) => f.stage !== 'league');
+  assert.equal(groups.length, 8);
+  assert.equal(groupFixtures.length, 48);
+  assert.equal(koFixtures.length, 15);
+  assert.equal(fixtures.length, 63);
+  assert.ok(elapsedMs < 2000, `Expected fast 32-team generation, took ${elapsedMs.toFixed(1)}ms`);
+});
+
+test('64-team direct knockout generates 63 matches cleanly within unified limits', () => {
+  const teams = Array.from({ length: 64 }, (_, i) => ({
+    id: `k64-${i + 1}`,
+    name: `KO Team ${i + 1}`,
+    players: ['P1', 'P2'],
+  }));
+  const t: Tournament = {
+    id: 'ko64',
+    name: 'National Knockout 64',
+    format: 'knockout',
+    teams,
+    overs: 6,
+    playersPerSide: 2,
+    ground: 'Arena',
+    createdAt: '2026-12-24T00:00:00Z',
+    edits: {},
+  };
+  validateTournament(t);
+  const fixtures = generateFixtures(t);
+  assert.equal(fixtures.length, 63);
+  assert.equal(fixtures.filter((f) => f.stage === 'final').length, 1);
 });

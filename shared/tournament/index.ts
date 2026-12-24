@@ -1,21 +1,24 @@
 import {derive,validateConfig,winnerSide,type Match,type MatchConfig,type Side,type Team,type ScoreState,type Innings} from '../scoring-engine/index.ts';
+import {defaultGroupCount,getFormatLimit} from './limits.ts';
 
-export type Format='league'|'league-final'|'league-playoffs'|'league-semis'|'knockout';
+export type Format='league'|'double-round-robin'|'league-final'|'league-playoffs'|'league-semis'|'knockout'|'group-knockout';
 export type FixtureEdit={date?:string;time?:string;ground?:string;noResult?:true;tieWinnerId?:string};
 export type Phase='registration'|'scheduled'|'live'|'paused'|'cancelled';
 export type Tournament={
  phase?:Phase; rules?:'eleven'; excluded?:string[]; bracketSeeds?:string[];
+ groupCount?:number;
  history?:{action:string;reason:string;at:string}[];
  id:string;name:string;format:Format;teams:Team[];overs:number;playersPerSide:number;ground:string;createdAt:string;edits:Record<string,FixtureEdit>;archived?:true};
-type Slot={teamId:string}|{winnerOf:string}|{loserOf:string}|{rank:1|2|3|4}|null;
+type Slot={teamId:string}|{winnerOf:string}|{loserOf:string}|{rank:1|2|3|4}|{groupRank:{group:number;rank:1|2}}|null;
 export function slotLabel(slot:Slot){
  if(!slot)return 'Bye';
+ if('groupRank' in slot)return `Group ${String.fromCharCode(65+slot.groupRank.group)} #${slot.groupRank.rank}`;
  if('rank' in slot)return 'League #'+slot.rank;
  if('winnerOf' in slot)return 'Winner of '+slot.winnerOf;
  if('loserOf' in slot)return 'Loser of '+slot.loserOf;
  return 'To be decided';
 }
-export type Fixture={key:string;matchId:string;stage:'league'|'knockout'|'final';round:number;roundLabel:string;a:Slot;b:Slot};
+export type Fixture={key:string;matchId:string;stage:'league'|'knockout'|'final';round:number;roundLabel:string;group?:number;a:Slot;b:Slot};
 export type FixtureStatus='waiting'|'ready'|'live'|'completed'|'no-result'|'bye'|'tie-break'|'review';
 export type FixtureView=Fixture&{teams:[Team|undefined,Team|undefined];status:FixtureStatus;winnerId?:string;match?:Match;score?:ScoreState;edit:FixtureEdit;reason?:string};
 export type Standing={disqualified?:boolean;team:Team;played:number;wins:number;losses:number;ties:number;noResults:number;points:number;nrr:number|null;runsFor:number;runsAgainst:number;ballsFor:number;ballsAgainst:number;nrrIncomplete:boolean;seed:number};
@@ -24,7 +27,7 @@ export type TournamentView={fixtures:FixtureView[];table:Standing[];leaders:Lead
 
 const fail=(condition:unknown,message:string)=>{if(!condition)throw new Error(message)};
 const norm=(s:string)=>s.trim().toLocaleLowerCase();
-export const formatLabel=(format:Format)=>format==='knockout'?'Knockout':format==='league-final'?'League + final':format==='league-playoffs'?'League + playoffs':format==='league-semis'?'League + semi-finals':'League';
+export const formatLabel=(format:Format)=>format==='knockout'?'Knockout':format==='double-round-robin'?'Double league':format==='group-knockout'?'Groups + knockout':format==='league-final'?'League + final':format==='league-playoffs'?'League + playoffs':format==='league-semis'?'League + semi-finals':'League';
 export const nrrText=(n:number|null)=>n===null?'—':(n>=0?'+':'')+n.toFixed(3);
 export const matchIdFor=(tournamentId:string,key:string)=>'tour-'+tournamentId+'-'+key;
 export function validSchedule(edit:FixtureEdit){
@@ -40,13 +43,14 @@ export function validSchedule(edit:FixtureEdit){
 export function validateTournament(t:Tournament){
  fail(/^[A-Za-z0-9_-]{1,64}$/.test(t.id),'Invalid tournament ID.');
  fail(t.name.trim()&&t.name.length<=70,'Enter a tournament name (up to 70 characters).');
- fail(['league','league-final','league-playoffs','league-semis','knockout'].includes(t.format),'Choose a valid tournament format.');
+ fail(['league','double-round-robin','league-final','league-playoffs','league-semis','knockout','group-knockout'].includes(t.format),'Choose a valid tournament format.');
  fail(!['league-playoffs','league-semis'].includes(t.format)||t.teams.length>=4,'Select at least 4 squads for playoffs.');
+ const limit=getFormatLimit(t.format);
+ fail(t.teams.length>=limit.minTeams&&t.teams.length<=limit.maxTeams,`Choose between ${limit.minTeams} and ${limit.maxTeams} squads for ${formatLabel(t.format)}.`);
  if(t.rules==='eleven'){
   fail(t.playersPerSide===11,'Use 11 players per side.');
   for(const team of t.teams)fail(team.players.length>=11&&team.players.length<=15&&new Set(team.players.map(norm)).size===team.players.length,team.name+' needs 11–15 distinct players.');
  }
- fail(t.teams.length>=2&&t.teams.length<=16,'Choose between 2 and 16 squads.');
  fail(new Set(t.teams.map(x=>x.id)).size===t.teams.length,'Choose different squads.');
  fail(new Set(t.teams.map(x=>norm(x.name))).size===t.teams.length,'Squad names must be different.');
  fail(t.teams.every(x=>x.name.trim()&&x.name.length<=100&&x.id.length>0&&x.id.length<=100&&x.players.length<=100&&x.players.every(p=>p.trim()&&p.length<=100)),'Invalid squad or player details.');
@@ -64,7 +68,19 @@ export function validateTournament(t:Tournament){
   fail(!edit.tieWinnerId||fixture?.stage!=='league'&&t.teams.some(x=>x.id===edit.tieWinnerId),'Invalid tie-break winner.');
  }
 }
-function make(t:Tournament,key:string,stage:Fixture['stage'],round:number,roundLabel:string,a:Slot,b:Slot):Fixture{return {key,matchId:matchIdFor(t.id,key),stage,round,roundLabel,a,b}}
+export function buildGroups(teams:readonly Team[],groupCount?:number):Team[][]{
+ const count=Math.max(2,Math.min(Math.floor(teams.length/2),groupCount??defaultGroupCount(teams.length)));
+ const groups:Team[][]=Array.from({length:count},()=>[]);
+ // Snake-style balanced seeding across groups.
+ teams.forEach((team,idx)=>{
+  const cycle=Math.floor(idx/count);
+  const pos=idx%count;
+  const g=cycle%2===0?pos:count-1-pos;
+  groups[g].push(team);
+ });
+ return groups;
+}
+function make(t:Tournament,key:string,stage:Fixture['stage'],round:number,roundLabel:string,a:Slot,b:Slot,group?:number):Fixture{return {key,matchId:matchIdFor(t.id,key),stage,round,roundLabel,...(group!==undefined?{group}:{}),a,b}}
 function knockoutLabel(remaining:number){return remaining===2?'Final':remaining===4?'Semi-finals':remaining===8?'Quarter-finals':'Round of '+remaining}
 export function generateFixtures(t:Tournament):Fixture[]{
  if(!t.teams.length)return [];
@@ -81,29 +97,78 @@ export function generateFixtures(t:Tournament):Fixture[]{
   }
   return out;
  }
+ if(t.format==='group-knockout'){
+  const groups=buildGroups(t.teams,t.groupCount);
+  const out:Fixture[]=[];
+  let maxRound=0;
+  groups.forEach((members,g)=>{
+   const letter=String.fromCharCode(65+g);
+   const ring:(Team|null)[]=[...members];if(ring.length%2)ring.push(null);
+   for(let r=1;r<ring.length;r++){
+    maxRound=Math.max(maxRound,r);
+    for(let n=0;n<ring.length/2;n++){
+     const a=ring[n],b=ring[ring.length-1-n];
+     if(a&&b)out.push(make(t,`G${letter}${r}-${n+1}`,'league',r,`Group ${letter} · R${r}`,{teamId:a.id},{teamId:b.id},g));
+    }
+    ring.splice(1,0,ring.pop()!);
+   }
+  });
+  // Cross-group knockout: A#1 vs B#2, B#1 vs A#2, etc.
+  const qualifiers:Slot[]=[];
+  for(let g=0;g<groups.length;g+=2){
+   if(g+1<groups.length){
+    qualifiers.push({groupRank:{group:g,rank:1}},{groupRank:{group:g+1,rank:2}});
+    qualifiers.push({groupRank:{group:g+1,rank:1}},{groupRank:{group:g,rank:2}});
+   }else{
+    qualifiers.push({groupRank:{group:g,rank:1}},{groupRank:{group:g,rank:2}});
+   }
+  }
+  let size=2;while(size<qualifiers.length)size*=2;
+  let slots:Slot[]=[...qualifiers,...Array<Slot>(Math.max(0,size-qualifiers.length)).fill(null)];
+  let round=maxRound+1,kRound=1;
+  while(slots.length>1){
+   const next:Slot[]=[];
+   for(let n=0;n<slots.length;n+=2){
+    const key=slots.length===2?'F1':'K'+kRound+'-'+(n/2+1);
+    out.push(make(t,key,slots.length===2?'final':'knockout',round,knockoutLabel(slots.length),slots[n],slots[n+1]));
+    next.push({winnerOf:key});
+   }
+   slots=next;round++;kRound++;
+  }
+  return out;
+ }
  const ring:(Team|null)[]=[...t.teams];if(ring.length%2)ring.push(null);
  const out:Fixture[]=[];
- for(let r=1;r<ring.length;r++){
-  for(let n=0;n<ring.length/2;n++){const a=ring[n],b=ring[ring.length-1-n];if(a&&b)out.push(make(t,'L'+r+'-'+(n+1),'league',r,'Round '+r,{teamId:a.id},{teamId:b.id}))}
-  ring.splice(1,0,ring.pop()!);
+ const legs=t.format==='double-round-robin'?2:1;
+ let roundCounter=1;
+ for(let leg=0;leg<legs;leg++){
+  const legRing=[...ring];
+  for(let r=1;r<legRing.length;r++){
+   for(let n=0;n<legRing.length/2;n++){
+    const a=leg===0?legRing[n]:legRing[legRing.length-1-n];
+    const b=leg===0?legRing[legRing.length-1-n]:legRing[n];
+    if(a&&b)out.push(make(t,'L'+roundCounter+'-'+(n+1),'league',roundCounter,'Round '+roundCounter,{teamId:a.id},{teamId:b.id}));
+   }
+   legRing.splice(1,0,legRing.pop()!);
+   roundCounter++;
+  }
  }
  if(t.format==='league-semis'){
   out.push(
-   make(t,'S1','knockout',ring.length,'Semi-final 1',{rank:1},{rank:4}),
-   make(t,'S2','knockout',ring.length,'Semi-final 2',{rank:2},{rank:3}),
-   make(t,'F1','final',ring.length+1,'Final',{winnerOf:'S1'},{winnerOf:'S2'})
+   make(t,'S1','knockout',roundCounter,'Semi-final 1',{rank:1},{rank:4}),
+   make(t,'S2','knockout',roundCounter,'Semi-final 2',{rank:2},{rank:3}),
+   make(t,'F1','final',roundCounter+1,'Final',{winnerOf:'S1'},{winnerOf:'S2'})
   );
  }
  if(t.format==='league-playoffs'){
-  const round=ring.length;
   out.push(
-   make(t,'Q1','knockout',round,'Qualifier 1',{rank:1},{rank:2}),
-   make(t,'E1','knockout',round,'Eliminator',{rank:3},{rank:4}),
-   make(t,'Q2','knockout',round+1,'Qualifier 2',{loserOf:'Q1'},{winnerOf:'E1'}),
-   make(t,'F1','final',round+2,'Final',{winnerOf:'Q1'},{winnerOf:'Q2'})
+   make(t,'Q1','knockout',roundCounter,'Qualifier 1',{rank:1},{rank:2}),
+   make(t,'E1','knockout',roundCounter,'Eliminator',{rank:3},{rank:4}),
+   make(t,'Q2','knockout',roundCounter+1,'Qualifier 2',{loserOf:'Q1'},{winnerOf:'E1'}),
+   make(t,'F1','final',roundCounter+2,'Final',{winnerOf:'Q1'},{winnerOf:'Q2'})
   );
  }
- if(t.format==='league-final')out.push(make(t,'F1','final',ring.length,'Final',{rank:1},{rank:2}));
+ if(t.format==='league-final')out.push(make(t,'F1','final',roundCounter,'Final',{rank:1},{rank:2}));
  return out;
 }
 const nrrBalls=(i:Innings,match:Match)=>i.wickets>=match.config.playersPerSide-1?match.config.overs*6:i.balls;
@@ -163,6 +228,13 @@ export function tournamentView(t:Tournament,matches:readonly Match[],includeLead
  const resolve=(slot:Slot):string|null|undefined=>{
   if(slot===null)return null;
   if('teamId' in slot)return slot.teamId;
+  if('groupRank' in slot){
+   const gFixtures=views.filter(f=>f.stage==='league'&&f.group===slot.groupRank.group);
+   if(!gFixtures.length||!gFixtures.every(done))return undefined;
+   const gTeams=buildGroups(t.teams,t.groupCount)[slot.groupRank.group]??[];
+   const gTable=rowsFor({...t,teams:gTeams},gFixtures);
+   return gTable.filter(r=>!r.disqualified)[slot.groupRank.rank-1]?.team.id??null;
+  }
   if('winnerOf' in slot){const prior=byFixture.get(slot.winnerOf);return prior?.winnerId??(prior&&done(prior)?null:undefined)}
   if('loserOf' in slot){
    const source=byFixture.get(slot.loserOf);
@@ -201,11 +273,23 @@ export function tournamentView(t:Tournament,matches:readonly Match[],includeLead
   }
   views.push(view);byFixture.set(view.key,view);
  }
- if(t.format==='league')table=rowsFor(t,views);
+ if(t.format==='league'||t.format==='double-round-robin')table=rowsFor(t,views);
+ if(t.format==='group-knockout'){
+  table=rowsFor(t,views.filter(f=>f.stage==='league'));
+ }
  const total=views.filter(f=>f.status!=='bye').length,completed=views.filter(f=>f.status!=='bye'&&done(f)).length;
  const finished=t.phase!=='cancelled'&&views.length>0&&views.every(done);
- const champion=finished?(t.format==='league'?table[0]?.team:byTeam.get(views.at(-1)?.winnerId??'')):undefined;
+ const champion=finished?(t.format==='league'||t.format==='double-round-robin'?table[0]?.team:byTeam.get(views.at(-1)?.winnerId??'')):undefined;
  return {fixtures:views,table,leaders:includeLeaders?leadersFor(views):[],completed,total,finished,champion,needsReview:views.some(f=>f.status==='review')};
+}
+export function groupStandings(t:Tournament,view:TournamentView):{group:number;label:string;rows:Standing[]}[]{
+ if(t.format!=='group-knockout')return [];
+ const groups=buildGroups(t.teams,t.groupCount);
+ return groups.map((members,g)=>({
+  group:g,
+  label:`Group ${String.fromCharCode(65+g)}`,
+  rows:rowsFor({...t,teams:members},view.fixtures.filter(f=>f.stage==='league'&&f.group===g)),
+ }));
 }
 export function createFixtureMatch(t:Tournament,allMatches:readonly Match[],key:string,battingFirst:Side,createdAt:string,view?:TournamentView,lineups?:Record<string,string[]>):Match{
  if(t.phase&&t.phase!=='live')throw new Error('Tournament is not live.');

@@ -23,6 +23,7 @@ import {createMatchesRouter} from './modules/matches/routes.ts';
 import {createScoringRouter} from './modules/scoring/routes.ts';
 import {createPublicTournamentsRouter, createTournamentsRouter} from './modules/tournaments/routes.ts';
 import {createTournamentV2Router} from './modules/tournaments/v2-routes.ts';
+import type {TournamentV2Repository} from './modules/tournaments/v2-repository.ts';
 import {createBackupsRouter} from './modules/backups/routes.ts';
 import {createSpectatorsRouter} from './modules/spectators/routes.ts';
 
@@ -38,6 +39,7 @@ type Options = {
   cricketRepo?: CricketRepository;
   backupRepo?: BackupRepository;
   liveRepo?: LiveRepository;
+  tournamentV2Repo?: TournamentV2Repository;
   accountRepo?: AccountRepository;
   readyCheck?: () => Promise<void>;
   cache?: CacheStore;
@@ -162,7 +164,7 @@ export function buildApp(options?: Options,runtime:RuntimeOptions={}) {
   app.use('/api/v1/account',createAccountRouter(deps?.accountRepo??null));
   app.use('/api/v1/backups', createBackupsRouter(backup));
   app.use('/api/v1/live-tournaments', createTournamentsRouter(live, invitesLimiter, appCache, realtimeBus));
-  app.use('/api/v1/tournaments', createTournamentV2Router());
+  app.use('/api/v1/tournaments', createTournamentV2Router(deps?.tournamentV2Repo ?? null));
   app.use('/api/v1/cricket', createPlayersRouter(cricket));
   app.use('/api/v1/cricket/teams', createTeamsRouter(cricket, invitesLimiter));
   app.use('/api/v1/matches', createMatchesRouter(collab, cricket, invitesLimiter));
