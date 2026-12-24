@@ -9,8 +9,6 @@ import {
   TournamentBanner,
   TournamentTabs,
 } from '../../components/TournamentLayout';
-import { NextActionCard } from '../../components/TournamentV2Cards';
-import { deriveTournamentStatus, getNextActionHint } from '../../../../shared/tournament/lifecycle';
 import {
   groupStandings,
   slotLabel,
@@ -353,27 +351,9 @@ function TournamentDetail({ t, view }: { t: Tournament; view: TournamentView }) 
       leaders: view.leaders,
       origin: 'offline',
     });
-  const v2Status = deriveTournamentStatus(t, view);
-  const nextHint = getNextActionHint(v2Status, {
-    teamCount: t.teams.length,
-    completed: view.completed,
-    total: view.total,
-    unscheduledCount: view.fixtures.filter((f) => f.status !== 'bye' && !f.edit.date).length,
-    needsTieBreak: view.fixtures.some((f) => f.status === 'tie-break'),
-  });
   const header = (
     <View style={{ gap: 10 }}>
       <TournamentBanner event={t} summary={view} role="On device" />
-      <NextActionCard
-        hint={nextHint}
-        onPress={() => {
-          if (nextHint.target === 'manage') router.push({ pathname: '/tournaments/manage', params: { id: t.id, local: '1' } });
-          else if (nextHint.target === 'awards') router.push({ pathname: '/tournaments/awards', params: { id: t.id } });
-          else if (nextHint.target === 'edit') router.push({ pathname: '/tournaments/create', params: { id: t.id } });
-          else if (nextHint.target === 'table') setTab('Table');
-          else setTab('Fixtures');
-        }}
-      />
       <View style={{ flexDirection: 'row', gap: 7 }}>
         {!t.archived && (
           <TournamentAction
