@@ -12,6 +12,11 @@
       },
       "channel": "development"
     },
+    "recovery": {
+      "extends": "preview",
+      "channel": "recovery",
+      "env": { "EXPO_PUBLIC_RECOVERY": "1" }
+    },
     "preview": {
       "distribution": "internal",
       "android": {

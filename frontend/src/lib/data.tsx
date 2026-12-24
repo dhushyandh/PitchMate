@@ -39,7 +39,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
     (async () => {
       try {
         const original=await loadData();
-        const { visible: saved, hidden: skipped } = recover(original);
+        const offline=process.env.EXPO_PUBLIC_RECOVERY==="1";
+        const { visible: saved, hidden: skipped } = recover(offline ? {...original,backup:{...original.backup,enabled:false}} : original);
         if(active&&saved.backup.enabled!==original.backup.enabled){
           // Only persist metadata. Keep raw SQLite rows untouched, even when
           // the user has previously saved a scorecard we cannot parse.
