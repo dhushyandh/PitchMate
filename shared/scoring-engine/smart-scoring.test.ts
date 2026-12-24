@@ -168,9 +168,11 @@ test('wide+0 shows Wd, wide+1 shows 1Wd, and change-bowler rejects previous over
   push({ type: 'start', striker: 'A', nonStriker: 'B', bowler: 'Bowler1' });
   push({ type: 'delivery', runs: 0, extra: 'wide' });
   push({ type: 'delivery', runs: 1, extra: 'wide' });
+  push({ type: 'delivery', runs: 0, extra: 'no-ball' });
+  push({ type: 'delivery', runs: 1, extra: 'no-ball' });
   const over1 = derive(m).innings[0];
-  assert.equal(over1.runs, 3);
-  assert.deepEqual(over1.deliveries, ['Wd', '1Wd']);
+  assert.equal(over1.runs, 6);
+  assert.deepEqual(over1.deliveries, ['Wd', '1Wd', 'Nb', '1Nb']);
 
   for (let b = 0; b < 6; b++) push({ type: 'delivery', runs: 0 });
   push({ type: 'new-bowler', name: 'Bowler2' });

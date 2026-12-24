@@ -304,7 +304,9 @@ function replay(c:MatchConfig, events:Event[], previous?:ScoreState):ScoreState 
       ? (isRunOut && total > 0 ? `${total}${ev.extra?labels[ev.extra]:''}+W` : 'W')
       : ev.extra === 'wide'
         ? (ev.runs === 0 ? 'Wd' : `${ev.runs}Wd`)
-        : ev.extra ? (total + labels[ev.extra]) : String(ev.runs);
+        : ev.extra === 'no-ball'
+          ? (ev.runs === 0 ? 'Nb' : `${ev.runs}Nb`)
+          : ev.extra ? (total + labels[ev.extra]) : String(ev.runs);
     i.deliveries.push(label);
     i.history.push({
       number: i.history.length + 1, over: Math.floor(before / 6) + 1, ball: before % 6 + 1, legal, label,
