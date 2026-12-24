@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
-import { Linking, Pressable, TextInput, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Action, Back, Body, Card, Chip, Empty, Heading, Screen } from '../../components/ui';
+import { Action, Back, Body, Card, Chip, Empty, ErrorBanner, Heading, Screen } from '../../components/ui';
 import { api, useCloud } from '../../lib/cloud';
 import { useClubTeams } from '../../lib/cricket';
 import { livePath, spectatorLink, useLiveResource } from '../../lib/live-tournament';
@@ -79,12 +79,18 @@ function Page({ offset, move, token }: { offset: number; move: (n: number) => vo
       </View>
 
       {list.error ? (
-        <Card>
-          <Body>{list.error}</Body>
-          <Action label="Retry" onPress={() => void list.refresh()} />
-        </Card>
+        <ErrorBanner
+          title="Could not load tournaments"
+          message={list.error}
+          onRetry={() => void list.refresh()}
+          retryLabel="Retry"
+        />
       ) : null}
-      {list.loading && <Body>Loading tournaments…</Body>}
+      {list.loading && (
+        <View style={{ paddingVertical: 48, alignItems: 'center', justifyContent: 'center' }}>
+          <ActivityIndicator size="large" color={palette.accent} />
+        </View>
+      )}
       {!list.loading && filtered.length === 0 && (
         <Empty
           title="No matching tournaments"
