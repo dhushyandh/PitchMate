@@ -117,7 +117,13 @@ export default function CreateMatch(){
      const value=which===0?a:b;
      return (
       <View key={which} style={{gap:8}}>
-       <Field label={ourInnings?(which===0?'Your team (batting)':'Opponent (bowling)'):(which===0?'Team A':'Team B')} value={value} onChangeText={v=>select(v,which)} placeholder="Search or enter team name"/>
+       <Field
+        label={ourInnings?(which===0?'Your team (batting)':'Opponent (bowling)'):(which===0?'Team A':'Team B')}
+        value={value}
+        onChangeText={v=>select(v,which)}
+        onClear={()=>select('',which)}
+        placeholder="Search or enter team name"
+       />
        {!(which===0?aID:bID)&&available.filter(t=>t.name.toLowerCase().includes(value.toLowerCase())).slice(0,5).map(t=>(
         <Chip key={t.id} label={t.id.startsWith(clubPrefix)?t.name+' · Registered':t.name} selected={t.id===(which===0?aID:bID)} onPress={()=>pick(t,which)}/>
        ))}
