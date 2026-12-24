@@ -26,13 +26,22 @@ export function BackupProvider({children}:{children:ReactNode}){
   const user=s.user.id,active=()=>current.current?.user.id===user&&permitted(getCurrent(),user);
   lock.current=true;setStatus('syncing');setMessage('');
   try{
-   const result=await syncBackups(user,transport(s.access_token),{get:getCurrent,commit:commitBackup,active},cursor.current);
+   // Save a sentinel in the same transaction as restored data. If the process
+   // exits before finishing the batch, next launch must not replay it unattended.
+   const guardedCommit=(fn:Parameters<typeof commitBackup>[0])=>commitBackup(d=>{
+    const next=fn(d);
+    if(next===d||next.backup.restoring)return next;
+    return {...next,backup:{...next.backup,restoring:true}};
+   });
+   const result=await syncBackups(user,transport(s.access_token),{get:getCurrent,commit:guardedCommit,active},cursor.current);
+   if(!active())return;
+   await commitBackup(d=>active()&&d.backup.restoring?{...d,backup:{...d.backup,restoring:undefined}}:d);
    if(!active())return;
    cursor.current=result.remaining?result.cursor:null;
    // Retain unresolved conflicts from earlier batches. Remove entries whose versions are now clean.
    setConflicts(prev=>{const map=new Map(prev.filter(c=>getCurrent().backup.markers[c.key]?.dirty).map(c=>[c.key,c]));for(const c of result.conflicts)map.set(c.key,c);return [...map.values()]});
    const pending=pendingCount(getCurrent());
-   if(result.errors.length||result.conflicts.length){setStatus('attention');setMessage(result.errors.length?'Could not back up: '+result.errors.slice(0,3).map(key=>{const item=recordAt(getCurrent(),key);return item?backupTitle(item):key}).join(', ')+'. Records remain on this phone.':'A scorecard or squad was changed on both phones. Review the versions below.')}
+   if(result.errors.length||result.conflicts.length){setStatus('attention');setMessage(result.errors.length?'Could not sync: '+result.errors.slice(0,3).map(key=>{const item=recordAt(getCurrent(),key);return item?backupTitle(item):key}).join(', ')+'. Originals were left unchanged.':'A scorecard or squad was changed on both phones. Review the versions below.')}
    else if(result.remaining||pending){setStatus('pending');setMessage('More records are waiting for the next backup.')}
    else{
     await commitBackup(d=>active()?{...d,backup:{...d.backup,lastSyncedAt:new Date().toISOString()}}:d);

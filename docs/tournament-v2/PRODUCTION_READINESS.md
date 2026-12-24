@@ -23,9 +23,8 @@ drop table if exists public.tournament_members;
 drop table if exists public.tournament_venues;
 ```
 
-## Production Readiness Notes
-- **Implemented & Verified:** Shared lifecycle state machine, RBAC matrix, format catalog & presets, interval-based multi-ground scheduler & conflict detector, transparent awards engine, additive migration `0016` (PGlite verified), V2 backend preview routes, upgraded Tournament Home, Dashboard `NextActionCard`, and Awards screen.
-- **Honest Remaining Work Before Full Enterprise Launch:**
-  - Persist `tournament_venues`, `tournament_members`, `tournament_awards`, `tournament_announcements`, and `tournament_followers` end-to-end via authenticated CRUD endpoints (schema is ready in `0016`).
-  - Double round-robin and group-stage runtime execution inside `generateFixtures()` / `tournamentView()` (metadata & estimates are ready in `formats.ts`).
-  - Real staging load tests against PostgreSQL + Redis for 50 simultaneous matches / 5,000 spectators (synthetic unit checks do not replace staging load testing).
+## Capacity migration and release gates
+
+Apply 0016 then 0017 only to isolated staging for validation. Migration 0017 replaces fixture RPC definitions for expanded draws. Verify service permissions, concurrent edits and registration finalization before considering a release. A rollback to older definitions may strand large draws. Inventory affected tournaments and test restoration on a copy first. Preserve all six tables and user data during application rollback.
+
+See [the verification record](IMPLEMENTATION_STATUS.md) for remaining device, integration and load checks. The recovery profile is an internal diagnostic build. Keep it separate from preview and production releases.

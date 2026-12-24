@@ -123,6 +123,7 @@ function Page({ offset, move, token }: { offset: number; move: (n: number) => vo
               onPress={() => (token ? pick(picked === t.id ? '' : t.id) : router.push('/(tabs)/profile'))}
             />
           )}
+          {token&&<Action secondary label="Follow and view updates" onPress={()=>router.push({pathname:"/tournaments/community",params:{id:t.id,name:t.name}})}/>}
           {token && picked === t.id && t.phase === 'registration' && <Entry token={token} id={t.id} />}
         </Card>
       ))}

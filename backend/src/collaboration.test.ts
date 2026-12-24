@@ -117,7 +117,7 @@ test('viewer receives detailed over history without event IDs or timestamps',asy
  const v=await request(app).get('/api/v1/public/matches/test-match').set('X-Viewer-Credential',invite.body.pin);
  assert.equal(v.status,200);
  const h=v.body.scorecard.innings[0].history;
- assert.deepEqual(h.map((d:any)=>[d.label,d.over,d.ball,d.totalAfter]),[['1Wd',1,1,1],['4',1,1,5]]);
+ assert.deepEqual(h.map((d:any)=>[d.label,d.over,d.ball,d.totalAfter]),[['Wd',1,1,1],['4',1,1,5]]);
  assert.equal(h[0].id,undefined);assert.equal(h[0].at,undefined);
  assert.equal(v.body.events,undefined);assert.equal(JSON.stringify(v.body).includes('secret-event-ident'),false);
 });

@@ -164,7 +164,7 @@ export function buildApp(options?: Options,runtime:RuntimeOptions={}) {
   app.use('/api/v1/account',createAccountRouter(deps?.accountRepo??null));
   app.use('/api/v1/backups', createBackupsRouter(backup));
   app.use('/api/v1/live-tournaments', createTournamentsRouter(live, invitesLimiter, appCache, realtimeBus));
-  app.use('/api/v1/tournaments', createTournamentV2Router(deps?.tournamentV2Repo ?? null));
+  app.use('/api/v1/tournaments', createTournamentV2Router(deps?.tournamentV2Repo ?? null, live));
   app.use('/api/v1/cricket', createPlayersRouter(cricket));
   app.use('/api/v1/cricket/teams', createTeamsRouter(cricket, invitesLimiter));
   app.use('/api/v1/matches', createMatchesRouter(collab, cricket, invitesLimiter));

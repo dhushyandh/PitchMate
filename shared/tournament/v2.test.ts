@@ -242,3 +242,29 @@ test('64-team direct knockout generates 63 matches cleanly within unified limits
   assert.equal(fixtures.length, 63);
   assert.equal(fixtures.filter((f) => f.stage === 'final').length, 1);
 });
+
+test('unresolved winners must rest and respect daily limits, including a final on a free third ground',()=>{
+ const t:Tournament={id:'cup',name:'Cup',format:'knockout',teams:Array.from({length:4},(_,n)=>({id:String(n),name:'Team '+n,players:[]})),overs:6,playersPerSide:11,ground:'',createdAt:'2026-12-21',edits:{}};
+ const request={fixtures:tournamentView(t,[],false).fixtures,venues:['A','B','C'].map(id=>({id,name:id,openMinutes:540,closeMinutes:1200})),startDate:'2026-12-25',matchDurationMinutes:120,bufferMinutes:30,minTeamRestMinutes:60,maxMatchesPerTeamPerDay:1};
+ const {assignments}=autoScheduleFixtures(request);
+ assert.deepEqual(assignments.map(s=>[s.date,s.time]),[['2026-12-25','09:00'],['2026-12-25','09:00'],['2026-12-26','09:00']]);
+ const final=autoScheduleFixtures({...request,maxMatchesPerTeamPerDay:2}).assignments[2];
+ assert.equal(final.date,'2026-12-25');
+ assert.ok(final.startMin>=720);
+});
+
+test('save preserves occupied slots, rejects changed edits and refuses stale, paused or modified previews',async()=>{
+ const {planSchedule,applyPlan}=await import('./scheduler.ts');
+ const t:Tournament={id:'cup',name:'Cup',format:'knockout',teams:Array.from({length:4},(_,n)=>({id:String(n),name:'Team '+n,players:[]})),overs:6,playersPerSide:11,ground:'Oval',createdAt:'2026-12-21',edits:{'K1-1':{date:'2026-12-25',time:'09:00'}}};
+ const options={venues:[{id:'a',name:'Oval',openMinutes:540,closeMinutes:1200}],startDate:'2026-12-25',matchDurationMinutes:120,bufferMinutes:30,minTeamRestMinutes:60,maxMatchesPerTeamPerDay:1};
+ const p=planSchedule(t,[],options);
+ assert.equal(p.assignments.length,2);
+ assert.equal(p.assignments[0].time,'11:30');
+ const updated=applyPlan(t,[],options,p,'now');
+ assert.deepEqual(updated.edits['K1-1'],t.edits['K1-1']);
+ assert.throws(()=>applyPlan(updated,[],options,p,'now'));
+ assert.throws(()=>applyPlan({...t,phase:'paused'},[],options,p,'now'));
+ assert.throws(()=>applyPlan(t,[],{...options,bufferMinutes:20},p,'now'));
+ p.assignments[0].time='09:00';
+ assert.throws(()=>applyPlan(t,[],options,p,'now'));
+});

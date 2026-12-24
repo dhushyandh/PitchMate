@@ -27,7 +27,12 @@ export type ClaimPreview = {
 };
 
 export type SharedRef={id:string;teams:[string,string];userId:string};
+export type TournamentDraft={
+  step:number; name:string; ground:string; format:Tournament['format']; overs:string;
+  selected:Team[]; roster:string; quick:string; open:boolean; manual:boolean; deadline:string;
+};
 export type Data={
+  tournamentDraft?:TournamentDraft;
   removedSquads?:(Team&{deleted:true})[];
   matches:Match[];
   teams:Team[];

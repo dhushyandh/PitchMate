@@ -1,4 +1,4 @@
-import { getFormatLimit } from './limits.ts';
+import { defaultGroupCount, getFormatLimit } from './limits.ts';
 import type { Format } from './index.ts';
 
 export type ExtendedFormat = Format;
@@ -108,7 +108,7 @@ export const FORMAT_SPECS: readonly FormatSpec[] = [
     minTeams: getFormatLimit('group-knockout').minTeams,
     maxTeams: getFormatLimit('group-knockout').maxTeams,
     supportedInCurrentEngine: true,
-    estimateMatches: (n, groups = 2) => {
+    estimateMatches: (n, groups = defaultGroupCount(n)) => {
       const g = Math.max(2, groups);
       const base = Math.floor(n / g);
       const rem = n % g;
@@ -116,7 +116,7 @@ export const FORMAT_SPECS: readonly FormatSpec[] = [
       for (let i = 0; i < g; i++) total += roundRobinMatches(base + (i < rem ? 1 : 0));
       return total + Math.max(0, g * 2 - 1);
     },
-    estimateRounds: (n, groups = 2) => roundRobinRounds(Math.ceil(n / Math.max(2, groups))) + Math.ceil(Math.log2(Math.max(2, groups) * 2)),
+    estimateRounds: (n, groups = defaultGroupCount(n)) => roundRobinRounds(Math.ceil(n / Math.max(2, groups))) + Math.ceil(Math.log2(Math.max(2, groups) * 2)),
     qualificationNote: 'Top 2 from each group qualify for knockouts.',
   },
 ];

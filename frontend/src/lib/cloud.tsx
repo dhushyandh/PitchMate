@@ -11,7 +11,7 @@ const key=process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 const googleWebClientId=process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?.trim()??'';
 const rawApiURL=process.env.EXPO_PUBLIC_API_URL?.trim()??'';
 export const apiURL=rawApiURL.replace(/\/api\/v1\/?$/i,'').replace(/\/$/,'');
-const enabled=Boolean(url&&key&&apiURL);
+const enabled=process.env.EXPO_PUBLIC_RECOVERY!=='1'&&Boolean(url&&key&&apiURL);
 const storage={
  async getItem(k:string){if(Platform.OS==='web')return typeof window!=='undefined'?window.localStorage.getItem(k):null;const count=Number(await SecureStore.getItemAsync(k+'.parts')||0);if(!count)return null;let v='';for(let n=0;n<count;n++){const chunk=await SecureStore.getItemAsync(k+'.'+n);if(chunk===null)return null;v+=chunk}return v},
  async setItem(k:string,v:string){if(Platform.OS==='web'){window.localStorage.setItem(k,v);return}const prior=Number(await SecureStore.getItemAsync(k+'.parts')||0);const chunks=v.match(/[\s\S]{1,1500}/g)||[''];for(let n=0;n<chunks.length;n++)await SecureStore.setItemAsync(k+'.'+n,chunks[n]);await SecureStore.setItemAsync(k+'.parts',String(chunks.length));for(let n=chunks.length;n<prior;n++)await SecureStore.deleteItemAsync(k+'.'+n)},
@@ -86,7 +86,7 @@ function formatApiError(json:unknown,status:number):string{
  }
  return 'Could not load right now. Please try again.';
 }
-export async function api<T>(path:string,options:{method?:'GET'|'POST'|'PUT';body?:unknown;token?:string;viewerCredential?:string}={}):Promise<T>{
+export async function api<T>(path:string,options:{method?:'GET'|'POST'|'PUT'|'DELETE';body?:unknown;token?:string;viewerCredential?:string}={}):Promise<T>{
  if(!apiURL)throw new Error('Cloud API is not configured');
  const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),12000);
  try{const response=await fetch(apiURL+'/api/v1'+path,{method:options.method||'GET',headers:{'Content-Type':'application/json',...(options.token?{Authorization:'Bearer '+options.token}:{}),...(options.viewerCredential?{'X-Viewer-Credential':options.viewerCredential}:{})},...(options.body!==undefined?{body:JSON.stringify(options.body)}:{}),signal:controller.signal});const json=await response.json().catch(()=>null);if(!response.ok)throw new ApiHttpError(response.status,formatApiError(json,response.status));if(json===null)throw new Error('Invalid server response');return json as T}finally{clearTimeout(timeout)}

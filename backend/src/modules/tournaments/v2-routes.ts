@@ -1,3 +1,4 @@
+import type { LiveTournaments } from './service.ts';
 import express, { type Router } from 'express';
 import { z } from 'zod';
 import { FORMAT_SPECS, MATCH_PRESETS } from '../../../../shared/tournament/formats.ts';
@@ -103,7 +104,7 @@ const announcementSchema = z.object({
  * Tournament Management V2 routes mounted at /api/v1/tournaments.
  * Preserves existing /api/v1/live-tournaments routes untouched.
  */
-export function createTournamentV2Router(v2Repo?: TournamentV2Repository | null): Router {
+export function createTournamentV2Router(v2Repo?: TournamentV2Repository | null, live?: Pick<LiveTournaments,'awardLeaders'> | null): Router {
   const router = express.Router();
 
   const repo = () => {
@@ -163,7 +164,11 @@ export function createTournamentV2Router(v2Repo?: TournamentV2Repository | null)
         players: [],
       })),
     };
+    if(body.groupCount!==undefined && (body.format!=='group-knockout'||body.groupCount*2>body.teamCount)){
+      res.status(400).json({code:'GROUP_COUNT',message:'Each group needs two teams.'});return;
+    }
     const fixtures = generateFixtures(stub);
+    if(fixtures.length>limit.maxFixtures){res.status(400).json({code:'FIXTURE_LIMIT',message:'Increase the number of groups.'});return;}
     res.json({
       format: body.format,
       teamCount: body.teamCount,
@@ -212,6 +217,7 @@ export function createTournamentV2Router(v2Repo?: TournamentV2Repository | null)
 
   router.post('/:id/follow', async (req, res) => {
     const id = parse(uuidSchema, req.params.id);
+    await requireRole(id,res.locals.userId,'view_public');
     await repo().follow(id, res.locals.userId);
     res.json({ following: true, tournamentId: id });
   });
@@ -257,8 +263,10 @@ export function createTournamentV2Router(v2Repo?: TournamentV2Repository | null)
 
   router.post('/:id/members', async (req, res) => {
     const id = parse(uuidSchema, req.params.id);
-    await requireRole(id, res.locals.userId, 'assign_scorers');
+    const actor=await requireRole(id, res.locals.userId, 'assign_scorers');
     const body = parse(upsertMemberSchema, req.body);
+    const target=await repo().getRole(id,body.userId);
+    if(target==='OWNER'||(actor!=='OWNER'&&(target==='ADMIN'||body.role==='ADMIN')))throw new ApiError(403,'Only the owner can manage administrators.');
     const member = await repo().upsertMember({
       tournament_id: id,
       user_id: body.userId,
@@ -272,7 +280,9 @@ export function createTournamentV2Router(v2Repo?: TournamentV2Repository | null)
   router.delete('/:id/members/:userId', async (req, res) => {
     const id = parse(uuidSchema, req.params.id);
     const targetUserId = parse(uuidSchema, req.params.userId);
-    await requireRole(id, res.locals.userId, 'assign_scorers');
+    const actor=await requireRole(id, res.locals.userId, 'assign_scorers');
+    const target=await repo().getRole(id,targetUserId);
+    if(target==='OWNER'||(actor!=='OWNER'&&target==='ADMIN'))throw new ApiError(403,'Cannot remove this member.');
     const removed = await repo().removeMember(id, targetUserId);
     if (!removed) throw new ApiError(404, 'Member not found');
     await repo().logActivity({ tournament_id: id, actor_id: res.locals.userId, action: 'member_removed', reason: '', metadata: { targetUserId } });
@@ -282,7 +292,11 @@ export function createTournamentV2Router(v2Repo?: TournamentV2Repository | null)
   // --- Confirmed Awards ---
   router.get('/:id/awards', async (req, res) => {
     const id = parse(uuidSchema, req.params.id);
-    res.set('Cache-Control', 'no-store').json({ awards: await repo().listAwards(id) });
+    const role=await requireRole(id,res.locals.userId,'view_public');
+    const awards=await repo().listAwards(id);
+    const manage=hasPermission(role,'manage_awards');
+    const suggestions=manage&&live?suggestTournamentAwards(await live.awardLeaders(id)):[];
+    res.set('Cache-Control','no-store').json({awards:manage?awards:awards.map(({title,player_name,team_name,value_label})=>({title,player_name,team_name,value_label})),suggestions});
   });
 
   router.post('/:id/awards', async (req, res) => {
@@ -291,6 +305,14 @@ export function createTournamentV2Router(v2Repo?: TournamentV2Repository | null)
     const body = parse(confirmAwardSchema, req.body);
     if (body.isOverride && body.reason.length < 3) {
       throw new ApiError(400, 'Provide a short reason when overriding an automatic award.');
+    }
+    if(!live)throw new ApiError(503,'Scorecards unavailable');
+    const leaders=await live.awardLeaders(id);
+    const suggestion=suggestTournamentAwards(leaders).find(a=>a.id===body.awardId);
+    const player=leaders.find(p=>p.key===body.playerKey);
+    if(!suggestion||suggestion.title!==body.title||!player||player.name!==body.playerName||player.team.name!==body.teamName||
+      (!body.isOverride&&(suggestion.winner?.playerKey!==body.playerKey||suggestion.winner.valueLabel!==body.valueLabel))){
+      throw new ApiError(409,'The scorecard or award changed. Refresh before confirming.');
     }
     const award = await repo().upsertAward({
       tournament_id: id,
@@ -317,14 +339,15 @@ export function createTournamentV2Router(v2Repo?: TournamentV2Repository | null)
   // --- Announcements ---
   router.get('/:id/announcements', async (req, res) => {
     const id = parse(uuidSchema, req.params.id);
-    const role = await repo().getRole(id, res.locals.userId);
+    const role = await requireRole(id,res.locals.userId,'view_public');
     const visibilities: ('public' | 'participants' | 'organizers')[] =
       role && hasPermission(role, 'edit_tournament')
         ? ['public', 'participants', 'organizers']
-        : role
+        : role!=='VIEWER'
           ? ['public', 'participants']
           : ['public'];
-    res.set('Cache-Control', 'no-store').json({ announcements: await repo().listAnnouncements(id, visibilities) });
+    const announcements=await repo().listAnnouncements(id,visibilities);
+    res.set('Cache-Control','no-store').json({role,announcements:hasPermission(role,'edit_tournament')?announcements:announcements.map(({id,title,body,visibility,created_at})=>({id,title,body,visibility,created_at}))});
   });
 
   router.post('/:id/announcements', async (req, res) => {

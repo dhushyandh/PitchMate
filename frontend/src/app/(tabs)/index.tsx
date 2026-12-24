@@ -13,7 +13,7 @@ import {useData} from '../../lib/data';
 import {Action,Body,Card,Heading,IconButton,Loading,MatchCard,Screen,Title,s} from '../../components/ui';
 import {useTheme} from '../../lib/theme';
 export default function Home(){
- const {data,ready,error}=useData();
+ const {recoveryCount,data,ready,error}=useData();
  const {palette}=useTheme();
  const {session,loading}=useCloud();
  const offerShown=useRef(false);
@@ -29,6 +29,8 @@ export default function Home(){
  const ongoing=summaries.filter(m=>m.state.phase!=='completed');
  const recent=summaries.filter(m=>m.state.phase==='completed').slice(0,3);
  return <Screen>
+ {!recoveryCount&&data.backup.restoring&&!data.backup.enabled&&<Card><Heading>Cloud backup paused</Heading><Body>Sync was interrupted. Your local scorecards are available. Review them before reconnecting.</Body><Action secondary label="Review backup" onPress={()=>router.push('/backup')}/></Card>}
+ {recoveryCount>0&&<Card><Heading>Backup paused for recovery</Heading><Body>{recoveryCount} saved {recoveryCount===1?'match is':'matches are'} unreadable. The original data is still on this device. You can keep scoring other matches. Do not clear storage.</Body></Card>}
  <View style={s.between}><BrandLockup/><IconButton label="Profile" icon="person-outline" onPress={()=>router.push('/(tabs)/profile')}/></View>
  <View style={{gap:5,marginTop:1}}><Body muted>{new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'})}</Body><Title>{data.name?'Hey, '+data.name+'!':'Ready to play?'}</Title>{!data.matches.length&&!data.sharedMatches.length&&<Body muted>Every ball. Every story.</Body>}</View>
  <View style={s.row}><View style={{flex:1}}><Action label="Create match" icon="add" onPress={()=>router.push('/create-match')}/></View><View style={{flex:1}}><Action label="Join match" icon="qr-code-outline" secondary onPress={()=>router.push('/join')}/></View></View>

@@ -23,7 +23,7 @@ function describe(r:BackupRecord){
  return r.name||'No local name';
 }
 export default function BackupScreen(){
- const {data,ready}=useData();const {session}=useCloud();const {palette,isDark}=useTheme();const {status,message,conflicts,syncNow,enable,pause,resolve}=useBackup();const {notify}=useFeedback();
+ const {recoveryCount,data,ready}=useData();const {session}=useCloud();const {palette,isDark}=useTheme();const {status,message,conflicts,syncNow,enable,pause,resolve}=useBackup();const {notify}=useFeedback();
  const [confirm,setConfirm]=useState<{conflict:BackupConflict;choice:'local'|'cloud'}|null>(null),[consent,setConsent]=useState(false),[busy,setBusy]=useState(false);
  useOnPull(syncNow);
  if(!ready)return <Loading/>;
@@ -35,6 +35,7 @@ export default function BackupScreen(){
  const action=async(fn:()=>Promise<void>)=>{setBusy(true);try{await fn()}catch(e){notify({title:'Could not complete backup action',detail:e instanceof Error?e.message:'Try again.',tone:'error'})}finally{setBusy(false)}};
  const stateName=!session?'Sign in to back up':locked?'Another account connected':!enabled?(connected?'Backup paused':'Backup off'):status==='syncing'?'Syncing records…':status==='unavailable'?'Waiting for connection':conflicts.length?'Review conflicts':waiting?'Backup pending':status==='synced'?'Backup up to date':'Ready to sync';
  return <Screen compact><Back title="Cloud backup"/>
+ {recoveryCount>0&&<Card><Heading>Backup paused for recovery</Heading><Body>{recoveryCount} saved {recoveryCount===1?'match is':'matches are'} unreadable. The original data is still on this device. You can keep scoring other matches. Do not clear storage.</Body></Card>}
   <LinearGradient colors={['#2E2044','#7146A9','#9C69CA']} style={{borderRadius:27,padding:20,gap:14}}>
    <View style={{flexDirection:'row',alignItems:'center',gap:12}}><View style={{backgroundColor:'#FFFFFF26',borderRadius:19,padding:13}}><Ionicons name={enabled&&status==='synced'?'cloud-done-outline':'cloud-outline'} size={32} color="white"/></View><View style={{flex:1,gap:3}}><Text style={{fontSize:22,color:'white',fontWeight:'800'}}>{stateName}</Text><Text style={{fontSize:12,color:'#F5EDFF'}}>{connected&&data.backup.lastSyncedAt?'Last successful sync '+new Date(data.backup.lastSyncedAt).toLocaleString():'Your cricket records, without losing your local scorecards.'}</Text></View></View>
    <View style={{flexDirection:'row',gap:8}}>{[{label:'Matches',count:data.matches.length},{label:'Squads',count:data.teams.length},{label:'Events',count:data.tournaments.length},{label:'Pending',count:waiting}].map(x=><View key={x.label} style={{flex:1,backgroundColor:'#FFFFFF1F',borderRadius:14,padding:10,gap:2}}><Text style={{color:'white',fontSize:22,fontWeight:'800'}}>{x.count}</Text><Text style={{color:'#F5EDFF',fontSize:12}}>{x.label}</Text></View>)}</View>

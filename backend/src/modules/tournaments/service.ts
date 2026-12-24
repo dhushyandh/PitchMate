@@ -1,3 +1,4 @@
+import {ABSOLUTE_MAX_FIXTURES} from '../../../../shared/tournament/limits.ts';
 import {snapshot,transition,visibleTournament,check,type Stored,type openSchema,type applySchema,type controlSchema} from './control.ts';
 import type {Cricket} from '../players/service.ts';
 import {createHmac,randomBytes,randomUUID,timingSafeEqual} from 'node:crypto';
@@ -26,8 +27,8 @@ export interface LiveRepository{
  create(meta:LiveMeta,slots:SlotRow[]):Promise<boolean>;
  change(change:Change):Promise<boolean>;
 }
-export const publishSchema=z.object({listed:z.boolean().optional(),tournament:tournamentSchema,matches:z.array(localMatchSchema).max(124)}).strict();
-export const fixtureKeySchema=z.string().regex(/^(?:L|K)\d{1,2}-\d{1,2}$|^(?:F1|S[12]|Q[12]|E1)$/);
+export const publishSchema=z.object({listed:z.boolean().optional(),tournament:tournamentSchema,matches:z.array(localMatchSchema).max(ABSOLUTE_MAX_FIXTURES)}).strict();
+export const fixtureKeySchema=z.string().regex(/^(?:L|K|G[A-P])\d{1,2}-\d{1,2}$|^(?:F1|S[12]|Q[12]|E1)$/);
 export const liveEventSchema=z.object({version:versionSchema,eventId:idSchema,command:commandSchema}).strict();
 export const liveUndoSchema=z.object({version:versionSchema,targetEventId:idSchema}).strict();
 export const liveStartSchema=z.object({version:versionSchema,lineups:z.record(idSchema,z.array(z.string().max(100)).length(11)).optional(),battingFirst:sideSchema}).strict();
@@ -94,6 +95,7 @@ export class LiveTournaments{
  async apply(id:string,user:string,p:z.infer<typeof applySchema>){
   const b=await this.bundle(id),t:Stored=b.meta.tournament;
   assert(b.meta.published&&t.phase==='registration'&&this.cricket,409,'Registration unavailable.');
+  check(!t.registrationDeadline||Date.now()<Date.parse(t.registrationDeadline),'Registration deadline has passed.');
   const entry=await snapshot(this.cricket,user,p.team,p.players);
   const entries=t.applications??[],prior=entries.find(e=>e.team.id===p.team);
   check(!prior||prior.status==='rejected','Already registered or pending.');
@@ -132,6 +134,8 @@ export class LiveTournaments{
   if(!await this.repo.create(meta,slots)){const id=await this.repo.findSource(user,t.id);assert(id,409,'Tournament could not be published.');return detail(await this.bundle(id),user)}
   return detail({meta,slots},user);
  }
+ // Only called after the V2 router validates manage_awards access.
+ async awardLeaders(id:string){return getView(await this.bundle(id)).view.leaders}
  async read(id:string,user:string){return detail(await this.bundle(id),user)}
  async visibility(id:string,user:string,revision:number,published:boolean){const b=await this.bundle(id);this.owner(b,user);assert(b.meta.revision===revision,409,'Tournament changed. Refresh.');await this.change(b,undefined,true,undefined,published);return this.read(id,user)}
  async ensurePublic(id:string){const meta=await this.repo.meta(id);assert(meta?.published,404,'Tournament is not public');}

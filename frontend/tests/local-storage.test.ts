@@ -58,3 +58,55 @@ test('tournaments migrate alongside existing scorecards and persist independentl
  const archived={...next,tournaments:[{...tournament,archived:true as const}]};await writeRows(a,archived,next);assert.deepEqual(await readRows(a),archived);
  db.close();
 });
+
+test('recovery keeps invalid scorecards on disk, pauses sync and preserves new scoring after restart',async()=>{
+ const {recover,withOriginals}=await import('../src/lib/recovery.ts');
+ const {enableBackup}=await import('../src/lib/backup-state.ts');
+ const db=new DatabaseSync(':memory:'),a=adapter(db,[]);await a.execAsync(schema);
+ const bad={...legacyMatch,config:{...legacyMatch.config,id:'bad',overs:0}};
+ const original=enableBackup(normalizeData({matches:[bad,legacyMatch]}),'owner');
+ await writeRows(a,original,null);
+ const {visible,hidden}=recover((await readRows(a))!);
+ assert.equal(visible.backup.enabled,false);
+ assert.deepEqual(visible.matches,[legacyMatch]);
+ assert.throws(()=>withOriginals(enableBackup(visible,'owner'),hidden));
+ const next={...visible,matches:[{...legacyMatch,events:[...legacyMatch.events,{type:'delivery' as const,id:'two',at:'now',runs:4}]}]};
+ await writeRows(a,withOriginals(next,hidden),withOriginals(visible,hidden));
+ const reopened=recover((await readRows(a))!);
+ assert.deepEqual(reopened.hidden,[bad]);
+ assert.equal(reopened.visible.matches[0].events.length,2);
+ db.close();
+});
+test('unparseable deliveries cannot break every match or be overwritten during a later insert',async()=>{
+ const {recover,withOriginals}=await import('../src/lib/recovery.ts');
+ const db=new DatabaseSync(':memory:'),a=adapter(db,[]);await a.execAsync(schema);
+ await writeRows(a,normalizeData({matches:[legacyMatch]}),null);
+ await a.runAsync("UPDATE pm_events SET body=? WHERE match_id='legacy'",'{bad');
+ const {visible,hidden}=recover((await readRows(a))!);
+ assert.equal(visible.matches.length,0);
+ const next={...visible,matches:[{...legacyMatch,config:{...legacyMatch.config,id:'new'}}]};
+ await writeRows(a,withOriginals(next,hidden),withOriginals(visible,hidden));
+ assert.equal((await a.getFirstAsync<{body:string}>("SELECT body FROM pm_events WHERE match_id='legacy'"))?.body,'{bad');
+ assert.deepEqual(recover((await readRows(a))!).visible.matches,next.matches);
+ db.close();
+});
+test('cold boot pauses interrupted restores even when the internet is unavailable',async()=>{
+ const {recover}=await import('../src/lib/recovery.ts');
+ const {enableBackup}=await import('../src/lib/backup-state.ts');
+ const d=enableBackup(normalizeData({matches:[legacyMatch]}),'owner');
+ assert.equal(recover(d).visible.backup.enabled,false);
+ const synced={...d,backup:{...d.backup,lastSyncedAt:'2026-12-21'}};
+ assert.equal(recover(synced).visible.backup.enabled,true);
+ const stopped=recover(normalizeData({...synced,backup:{...synced.backup,restoring:true}}));
+ assert.equal(stopped.visible.backup.enabled,false);
+ assert.equal(enableBackup(stopped.visible,'owner').backup.restoring,undefined);
+});
+test('draft progress and squad survive restart and clear only after save',async()=>{
+ const db=new DatabaseSync(':memory:'),a=adapter(db,[]);await a.execAsync(schema);
+ const prior=normalizeData({});
+ await writeRows(a,prior,null);
+ const draft={step:3,name:'Cup',ground:'Oval',format:'knockout' as const,selected:[legacyMatch.config.teams[0]],roster:'',quick:'',overs:'5',open:false,manual:false,deadline:''};
+ const next={...prior,tournamentDraft:draft};await writeRows(a,next,prior);
+ assert.deepEqual((await readRows(a))?.tournamentDraft,draft);
+ await writeRows(a,prior,next);assert.equal((await readRows(a))?.tournamentDraft,undefined);db.close();
+});

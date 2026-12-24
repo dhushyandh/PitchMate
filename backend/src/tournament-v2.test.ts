@@ -72,7 +72,7 @@ test('Tournament V2 CRUD routes enforce RBAC, audit logs, and unified format lim
     res.locals.userId = req.header('x-user') ?? VIEWER;
     next();
   });
-  app.use('/api/v1/tournaments', createTournamentV2Router(repo));
+  app.use('/api/v1/tournaments', createTournamentV2Router(repo,{async awardLeaders(){return [{key:'p1',name:'Arjun',team:{id:'1',name:'Kings',players:[]},runs:140,matches:2,balls:85,highScore:80,fours:4,sixes:5,wickets:0,bowledBalls:0,conceded:0,batted:true,bowled:false}]}}));
   app.use(errorHandler);
 
   const server = app.listen(0, '127.0.0.1');
@@ -134,6 +134,13 @@ test('Tournament V2 CRUD routes enforce RBAC, audit logs, and unified format lim
     });
     assert.equal(okAward.status, 201);
 
+    const fake=await call('/'+TOUR_ID+'/awards','POST',OWNER,{awardId:'orange-cap',title:'Orange Cap',playerKey:'p1',playerName:'Arjun',teamName:'Kings',valueLabel:'999 runs'});
+    assert.equal(fake.status,409);
+    for(const route of ['follow','awards','announcements'])assert.equal((await call('/'+SCORER+'/'+route,route==='follow'?'POST':'GET',VIEWER)).status,404);
+    await call('/'+TOUR_ID+'/announcements','POST',OWNER,{title:'Squad only',body:'Private',visibility:'participants'});
+    const feed=await (await call('/'+TOUR_ID+'/announcements','GET',VIEWER)).json() as {announcements:unknown[]};
+    assert.equal(feed.announcements.length,1);
+    assert.equal((await call('/'+TOUR_ID+'/members','POST',OWNER,{userId:OWNER,role:'PLAYER'})).status,403);
     // 6. Follow / unfollow
     assert.equal((await call(`/${TOUR_ID}/follow`, 'POST', VIEWER)).status, 200);
     const followed = (await (await call('/following', 'GET', VIEWER)).json()) as { tournamentIds: string[] };

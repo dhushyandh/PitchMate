@@ -1,16 +1,23 @@
-import type { FixtureView } from './index.ts';
+import {
+  validSchedule,
+  tournamentView,
+  validateTournament,
+  type Tournament,
+  type FixtureView,
+} from './index.ts';
 
 export interface VenueConfig {
   id: string;
   name: string;
   location?: string;
-  openMinutes: number;  // e.g. 8 * 60 = 480 (08:00)
+  openMinutes: number; // e.g. 8 * 60 = 480 (08:00)
   closeMinutes: number; // e.g. 22 * 60 = 1320 (22:00)
   unavailableDates?: string[];
 }
 
 export interface ScheduleRequest {
   fixtures: Pick<FixtureView, 'key' | 'round' | 'teams' | 'status'>[];
+  reserved?: { round: number; date: string; time: string; ground: string; teamIds: string[] }[];
   venues: VenueConfig[];
   startDate: string; // YYYY-MM-DD
   matchDurationMinutes: number;
@@ -23,8 +30,8 @@ export interface ScheduledSlot {
   fixtureKey: string;
   venueId: string;
   venueName: string;
-  date: string;      // YYYY-MM-DD
-  time: string;      // HH:mm (24h canonical)
+  date: string; // YYYY-MM-DD
+  time: string; // HH:mm (24h canonical)
   startMin: number;
   endMin: number;
 }
@@ -85,6 +92,38 @@ export function autoScheduleFixtures(req: ScheduleRequest): ScheduleResult {
     return { assignments, conflicts };
   }
 
+  if (
+    !req.startDate ||
+    !validSchedule({ date: req.startDate }) ||
+    ![
+      req.matchDurationMinutes,
+      req.bufferMinutes,
+      req.minTeamRestMinutes,
+      req.maxMatchesPerTeamPerDay,
+    ].every(Number.isInteger) ||
+    req.matchDurationMinutes < 30 ||
+    req.matchDurationMinutes > 600 ||
+    req.minTeamRestMinutes < 0 ||
+    req.minTeamRestMinutes > 720 ||
+    req.maxMatchesPerTeamPerDay < 1 ||
+    req.bufferMinutes < 0 ||
+    req.venues.some(
+      (v) =>
+        v.openMinutes < 0 || v.closeMinutes > 1440 || v.closeMinutes <= v.openMinutes || !v.name.trim(),
+    ) ||
+    new Set(req.venues.map((v) => v.name.trim().toLowerCase())).size !== req.venues.length
+  ) {
+    return {
+      assignments: [],
+      conflicts: [
+        {
+          code: 'UNSCHEDULABLE',
+          fixtureKey: 'Schedule',
+          message: 'Check the calendar date, ground hours, duration and rest limits.',
+        },
+      ],
+    };
+  }
   const slotStep = Math.max(30, req.matchDurationMinutes + req.bufferMinutes);
   const maxDaysToSearch = 90;
 
@@ -92,12 +131,42 @@ export function autoScheduleFixtures(req: ScheduleRequest): ScheduleResult {
   const teamIntervals = new Map<string, { date: string; start: number; end: number }[]>();
   const venueIntervals = new Map<string, { date: string; start: number; end: number }[]>();
 
+  // Unknown finalists may be any prior winner. Reserve a safe lower bound
+  // for the entire dependent round, even with a free ground and no team IDs.
+  const day = (date: string) => Date.parse(date + 'T00:00:00Z') / 60000;
+  const rounds = new Map<number, number>();
+  const lastEnd = (round: number, end: number) => rounds.set(round, Math.max(rounds.get(round) ?? 0, end));
+  for (const r of req.reserved ?? []) {
+    const start = hhmmToMinutes(r.time);
+    if (start === null) continue;
+    const slot = { date: r.date, start, end: start + req.matchDurationMinutes };
+    lastEnd(r.round, day(r.date) + slot.end);
+    const venue = req.venues.find((v) => v.name.trim().toLowerCase() === r.ground.trim().toLowerCase());
+    if (venue) venueIntervals.set(venue.id, [...(venueIntervals.get(venue.id) ?? []), slot]);
+    for (const id of r.teamIds) {
+      const key = id + ':' + r.date;
+      teamDailyCount.set(key, (teamDailyCount.get(key) ?? 0) + 1);
+      teamIntervals.set(id, [...(teamIntervals.get(id) ?? []), slot]);
+    }
+  }
   const sorted = [...req.fixtures]
-    .filter((f) => f.status !== 'bye')
+    .filter((f) => f.status === 'ready' || f.status === 'waiting')
     .sort((a, b) => a.round - b.round || a.key.localeCompare(b.key));
 
   for (const fixture of sorted) {
     const teamIds = fixture.teams.flatMap((t) => (t ? [t.id] : []));
+    const unknown = teamIds.length < 2 || fixture.status === 'waiting';
+    const prior = unknown
+      ? [...rounds].filter(([round]) => round < fixture.round).map(([, end]) => end)
+      : [];
+    const latest = Math.max(0, ...prior);
+    const cutoff = Math.max(
+      latest + req.minTeamRestMinutes,
+      prior.filter((end) => Math.floor((end - 1) / 1440) === Math.floor((latest - 1) / 1440)).length >=
+        req.maxMatchesPerTeamPerDay
+        ? Math.ceil(latest / 1440) * 1440
+        : 0,
+    );
     let placed: ScheduledSlot | null = null;
 
     for (let dayOffset = 0; dayOffset < maxDaysToSearch && !placed; dayOffset++) {
@@ -106,7 +175,7 @@ export function autoScheduleFixtures(req: ScheduleRequest): ScheduleResult {
       // Respect daily cap per team.
       if (
         teamIds.some(
-          (tid) => (teamDailyCount.get(`${tid}:${date}`) ?? 0) >= Math.max(1, req.maxMatchesPerTeamPerDay)
+          (tid) => (teamDailyCount.get(`${tid}:${date}`) ?? 0) >= Math.max(1, req.maxMatchesPerTeamPerDay),
         )
       ) {
         continue;
@@ -115,7 +184,12 @@ export function autoScheduleFixtures(req: ScheduleRequest): ScheduleResult {
       const openStart = Math.min(...req.venues.map((v) => v.openMinutes));
       const closeEnd = Math.max(...req.venues.map((v) => v.closeMinutes));
 
-      for (let start = openStart; start + req.matchDurationMinutes <= closeEnd && !placed; start += slotStep) {
+      for (
+        let start = openStart;
+        start + req.matchDurationMinutes <= closeEnd && !placed;
+        start += slotStep
+      ) {
+        if (day(date) + start < cutoff) continue;
         const end = start + req.matchDurationMinutes;
 
         for (const venue of req.venues) {
@@ -124,17 +198,26 @@ export function autoScheduleFixtures(req: ScheduleRequest): ScheduleResult {
 
           // Check ground overlap including buffer.
           const vBusy = venueIntervals.get(venue.id) ?? [];
-          if (vBusy.some((slot) => slot.date === date && intervalsOverlap(start, end + req.bufferMinutes, slot.start, slot.end + req.bufferMinutes))) {
+          if (
+            vBusy.some(
+              (slot) =>
+                slot.date === date &&
+                intervalsOverlap(start, end + req.bufferMinutes, slot.start, slot.end + req.bufferMinutes),
+            )
+          ) {
             continue;
           }
 
           // Check team rest interval.
           const tConflict = teamIds.some((tid) => {
             const busy = teamIntervals.get(tid) ?? [];
-            return busy.some(
-              (slot) =>
-                slot.date === date &&
-                intervalsOverlap(start, end, slot.start - req.minTeamRestMinutes, slot.end + req.minTeamRestMinutes)
+            return busy.some((slot) =>
+              intervalsOverlap(
+                day(date) + start,
+                day(date) + end,
+                day(slot.date) + slot.start - req.minTeamRestMinutes,
+                day(slot.date) + slot.end + req.minTeamRestMinutes,
+              ),
             );
           });
           if (tConflict) continue;
@@ -162,6 +245,7 @@ export function autoScheduleFixtures(req: ScheduleRequest): ScheduleResult {
     }
 
     if (placed) {
+      lastEnd(fixture.round, day(placed.date) + placed.endMin);
       assignments.push(placed);
     } else {
       conflicts.push({
@@ -181,7 +265,7 @@ export function autoScheduleFixtures(req: ScheduleRequest): ScheduleResult {
 export function detectScheduleConflicts(
   candidate: { fixtureKey: string; date: string; time: string; ground: string; teamIds: string[] },
   existing: { fixtureKey: string; date?: string; time?: string; ground?: string; teamIds: string[] }[],
-  durationMinutes = 120
+  durationMinutes = 120,
 ): ScheduleConflict[] {
   const start = hhmmToMinutes(candidate.time);
   if (start === null) return [];
@@ -213,4 +297,74 @@ export function detectScheduleConflicts(
   }
 
   return found;
+}
+
+export type PlanOptions = Omit<ScheduleRequest, 'fixtures' | 'reserved'>;
+type Games = Parameters<typeof tournamentView>[1];
+export function planSchedule(t: Tournament, matches: Games, options: PlanOptions) {
+  const view = tournamentView(t, matches, false);
+  if (
+    t.archived ||
+    view.finished ||
+    view.needsReview ||
+    ['paused', 'cancelled', 'registration'].includes(t.phase ?? '')
+  )
+    throw new Error('This competition cannot be scheduled right now.');
+  const reserved: NonNullable<ScheduleRequest['reserved']> = [];
+  const fixtures = view.fixtures.filter((f) => {
+    if (f.status === 'bye' || f.status === 'no-result') return false;
+    if (f.edit.date && f.edit.time) {
+      reserved.push({
+        date: f.edit.date,
+        time: f.edit.time,
+        ground: f.edit.ground || t.ground,
+        round: f.round,
+        teamIds: f.teams.flatMap((team) => (team ? [team.id] : [])),
+      });
+      return false;
+    }
+    return !f.match && (f.status === 'ready' || f.status === 'waiting');
+  });
+  const result = autoScheduleFixtures({ ...options, fixtures, reserved });
+  const revision = JSON.stringify([
+    t,
+    view.fixtures.map((f) => [f.key, f.status, f.match?.events.length, f.match?.events.at(-1)?.id]),
+    options,
+  ]);
+  return { ...result, revision };
+}
+export function applyPlan(
+  t: Tournament,
+  matches: Games,
+  options: PlanOptions,
+  preview: ReturnType<typeof planSchedule>,
+  at: string,
+) {
+  const current = planSchedule(t, matches, options);
+  if (
+    current.revision !== preview.revision ||
+    JSON.stringify(current.assignments) !== JSON.stringify(preview.assignments)
+  )
+    throw new Error('Fixtures or settings changed. Preview again.');
+  if (!current.assignments.length || current.conflicts.length)
+    throw new Error('Resolve all conflicts before saving.');
+  const edits = { ...t.edits };
+  for (const slot of current.assignments)
+    edits[slot.fixtureKey] = {
+      ...edits[slot.fixtureKey],
+      date: slot.date,
+      time: slot.time,
+      ground: slot.venueName,
+    };
+  const next: Tournament = {
+    ...t,
+    edits,
+    phase: t.phase ?? 'scheduled',
+    history: [
+      ...(t.history ?? []),
+      { action: 'auto_schedule', reason: current.assignments.length + ' fixtures scheduled', at },
+    ].slice(-100),
+  };
+  validateTournament(next);
+  return next;
 }

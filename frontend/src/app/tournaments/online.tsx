@@ -1,3 +1,4 @@
+import {Bracket,CompetitionInsights} from '../../components/CompetitionInsights';
 import { usePull } from '../../components/Refresh';
 import { useMemo, useRef, useState } from 'react';
 import { FlatList, Linking, Platform, Share, Text, View, ScrollView } from 'react-native';
@@ -11,7 +12,7 @@ import {
 } from '../../components/TournamentLayout';
 import { api, useCloud } from '../../lib/cloud';
 import { livePath, spectatorLink, useLiveResource } from '../../lib/live-tournament';
-import { slotLabel } from '../../../../shared/tournament/index';
+import { groupStandings, slotLabel } from '../../../../shared/tournament/index';
 import { oversText } from '../../../../shared/scoring-engine/index';
 import type { LiveFixture, LiveTournamentDetail } from '../../../../shared/live-tournament/types';
 import { useFeedback } from '../../components/Feedback';
@@ -167,6 +168,7 @@ function Detail({ id, token }: { id: string; token: string }) {
   const header = (
     <View style={{ gap: 10 }}>
       <TournamentBanner event={t} summary={d} role={d.role === 'owner' ? 'Organizer' : 'Scorer'} />
+      {d.role==="owner"&&<Action secondary label="Updates, members and venues" onPress={()=>router.push({pathname:"/tournaments/community",params:{id,name:t.name}})}/>}
       {resource.error && (
         <Card style={{ padding: 10 }}>
           <Body muted>Reconnecting · last known scores</Body>
@@ -267,6 +269,7 @@ function Detail({ id, token }: { id: string; token: string }) {
           ListHeaderComponent={
             <View style={{ gap: 10 }}>
               {header}
+              <Bracket fixtures={d.fixtures}/>
               <FixtureFilters
                 items={
                   [
@@ -347,10 +350,10 @@ function Detail({ id, token }: { id: string; token: string }) {
         <ScrollView {...pull} contentContainerStyle={{ gap: 10, paddingBottom: 20 }}>
           {header}
           <Heading>Points table</Heading>
-          <Standings
+           {t.format==='group-knockout'?groupStandings(t,d).map(g=><View key={g.group}><Heading>{g.label}</Heading><Standings rows={g.rows} cut={2}/></View>):<Standings
             cut={['league-semis', 'league-playoffs'].includes(t.format) ? 4 : t.format === 'league' ? 1 : 2}
             rows={d.table}
-          />
+          />}
           {['league-semis', 'league-playoffs'].includes(t.format) && <PlayoffPath fixtures={d.fixtures} />}
           <Body muted>
             Win 2 · Tie / no result 1 · Loss 0 · {t.rules ? 'Wins, NRR, head-to-head, seed' : 'NRR, wins, seed'}
@@ -365,6 +368,7 @@ function Detail({ id, token }: { id: string; token: string }) {
           ListHeaderComponent={
             <View style={{ gap: 10 }}>
               {header}
+              <CompetitionInsights players={d.leaders}/>
               <View style={s.row}>
                 <Chip label="Most runs" selected={stat === 'Runs'} onPress={() => setStat('Runs')} />
                 <Chip label="Most wickets" selected={stat === 'Wickets'} onPress={() => setStat('Wickets')} />
