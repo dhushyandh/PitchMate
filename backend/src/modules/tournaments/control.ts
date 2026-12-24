@@ -9,7 +9,8 @@ import type {Tournament,TournamentView} from '../../../../shared/tournament/inde
 import {validateTournament} from '../../../../shared/tournament/index.ts';
 import type {Cricket} from '../players/service.ts';
 
-export const openSchema=tournamentSchema.pick({name:true,format:true,overs:true,ground:true}).strict();
+export const openSchema=tournamentSchema.pick({name:true,format:true,overs:true,ground:true,registrationDeadline:true}).strict()
+.refine(t=>!t.registrationDeadline||Date.parse(t.registrationDeadline)>Date.now(),'Choose a future registration deadline.');
 const review={revision:versionSchema,team:clubIdSchema};
 const reason=z.string().trim().min(3).max(200);
 export const controlSchema=z.discriminatedUnion('kind',[

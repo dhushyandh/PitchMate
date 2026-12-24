@@ -155,7 +155,7 @@ export default function Tournaments() {
               >
                 <Ionicons name="add" size={21} color="#402262" />
                 <Text style={{ color: '#402262', fontWeight: '800', fontSize: 14.5 }}>
-                  Create tournament
+                  {data.tournamentDraft?'Resume draft · '+(data.tournamentDraft.name||'New tournament'):'Create tournament'}
                 </Text>
               </Pressable>
             </Panel>

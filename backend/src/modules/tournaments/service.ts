@@ -95,6 +95,7 @@ export class LiveTournaments{
  async apply(id:string,user:string,p:z.infer<typeof applySchema>){
   const b=await this.bundle(id),t:Stored=b.meta.tournament;
   assert(b.meta.published&&t.phase==='registration'&&this.cricket,409,'Registration unavailable.');
+  check(!t.registrationDeadline||Date.now()<Date.parse(t.registrationDeadline),'Registration deadline has passed.');
   const entry=await snapshot(this.cricket,user,p.team,p.players);
   const entries=t.applications??[],prior=entries.find(e=>e.team.id===p.team);
   check(!prior||prior.status==='rejected','Already registered or pending.');

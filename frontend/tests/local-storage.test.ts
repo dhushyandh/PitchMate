@@ -101,3 +101,12 @@ test('cold boot pauses interrupted restores even when the internet is unavailabl
  assert.equal(stopped.visible.backup.enabled,false);
  assert.equal(enableBackup(stopped.visible,'owner').backup.restoring,undefined);
 });
+test('draft progress and squad survive restart and clear only after save',async()=>{
+ const db=new DatabaseSync(':memory:'),a=adapter(db,[]);await a.execAsync(schema);
+ const prior=normalizeData({});
+ await writeRows(a,prior,null);
+ const draft={step:3,name:'Cup',ground:'Oval',format:'knockout' as const,selected:[legacyMatch.config.teams[0]],roster:'',quick:'',overs:'5',open:false,manual:false,deadline:''};
+ const next={...prior,tournamentDraft:draft};await writeRows(a,next,prior);
+ assert.deepEqual((await readRows(a))?.tournamentDraft,draft);
+ await writeRows(a,prior,next);assert.equal((await readRows(a))?.tournamentDraft,undefined);db.close();
+});

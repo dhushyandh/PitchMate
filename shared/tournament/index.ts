@@ -6,7 +6,7 @@ export type FixtureEdit={date?:string;time?:string;ground?:string;noResult?:true
 export type Phase='registration'|'scheduled'|'live'|'paused'|'cancelled';
 export type Tournament={
  phase?:Phase; rules?:'eleven'; excluded?:string[]; bracketSeeds?:string[];
- groupCount?:number;
+ registrationDeadline?:string;groupCount?:number;
  history?:{action:string;reason:string;at:string}[];
  id:string;name:string;format:Format;teams:Team[];overs:number;playersPerSide:number;ground:string;createdAt:string;edits:Record<string,FixtureEdit>;archived?:true};
 type Slot={teamId:string}|{winnerOf:string}|{loserOf:string}|{rank:1|2|3|4}|{groupRank:{group:number;rank:1|2}}|null;
