@@ -45,9 +45,14 @@ export function installNavigationGuard(): void {
       return;
     }
     lastBackAt = now;
-    if (router.canGoBack()) {
-      originalBack();
-    } else {
+    try {
+      const hasWebHistory = typeof window === 'undefined' || (window.history && window.history.length > 1);
+      if (hasWebHistory && router.canGoBack()) {
+        originalBack();
+      } else {
+        router.replace('/');
+      }
+    } catch {
       router.replace('/');
     }
   }) as typeof router.back;

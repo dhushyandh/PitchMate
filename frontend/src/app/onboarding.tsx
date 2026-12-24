@@ -12,7 +12,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import {SafeAreaView,useSafeAreaInsets} from 'react-native-safe-area-context';
-import {router} from 'expo-router';
+import {router,useCanGoBack} from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {LinearGradient} from 'expo-linear-gradient';
 import {BrandLockup} from '../components/Brand';
@@ -38,6 +38,7 @@ export default function Onboarding(){
 
   const [draft,setName]=useState<string|null>(null);
   const [busy,setBusy]=useState(false);
+  const canGoBack=useCanGoBack();
   const lock=useRef(false);
 
   const name=draft??data.name;
@@ -128,7 +129,7 @@ export default function Onboarding(){
               {/* Header */}
               <View style={s.header}>
                 <BrandLockup large={!compact}/>
-                {router.canGoBack()&&(
+                {canGoBack&&(
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="Close getting started"
