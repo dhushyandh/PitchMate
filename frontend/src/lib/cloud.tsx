@@ -86,7 +86,7 @@ function formatApiError(json:unknown,status:number):string{
  }
  return 'Could not load right now. Please try again.';
 }
-export async function api<T>(path:string,options:{method?:'GET'|'POST'|'PUT';body?:unknown;token?:string;viewerCredential?:string}={}):Promise<T>{
+export async function api<T>(path:string,options:{method?:'GET'|'POST'|'PUT'|'DELETE';body?:unknown;token?:string;viewerCredential?:string}={}):Promise<T>{
  if(!apiURL)throw new Error('Cloud API is not configured');
  const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),12000);
  try{const response=await fetch(apiURL+'/api/v1'+path,{method:options.method||'GET',headers:{'Content-Type':'application/json',...(options.token?{Authorization:'Bearer '+options.token}:{}),...(options.viewerCredential?{'X-Viewer-Credential':options.viewerCredential}:{})},...(options.body!==undefined?{body:JSON.stringify(options.body)}:{}),signal:controller.signal});const json=await response.json().catch(()=>null);if(!response.ok)throw new ApiHttpError(response.status,formatApiError(json,response.status));if(json===null)throw new Error('Invalid server response');return json as T}finally{clearTimeout(timeout)}

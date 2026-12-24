@@ -94,7 +94,7 @@ export function createSupabaseTournamentV2Repo(client: SupabaseClient): Tourname
     async getRole(tournamentId, userId) {
       const owner = await client
         .from('live_tournaments')
-        .select('owner_id')
+        .select('owner_id,published')
         .eq('id', tournamentId)
         .maybeSingle();
       if (owner.error) throw new Error(owner.error.message);
@@ -107,7 +107,7 @@ export function createSupabaseTournamentV2Repo(client: SupabaseClient): Tourname
         .eq('user_id', userId)
         .maybeSingle();
       if (mem.error) throw new Error(mem.error.message);
-      return (mem.data?.role as TournamentRole | undefined) ?? null;
+      return (mem.data?.role as TournamentRole | undefined) ?? (owner.data.published ? 'VIEWER' : null);
     },
 
     async listVenues(tournamentId) {
