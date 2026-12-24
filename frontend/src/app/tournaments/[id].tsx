@@ -12,6 +12,7 @@ import {
 import { NextActionCard } from '../../components/TournamentV2Cards';
 import { deriveTournamentStatus, getNextActionHint } from '../../../../shared/tournament/lifecycle';
 import {
+  groupStandings,
   slotLabel,
   tournamentView,
   type FixtureView,
@@ -381,6 +382,13 @@ function TournamentDetail({ t, view }: { t: Tournament; view: TournamentView }) 
             onPress={() => router.push({ pathname: '/tournaments/manage', params: { id: t.id, local: '1' } })}
           />
         )}
+        {!t.archived && (
+          <TournamentAction
+            label="Schedule"
+            icon="calendar-outline"
+            onPress={() => router.push({ pathname: '/tournaments/schedule', params: { id: t.id } })}
+          />
+        )}
         <TournamentAction
           label="Awards"
           icon="trophy-outline"
@@ -489,10 +497,19 @@ function TournamentDetail({ t, view }: { t: Tournament; view: TournamentView }) 
             <Heading>Points table</Heading>
             <Text style={meta}>League matches only</Text>
           </View>
-          <Standings
-            cut={['league-semis', 'league-playoffs'].includes(t.format) ? 4 : t.format === 'league' ? 1 : 2}
-            rows={view.table}
-          />
+          {t.format === 'group-knockout' ? (
+            groupStandings(t, view).map((g) => (
+              <View key={g.group} style={{ gap: 6 }}>
+                <Heading>{g.label}</Heading>
+                <Standings cut={2} rows={g.rows} />
+              </View>
+            ))
+          ) : (
+            <Standings
+              cut={['league-semis', 'league-playoffs'].includes(t.format) ? 4 : t.format === 'league' ? 1 : 2}
+              rows={view.table}
+            />
+          )}
           {['league-semis', 'league-playoffs'].includes(t.format) && <PlayoffPath fixtures={view.fixtures} />}
           <Card style={{ gap: 6, padding: 12 }}>
             <Body muted>Win 2 · Tie / no result 1 · Loss 0</Body>

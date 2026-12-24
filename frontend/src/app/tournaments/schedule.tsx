@@ -1,0 +1,291 @@
+import { useMemo, useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { tournamentView } from '../../../../shared/tournament/index';
+import {
+  autoScheduleFixtures,
+  minutesToHHMM,
+  type ScheduleResult,
+  type VenueConfig,
+} from '../../../../shared/tournament/scheduler';
+import { useData } from '../../lib/data';
+import { Action, Back, Body, Card, Chip, Empty, Field, Heading, Loading, Screen, s } from '../../components/ui';
+import { DateField } from '../../components/ScheduleFields';
+import { useFeedback } from '../../components/Feedback';
+import { useTheme } from '../../lib/theme';
+
+function todayYMD(): string {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+export default function TournamentSchedule() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { data, ready, commit } = useData();
+  const { notify } = useFeedback();
+  const { palette } = useTheme();
+
+  const tournament = data.tournaments.find((t) => t.id === id);
+  const view = useMemo(
+    () => (tournament ? tournamentView(tournament, data.matches, false) : null),
+    [tournament, data.matches]
+  );
+
+  const [venues, setVenues] = useState<VenueConfig[]>(() => [
+    {
+      id: 'v-1',
+      name: tournament?.ground?.trim() || 'Main Ground',
+      openMinutes: 9 * 60,
+      closeMinutes: 20 * 60,
+    },
+  ]);
+  const [newVenue, setNewVenue] = useState('');
+  const [startDate, setStartDate] = useState(todayYMD());
+  const [duration, setDuration] = useState('120');
+  const [rest, setRest] = useState('60');
+  const [perDay, setPerDay] = useState('1');
+  const [preview, setPreview] = useState<ScheduleResult | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  if (!ready) return <Loading />;
+  if (!tournament || !view) {
+    return (
+      <Screen>
+        <Back title="Schedule" />
+        <Empty title="Tournament not found" detail="Open a valid tournament to schedule its fixtures." />
+      </Screen>
+    );
+  }
+
+  const schedulable = view.fixtures.filter(
+    (f) => f.status !== 'bye' && f.status !== 'completed' && f.status !== 'no-result' && !f.match
+  );
+
+  function addVenue() {
+    const clean = newVenue.trim();
+    if (!clean) return;
+    if (venues.some((v) => v.name.toLowerCase() === clean.toLowerCase())) {
+      notify({ title: 'Venue already added', tone: 'warning' });
+      return;
+    }
+    setVenues((prev) => [
+      ...prev,
+      { id: `v-${Date.now()}`, name: clean, openMinutes: 9 * 60, closeMinutes: 20 * 60 },
+    ]);
+    setNewVenue('');
+    setPreview(null);
+  }
+
+  function runPreview() {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
+      notify({ title: 'Enter a valid start date', detail: 'Use YYYY-MM-DD format.', tone: 'warning' });
+      return;
+    }
+    const result = autoScheduleFixtures({
+      fixtures: schedulable.map((f) => ({
+        key: f.key,
+        round: f.round,
+        status: f.status,
+        teams: f.teams,
+      })),
+      venues,
+      startDate,
+      matchDurationMinutes: Math.max(30, Number(duration) || 120),
+      bufferMinutes: 30,
+      minTeamRestMinutes: Math.max(0, Number(rest) || 60),
+      maxMatchesPerTeamPerDay: Math.max(1, Number(perDay) || 1),
+    });
+    setPreview(result);
+    notify({
+      title: `${result.assignments.length} matches planned`,
+      detail: result.conflicts.length ? `${result.conflicts.length} conflict(s) need attention.` : 'Zero conflicts detected.',
+      tone: result.conflicts.length ? 'warning' : 'success',
+    });
+  }
+
+  async function applySchedule() {
+    if (!preview || !preview.assignments.length || saving) return;
+    setSaving(true);
+    try {
+      await commit((d) => ({
+        ...d,
+        tournaments: d.tournaments.map((t) => {
+          if (t.id !== tournament!.id) return t;
+          const nextEdits = { ...t.edits };
+          for (const slot of preview.assignments) {
+            nextEdits[slot.fixtureKey] = {
+              ...nextEdits[slot.fixtureKey],
+              date: slot.date,
+              time: slot.time,
+              ground: slot.venueName,
+            };
+          }
+          return {
+            ...t,
+            edits: nextEdits,
+            phase: t.phase ?? 'scheduled',
+            history: [
+              ...(t.history ?? []),
+              {
+                action: 'auto_schedule',
+                reason: `${preview.assignments.length} fixtures scheduled across ${venues.length} ground(s)`,
+                at: new Date().toISOString(),
+              },
+            ].slice(-100),
+          };
+        }),
+      }));
+      notify({ title: 'Schedule saved', detail: `${preview.assignments.length} fixtures updated.`, tone: 'success' });
+      router.back();
+    } catch (e) {
+      notify({ title: 'Could not save schedule', detail: e instanceof Error ? e.message : 'Try again.', tone: 'error' });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Screen>
+      <Back title="Venue & auto-schedule" />
+
+      <Card style={{ gap: 6 }}>
+        <Heading>{tournament.name}</Heading>
+        <Body muted>
+          {schedulable.length} unstarted fixture{schedulable.length === 1 ? '' : 's'} ready to schedule. Completed scorecards are never modified.
+        </Body>
+      </Card>
+
+      <Card style={{ gap: 10 }}>
+        <Heading>Grounds ({venues.length})</Heading>
+        {venues.map((v) => (
+          <View
+            key={v.id}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 10,
+              padding: 10,
+              borderRadius: 14,
+              backgroundColor: palette.chipBg,
+              borderWidth: 1,
+              borderColor: palette.cardBorder,
+            }}
+          >
+            <Ionicons name="location-outline" size={18} color={palette.accent} />
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 14, fontWeight: '700', color: palette.ink }}>{v.name}</Text>
+              <Text style={{ fontSize: 11.5, color: palette.sub }}>
+                {minutesToHHMM(v.openMinutes)} – {minutesToHHMM(v.closeMinutes)}
+              </Text>
+            </View>
+            {venues.length > 1 && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Remove ${v.name}`}
+                onPress={() => {
+                  setVenues((prev) => prev.filter((x) => x.id !== v.id));
+                  setPreview(null);
+                }}
+              >
+                <Ionicons name="close-circle-outline" size={22} color={palette.pink} />
+              </Pressable>
+            )}
+          </View>
+        ))}
+        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
+          <View style={{ flex: 1 }}>
+            <Field label="Add ground" value={newVenue} onChangeText={setNewVenue} placeholder="e.g. Ground B" />
+          </View>
+          <Action label="Add" secondary onPress={addVenue} />
+        </View>
+      </Card>
+
+      <Card style={{ gap: 12 }}>
+        <Heading>Scheduling rules</Heading>
+        <DateField label="Start date" value={startDate} onChangeText={setStartDate} />
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <View style={{ flex: 1 }}>
+            <Field label="Duration (min)" value={duration} onChangeText={setDuration} keyboardType="number-pad" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Field label="Rest (min)" value={rest} onChangeText={setRest} keyboardType="number-pad" />
+          </View>
+        </View>
+        <View style={{ gap: 6 }}>
+          <Text style={{ fontSize: 13, fontWeight: '700', color: palette.ink }}>Max matches / team / day</Text>
+          <View style={{ flexDirection: 'row', gap: 7 }}>
+            {['1', '2', '3'].map((n) => (
+              <Chip key={n} label={`${n} / day`} selected={perDay === n} onPress={() => setPerDay(n)} />
+            ))}
+          </View>
+        </View>
+        <Action
+          label="Preview auto-schedule"
+          icon="calendar-outline"
+          disabled={!schedulable.length || !venues.length}
+          onPress={runPreview}
+        />
+      </Card>
+
+      {preview && (
+        <Card style={{ gap: 10 }}>
+          <View style={s.between}>
+            <Heading>Preview ({preview.assignments.length})</Heading>
+            {preview.conflicts.length > 0 && (
+              <Text style={{ fontSize: 12, fontWeight: '800', color: palette.pink }}>
+                {preview.conflicts.length} conflicts
+              </Text>
+            )}
+          </View>
+          {preview.conflicts.map((c) => (
+            <View
+              key={c.fixtureKey}
+              style={{
+                padding: 10,
+                borderRadius: 12,
+                backgroundColor: palette.chipBg,
+                borderWidth: 1,
+                borderColor: palette.pink,
+              }}
+            >
+              <Text style={{ fontSize: 12.5, fontWeight: '700', color: palette.pink }}>{c.fixtureKey}</Text>
+              <Text style={{ fontSize: 12, color: palette.sub }}>{c.message}</Text>
+            </View>
+          ))}
+          {preview.assignments.slice(0, 20).map((slot) => (
+            <View
+              key={slot.fixtureKey}
+              style={{
+                flexDirection: 'row',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                paddingVertical: 7,
+                borderTopWidth: 1,
+                borderTopColor: palette.divider,
+              }}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 13, fontWeight: '800', color: palette.ink }}>{slot.fixtureKey}</Text>
+                <Text style={{ fontSize: 11.5, color: palette.sub }}>{slot.venueName}</Text>
+              </View>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: palette.accent }}>
+                {slot.date} · {slot.time}
+              </Text>
+            </View>
+          ))}
+          {preview.assignments.length > 20 && (
+            <Body muted>+{preview.assignments.length - 20} more scheduled fixtures</Body>
+          )}
+          <Action
+            label={saving ? 'Saving…' : `Apply & save ${preview.assignments.length} fixtures`}
+            icon="checkmark-circle-outline"
+            disabled={saving || !preview.assignments.length}
+            onPress={() => void applySchedule()}
+          />
+        </Card>
+      )}
+    </Screen>
+  );
+}

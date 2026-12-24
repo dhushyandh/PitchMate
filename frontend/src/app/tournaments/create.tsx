@@ -3,6 +3,8 @@ import {Image,Pressable,Text,View} from 'react-native';
 import {router,useLocalSearchParams} from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {formatLabel,generateFixtures,validateTournament,type Format,type Tournament} from '../../../../shared/tournament/index';
+import {FORMAT_SPECS,MATCH_PRESETS} from '../../../../shared/tournament/formats';
+import {getFormatLimit,largeLeagueWarning} from '../../../../shared/tournament/limits';
 import type {Team} from '../../../../shared/scoring-engine/index';
 import {useData,id as newId} from '../../lib/data';
 import {api,useCloud} from '../../lib/cloud';
@@ -45,11 +47,14 @@ function TournamentForm({old}:{old?:Tournament}){
   return out;
  },[data.teams,clubs.teams]);
  const visible=useMemo(()=>allTeams.filter(t=>!selected.some(x=>x.id===t.id)&&t.name.toLowerCase().includes(search.trim().toLowerCase())),[allTeams,search,selected]);
- const count=selected.length,minimum=['league-playoffs','league-semis'].includes(format)?4:2,fixtureCount=format==='knockout'?Math.max(0,count-1):count*(count-1)/2+(format==='league-semis'?3:format==='league-playoffs'?4:format==='league-final'&&count>=2?1:0);
+ const limit=getFormatLimit(format);
+ const count=selected.length,minimum=limit.minTeams,maxTeams=limit.maxTeams;
+ const fixtureCount=useMemo(()=>FORMAT_SPECS.find(x=>x.id===format)?.estimateMatches(count)??0,[format,count]);
+ const leagueWarn=largeLeagueWarning(format,count);
  function add(team:Team){
   if((!old||old.rules)&&team.players.length<11)return notify({title:'Add at least 11 members in Teams first',tone:'warning'});
 
-  if(selected.length>=16){notify({title:'Up to 16 squads per tournament',tone:'warning'});return}if(selected.some(t=>t.name.trim().toLowerCase()===team.name.trim().toLowerCase()||t.id===team.id)){notify({title:'Choose a different squad',tone:'warning'});return}if((!old||old.rules)&&team.players.length>15){setPickFrom(team);setSquad([]);return}
+  if(selected.length>=maxTeams){notify({title:`Up to ${maxTeams} squads for ${formatLabel(format)}`,tone:'warning'});return}if(selected.some(t=>t.name.trim().toLowerCase()===team.name.trim().toLowerCase()||t.id===team.id)){notify({title:'Choose a different squad',tone:'warning'});return}if((!old||old.rules)&&team.players.length>15){setPickFrom(team);setSquad([]);return}
   setSelected(x=>[...x,team]);return true}
  function quickAdd(){
   const clean=quick.trim();if(!clean)return;
@@ -89,13 +94,7 @@ function TournamentForm({old}:{old?:Tournament}){
  const validOvers=/^\d+$/.test(overs)&&Number(overs)>=1&&Number(overs)<=100;
  const canContinue=step===0?!!name.trim():step===1?validOvers:open?!!session:count>=minimum&&!pickFrom;
  const submit=open?'Open registration':old?'Save changes':'Create tournament';
- const formats=[
-  ['league','list-outline','Play each team once. First place wins.'],
-  ['league-final','trophy-outline','The top two meet in the final.'],
-  ['league-semis','git-branch-outline','1 vs 4 and 2 vs 3, then a final.'],
-  ['league-playoffs','podium-outline','The top two get a second chance.'],
-  ['knockout','git-network-outline','Winners advance. Top seeds get byes.'],
- ] as const;
+ const formats=FORMAT_SPECS.filter(f=>f.supportedInCurrentEngine).map(f=>[f.id,f.icon,f.description] as const);
  return <Screen key={step} compact footer={<View style={{gap:6}}>
   {step===2&&!open&&<Text style={{fontSize:13,textAlign:'center',color:palette.ink,fontWeight:'700'}}>{count>=minimum?count+' teams · '+fixtureCount+' matches':'Add '+(minimum-count)+' more '+(minimum-count===1?'team':'teams')+' to continue'}</Text>}
   <View style={{flexDirection:'row',gap:8}}>
@@ -135,9 +134,10 @@ function TournamentForm({old}:{old?:Tournament}){
     <Text style={{color:palette.sub,fontSize:12}}>{description}</Text></View>
     {f===format&&<Ionicons name="checkmark-circle" size={21} color={palette.accent}/>}
    </Pressable>)}
-   <Body muted>{minimum}–16 teams · Both innings scored</Body></Card>
+   <Body muted>{minimum}–{maxTeams} teams · Both innings scored</Body>
+   {!!leagueWarn&&<Body muted>{leagueWarn}</Body>}</Card>
    <Card><Heading>Overs per innings</Heading>
-    <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{['5','6','10','15','20'].map(n=><Chip key={n} label={n} selected={overs===n} onPress={()=>setOvers(n)}/>)}</View>
+    <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{MATCH_PRESETS.filter(p=>p.id!=='CUSTOM').map(p=><Chip key={p.id} label={`${p.label} (${p.overs})`} selected={overs===String(p.overs)} onPress={()=>setOvers(String(p.overs))}/>)}</View>
     <Field label="Custom overs (1–100)" value={overs} keyboardType="number-pad" onChangeText={setOvers}/>
     {!validOvers&&<Body>Enter a whole number from 1 to 100.</Body>}
     {!old||old.rules?<Body muted>11 starters and up to 4 reserves per squad.</Body>:<Field label="Players per side" value={players} keyboardType="number-pad" onChangeText={setPlayers}/>}
@@ -147,11 +147,11 @@ function TournamentForm({old}:{old?:Tournament}){
    <Body muted>Publishing lists this tournament in Discover. Approve applications before generating fixtures.</Body>
    {!session&&<Action secondary label="Sign in from Profile" onPress={()=>router.push('/(tabs)/profile')}/>}
   </Card>}
-   {step===2&&!open&&<Card><View style={s.between}><Heading>Squads</Heading><Text style={{fontSize:12,fontWeight:'800',color:palette.accent}}>{count}/16 selected</Text></View>
+   {step===2&&!open&&<Card><View style={s.between}><Heading>Squads</Heading><Text style={{fontSize:12,fontWeight:'800',color:palette.accent}}>{count}/{maxTeams} selected</Text></View>
     {selected.map((team,n)=><View key={team.id} style={s.row}><Badge team={team} size={39}/><View style={{flex:1,gap:2}}><Text style={[s.label,{color:palette.ink}]}>{team.name}</Text><Body muted>{team.players.length} players{format==='knockout'?' · Seed '+(n+1):''}</Body></View><Pressable accessibilityRole="button" accessibilityLabel={'Remove '+team.name} onPress={()=>setSelected(v=>v.filter(t=>t.id!==team.id))}><Ionicons name="close-circle-outline" size={24} color={palette.pink}/></Pressable></View>)}
     {pickFrom&&<Card><Heading>{pickFrom.name} · {squad.length}/15</Heading><Body muted>Choose 11 starters, then up to 4 reserves.</Body>
      <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{pickFrom.players.map(p=><Chip key={p} label={p} selected={squad.includes(p)} onPress={()=>setSquad(xs=>xs.includes(p)?xs.filter(x=>x!==p):xs.length<15?[...xs,p]:xs)}/>)}</View>
-     <Action label="Confirm squad" disabled={squad.length<11||count>=16} onPress={()=>{add({...pickFrom,players:squad});setPickFrom(undefined)}}/>
+     <Action label="Confirm squad" disabled={squad.length<11||count>=maxTeams} onPress={()=>{add({...pickFrom,players:squad});setPickFrom(undefined)}}/>
      <Action label="Cancel" secondary onPress={()=>setPickFrom(undefined)}/>
     </Card>}
     <View style={{flexDirection:'row',gap:6,flexWrap:'wrap'}}>
@@ -165,7 +165,7 @@ function TournamentForm({old}:{old?:Tournament}){
     {visible.slice(0,12).map(team=><Pressable key={team.id} accessibilityRole="button" accessibilityLabel={'Add '+team.name} onPress={()=>add(team)} style={{...s.row,padding:8,borderRadius:14,backgroundColor:palette.chipBg,borderWidth:1,borderColor:palette.cardBorder}}><Badge team={team} size={35}/><View style={{flex:1}}><Text style={[s.label,{color:palette.ink}]}>{team.name}</Text><Body muted>{team.players.length} players{team.id.startsWith(clubPrefix)?' · Registered':''}</Body></View><Ionicons name="add-circle-outline" size={24} color={palette.accent}/></Pressable>)}
     {visible.length>12&&<Body muted>Search to find more saved squads.</Body>}
     {!visible.length&&<Body muted>{search?'No matching squads.':'No more saved teams. Add a new squad here.'}</Body>}</>:<>
-    <Field label="Team name" value={quick} onChangeText={setQuick} maxLength={70} placeholder="New team name" /><Field multiline style={{minHeight:98,textAlignVertical:'top'}} label={'Players · '+roster.split(/[,;\n]+/).filter(v=>v.trim()).length+'/15'} value={roster} onChangeText={setRoster} placeholder="Separate names with commas or new lines"/><Action label="Add new squad" icon="add" secondary disabled={!quick.trim()||count>=16} onPress={quickAdd}/></>}<Body muted>{format==='knockout'?'Selection order sets seeding. Highest seeds receive available first-round byes.':'Choose squads with 11–15 members. The starting XI can change each game.'}</Body>
+    <Field label="Team name" value={quick} onChangeText={setQuick} maxLength={70} placeholder="New team name" /><Field multiline style={{minHeight:98,textAlignVertical:'top'}} label={'Players · '+roster.split(/[,;\n]+/).filter(v=>v.trim()).length+'/15'} value={roster} onChangeText={setRoster} placeholder="Separate names with commas or new lines"/><Action label="Add new squad" icon="add" secondary disabled={!quick.trim()||count>=maxTeams} onPress={quickAdd}/></>}<Body muted>{format==='knockout'?'Selection order sets seeding. Highest seeds receive available first-round byes.':'Choose squads with 11–15 members. The starting XI can change each game.'}</Body>
    </Card>}
   {step===2&&<>
    {open?<Card><Body>Approve {minimum}–16 teams. Each team submits 11 starters and up to four reserves.</Body></Card>:<Card style={{backgroundColor:palette.accentSoft,borderColor:palette.accent,gap:6}}><Heading>{count>=minimum?fixtureCount+' playable fixtures':'Choose at least '+minimum+' squads'}</Heading><Body muted>{count>=minimum?formatLabel(format)+' · '+count+' squads':'Add squads to generate the schedule.'}</Body>{format==='knockout'&&count>=2&&generateFixtures({id:'preview',name:'Preview',format,teams:selected,overs:6,playersPerSide:11,ground:'',edits:{},createdAt:''}).length>fixtureCount&&<Body muted>First-round byes are advanced automatically.</Body>}</Card>}
