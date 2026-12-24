@@ -54,14 +54,14 @@ export function Field({label,onClear,...props}:TextInputProps&{label:string;onCl
   return (
     <View style={{gap:7}}>
       <Text style={[s.label,{color:palette.ink}]}>{label}</Text>
-      {showClear?(
-        <View style={{position:'relative',justifyContent:'center'}}>
-          <TextInput
-            placeholderTextColor={palette.placeholder}
-            autoCorrect={false}
-            {...props}
-            style={[s.field,{backgroundColor:palette.fieldBg,borderColor:palette.fieldBorder,color:palette.ink,paddingRight:44},props.style]}
-          />
+      <View style={{position:'relative',justifyContent:'center'}}>
+        <TextInput
+          placeholderTextColor={palette.placeholder}
+          autoCorrect={false}
+          {...props}
+          style={[s.field,{backgroundColor:palette.fieldBg,borderColor:palette.fieldBorder,color:palette.ink,...(onClear?{paddingRight:44}:{})},props.style]}
+        />
+        {showClear&&(
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Clear ${label}`}
@@ -71,15 +71,8 @@ export function Field({label,onClear,...props}:TextInputProps&{label:string;onCl
           >
             <Ionicons name="close-circle" size={20} color={palette.sub}/>
           </Pressable>
-        </View>
-      ):(
-        <TextInput
-          placeholderTextColor={palette.placeholder}
-          autoCorrect={false}
-          {...props}
-          style={[s.field,{backgroundColor:palette.fieldBg,borderColor:palette.fieldBorder,color:palette.ink},props.style]}
-        />
-      )}
+        )}
+      </View>
     </View>
   );
 }
