@@ -1,49 +1,382 @@
-import {usePull} from '../../components/Refresh';
-import {useMemo,useRef,useState} from 'react';
-import {FlatList,Linking,Platform,Pressable,Share,Text,View,ScrollView} from 'react-native';
-import {router,useLocalSearchParams} from 'expo-router';
+import { usePull } from '../../components/Refresh';
+import { useMemo, useRef, useState } from 'react';
+import { FlatList, Linking, Platform, Share, Text, View, ScrollView } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import {LinearGradient} from 'expo-linear-gradient';
-import {api,useCloud} from '../../lib/cloud';
-import {livePath,spectatorLink,useLiveResource} from '../../lib/live-tournament';
-import {slotLabel,formatLabel} from '../../../../shared/tournament/index';
-import {oversText} from '../../../../shared/scoring-engine/index';
-import type {LiveFixture,LiveTournamentDetail} from '../../../../shared/live-tournament/types';
-import {useFeedback} from '../../components/Feedback';
-import {Action,Back,Badge,Body,Card,Chip,Empty,Heading,IconButton,Loading,Screen,s} from '../../components/ui';
-import {useTheme} from '../../lib/theme';
-import {LeaderCard,Standings} from '../../components/TournamentStats';
-import {PlayoffPath} from '../../components/PlayoffPath';
-import {useShareStudio} from '../../lib/share-studio';
-const status:Record<LiveFixture['status'],string>={waiting:'Waiting',ready:'Upcoming',live:'Live',completed:'Completed','no-result':'No result',bye:'Bye','tie-break':'Tie-break needed',review:'Review'};
-export default function OnlineTournament(){
- const {id}=useLocalSearchParams<{id:string}>(),{session,loading}=useCloud();
- if(loading)return <Loading/>;if(!session)return <Screen><Back title="Live tournament"/><Body>Sign in to manage a live tournament.</Body><Action label="Sign in from Profile" onPress={()=>router.push('/(tabs)/profile')}/></Screen>;
- return <Detail key={session.user.id+':'+id} id={id} token={session.access_token}/>;
+import {
+  FixtureFilters,
+  TournamentAction,
+  TournamentBanner,
+  TournamentTabs,
+} from '../../components/TournamentLayout';
+import { api, useCloud } from '../../lib/cloud';
+import { livePath, spectatorLink, useLiveResource } from '../../lib/live-tournament';
+import { slotLabel } from '../../../../shared/tournament/index';
+import { oversText } from '../../../../shared/scoring-engine/index';
+import type { LiveFixture, LiveTournamentDetail } from '../../../../shared/live-tournament/types';
+import { useFeedback } from '../../components/Feedback';
+import {
+  Action,
+  Back,
+  Badge,
+  Body,
+  Card,
+  Chip,
+  Empty,
+  Heading,
+  IconButton,
+  Loading,
+  Screen,
+  s,
+} from '../../components/ui';
+import { useTheme } from '../../lib/theme';
+import { LeaderCard, Standings } from '../../components/TournamentStats';
+import { PlayoffPath } from '../../components/PlayoffPath';
+import { useShareStudio } from '../../lib/share-studio';
+const status: Record<LiveFixture['status'], string> = {
+  waiting: 'Waiting',
+  ready: 'Upcoming',
+  live: 'Live',
+  completed: 'Completed',
+  'no-result': 'No result',
+  bye: 'Bye',
+  'tie-break': 'Tie-break needed',
+  review: 'Review',
+};
+export default function OnlineTournament() {
+  const { id } = useLocalSearchParams<{ id: string }>(),
+    { session, loading } = useCloud();
+  if (loading) return <Loading />;
+  if (!session)
+    return (
+      <Screen>
+        <Back title="Live tournament" />
+        <Body>Sign in to manage a live tournament.</Body>
+        <Action label="Sign in from Profile" onPress={() => router.push('/(tabs)/profile')} />
+      </Screen>
+    );
+  return <Detail key={session.user.id + ':' + id} id={id} token={session.access_token} />;
 }
-const same=(a:LiveTournamentDetail,b:LiveTournamentDetail)=>a.revision===b.revision&&a.role===b.role&&a.fixtures.length===b.fixtures.length&&a.fixtures.every((f,n)=>f.version===b.fixtures[n]?.version&&f.canScore===b.fixtures[n]?.canScore&&f.pendingInvite===b.fixtures[n]?.pendingInvite);
-function Detail({id,token}:{id:string;token:string}){
- const pull=usePull();
- const {palette}=useTheme();
- const resource=useLiveResource<LiveTournamentDetail>(livePath(id),token,8000,same),d=resource.value,{notify}=useFeedback(),studio=useShareStudio();const [tab,setTab]=useState<'Fixtures'|'Table'|'Leaders'>('Fixtures'),[filter,setFilter]=useState<'All'|'My fixtures'|'Live'|'Results'|'Playoffs'>('All'),[stat,setStat]=useState<'Runs'|'Wickets'>('Runs'),[confirm,setConfirm]=useState(false),[busy,setBusy]=useState(false);const lock=useRef(false);
- const fixtures=useMemo(()=>d?.fixtures.filter(f=>filter==='Playoffs'?f.stage!=='league':filter==='All'||filter==='My fixtures'&&f.canScore||filter==='Live'&&f.status==='live'||filter==='Results'&&['completed','no-result','bye','tie-break'].includes(f.status))??[],[d,filter]);
- const leaders=useMemo(()=>d?.leaders.filter(x=>stat==='Runs'?x.batted:x.bowled).sort((a,b)=>stat==='Runs'?b.runs-a.runs||b.highScore-a.highScore||a.balls-b.balls||a.name.localeCompare(b.name):b.wickets-a.wickets||(a.bowledBalls?a.conceded/a.bowledBalls:Infinity)-(b.bowledBalls?b.conceded/b.bowledBalls:Infinity)||a.name.localeCompare(b.name))??[],[d,stat]);
- async function toggle(){if(!d||lock.current)return;lock.current=true;setBusy(true);try{resource.apply(await api<LiveTournamentDetail>(livePath(id)+'/visibility',{method:'POST',token,body:{revision:d.revision,published:!d.public}}));setConfirm(false);notify({title:d.public?'Public link hidden':'Public link enabled',tone:'success'})}catch(e){notify({title:'Could not change visibility',detail:String(e),tone:'error'});void resource.refresh()}finally{lock.current=false;setBusy(false)}}
- async function share(){try{const url=spectatorLink(id);if(Platform.OS==='web'&&navigator.clipboard){await navigator.clipboard.writeText(url);notify({title:'Public link copied',tone:'success'})}else await Share.share({message:d?.tournament.name+' · Follow the live tournament\n'+url})}catch(e){notify({title:'Could not share link',detail:String(e),tone:'error'})}}
- if(!d)return resource.error?<Screen><Back title="Live tournament"/><Body>{resource.error}</Body><Action label="Retry" onPress={()=>void resource.refresh()}/></Screen>:<Loading/>;
- const t=d.tournament;
- const tabs=t.format==='knockout'?['Fixtures','Leaders'] as const:['Fixtures','Table','Leaders'] as const;
- const posters=()=>studio.openTournament({name:t.name,format:t.format,completed:d.completed,total:d.total,finished:d.finished,champion:d.champion,table:d.table,leaders:d.leaders,origin:'online'});
- return <Screen scroll={false}><Back title="Live tournament" right={<IconButton label="Refresh tournament" icon="refresh-outline" onPress={()=>void resource.refresh()}/>}/><LinearGradient colors={['#2D2041','#7549B0','#AF78D2']} style={{borderRadius:25,padding:15,gap:9}}><View style={s.between}><View style={{flex:1}}><Text style={{fontSize:21,fontWeight:'800',color:'white'}}>{t.name}</Text><Text style={{fontSize:12,color:'#F3E7FF'}}>{formatLabel(t.format)} · {t.teams.length} squads · {d.role==='owner'?'Organizer':'Fixture scorer'}</Text></View><Ionicons name="trophy-outline" size={30} color="#F2DEFF"/></View><View style={s.between}><Text style={{color:'#F3E7FF',fontSize:12}}>{d.champion?'Champion · '+d.champion.name:'Fixtures resolved'}</Text><Text style={{fontSize:12,color:'white',fontWeight:'800'}}>{d.completed}/{d.total}</Text></View><View style={{height:6,borderRadius:6,backgroundColor:'#FFFFFF30'}}><View style={{height:6,borderRadius:6,backgroundColor:'#EBD6FF',width:(d.completed/Math.max(1,d.total)*100)+'%' as `${number}%`}}/></View></LinearGradient>
- <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Body>{d.finished?'Completed':t.phase==='registration'?'Registration open':t.phase??'Live'}</Body>
- {d.role==='owner'&&<Chip label={t.phase==='registration'?'Applications · '+(t.entries?.filter(e=>e.status==='pending').length??0):'Manage tournament'} selected onPress={()=>router.push({pathname:'/tournaments/manage',params:{id}})}/>}</View>
- {resource.error&&<Card style={{padding:10}}><Body muted>Reconnecting · last known scores</Body></Card>}
- <View style={{flexDirection:'row',gap:6}}><View style={{flex:1}}><Action label="Share posters" icon="image-outline" secondary onPress={posters}/></View><View style={{flex:1}}><Action label={d.public?'Share live link':'Link hidden'} icon="share-social-outline" disabled={!d.public} onPress={()=>void share()}/></View></View>
- <View style={{flexDirection:'row',gap:6,alignItems:'center'}}>{d.public&&<Chip label="Open spectator page" selected={false} onPress={()=>void Linking.openURL(spectatorLink(id)).catch(e=>notify({title:'Could not open link',detail:String(e),tone:'error'}))}/>}
- {d.role==='owner'&&<Chip label={d.public?'Hide public link':'Enable public link'} selected={false} onPress={()=>setConfirm(v=>!v)}/>}</View>
- {confirm&&<Card><Body>{d.public?'Hide the public page? Scorers keep their access.':'Make scores, recorded player names and standings public again, including any Discover listing?'}</Body><View style={s.row}><View style={{flex:1}}><Action label="Confirm" disabled={busy} onPress={()=>void toggle()}/></View><View style={{flex:1}}><Action label="Cancel" secondary onPress={()=>setConfirm(false)}/></View></View></Card>}
- <View style={{flexDirection:'row',padding:4,backgroundColor:palette.card,borderColor:palette.cardBorder,borderWidth:1,borderRadius:22,gap:4}}>{tabs.map(x=><Pressable key={x} accessibilityRole="button" accessibilityState={{selected:tab===x}} style={{flex:1,minHeight:38,borderRadius:18,alignItems:'center',justifyContent:'center',backgroundColor:tab===x?palette.accent:'transparent'}} onPress={()=>setTab(x)}><Text style={{fontWeight:'800',fontSize:13,color:tab===x?'white':palette.ink}}>{x==='Table'?'Standings':x}</Text></Pressable>)}</View>
- {t.phase==='registration'?<Card><Heading>Accepting teams</Heading><Body>{t.entries?.filter(e=>e.status==='approved').length??0} approved · Teams can apply from Discover while this tournament is public.</Body><Body muted>Review applications and close registration to generate fixtures.</Body></Card>:tab==='Fixtures'?<FlatList {...pull} data={fixtures} keyExtractor={f=>f.key} contentContainerStyle={{gap:10,paddingBottom:24}} initialNumToRender={4} windowSize={5} ListHeaderComponent={<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:6}}>{(['All','My fixtures','Live','Results',...(['league-semis','league-playoffs'].includes(t.format)?['Playoffs' as const]:[])] as const).map(x=><Chip key={x} label={x} selected={filter===x} onPress={()=>setFilter(x)}/>)}</ScrollView>} renderItem={({item:f})=><Card style={{gap:10,padding:14}}><View style={s.between}><Text style={{fontSize:12,fontWeight:'800',color:f.status==='live'?palette.green:palette.accent}}>{f.roundLabel} · {status[f.status]}</Text><Text style={{fontSize:11,color:palette.sub}}>{f.edit.date??'Unscheduled'} {f.edit.time??''}</Text></View>{f.teams.map((team,n)=>{const inn=f.score?.innings.find(i=>i.batting===n);return <View key={n} style={s.row}>{team?<Badge team={team} size={35}/>:<Ionicons name="people-outline" size={32} color={palette.sub}/>}<Text style={{flex:1,fontWeight:'700',color:palette.ink}}>{team?.name??slotLabel(n===0?f.a:f.b)}</Text>{inn&&<View style={{alignItems:'flex-end'}}><Text style={{fontSize:18,fontWeight:'800',color:palette.ink}}>{inn.runs}/{inn.wickets}</Text><Text style={{fontSize:11,color:palette.sub}}>{oversText(inn.balls)} ov</Text></View>}</View>})}{(f.reason||f.score?.result)&&<Body muted>{f.reason||f.score?.result}</Body>}<Body muted>{f.canScore?'You have scoring access':f.assigned?'Scorer assigned':'Organizer scores'}</Body><Action label={f.canScore&&['ready','live'].includes(f.status)?'Open fixture':f.started?'View fixture':'Fixture details'} icon="clipboard-outline" secondary={!f.canScore} onPress={()=>router.push({pathname:'/tournaments/online-fixture',params:{id,fixture:f.key}})}/></Card>} ListEmptyComponent={<Empty title="No matching fixtures" detail="Choose another filter."/>}/>
- :tab==='Table'?<ScrollView {...pull} contentContainerStyle={{gap:10,paddingBottom:20}}><Heading>Points table</Heading><Standings cut={['league-semis','league-playoffs'].includes(t.format)?4:t.format==='league'?1:2} rows={d.table}/>{['league-semis','league-playoffs'].includes(t.format)&&<PlayoffPath fixtures={d.fixtures}/>}<Body muted>Win 2 · Tie / no result 1 · Loss 0 · {t.rules?'Wins, NRR, head-to-head, seed':'NRR, wins, seed'}</Body></ScrollView>:<FlatList {...pull} data={leaders} keyExtractor={p=>p.key} contentContainerStyle={{gap:10,paddingBottom:20}} ListHeaderComponent={<View style={s.row}><Chip label="Most runs" selected={stat==='Runs'} onPress={()=>setStat('Runs')}/><Chip label="Most wickets" selected={stat==='Wickets'} onPress={()=>setStat('Wickets')}/></View>} renderItem={({item,index})=><LeaderCard p={item} rank={index+1} mode={stat}/>} ListEmptyComponent={<Empty title="No recorded performances" detail="Complete a fixture to see the leaders."/>}/>}
- </Screen>
+const same = (a: LiveTournamentDetail, b: LiveTournamentDetail) =>
+  a.revision === b.revision &&
+  a.role === b.role &&
+  a.fixtures.length === b.fixtures.length &&
+  a.fixtures.every(
+    (f, n) =>
+      f.version === b.fixtures[n]?.version &&
+      f.canScore === b.fixtures[n]?.canScore &&
+      f.pendingInvite === b.fixtures[n]?.pendingInvite
+  );
+function Detail({ id, token }: { id: string; token: string }) {
+  const pull = usePull();
+  const { palette } = useTheme();
+  const resource = useLiveResource<LiveTournamentDetail>(livePath(id), token, 8000, same),
+    d = resource.value,
+    { notify } = useFeedback(),
+    studio = useShareStudio();
+  const [tab, setTab] = useState<'Fixtures' | 'Table' | 'Leaders'>('Fixtures'),
+    [filter, setFilter] = useState<'All' | 'My fixtures' | 'Live' | 'Results' | 'Playoffs'>('All'),
+    [stat, setStat] = useState<'Runs' | 'Wickets'>('Runs'),
+    [confirm, setConfirm] = useState(false),
+    [busy, setBusy] = useState(false);
+  const lock = useRef(false);
+  const fixtures = useMemo(
+    () =>
+      d?.fixtures.filter((f) =>
+        filter === 'Playoffs'
+          ? f.stage !== 'league'
+          : filter === 'All' ||
+            (filter === 'My fixtures' && f.canScore) ||
+            (filter === 'Live' && f.status === 'live') ||
+            (filter === 'Results' && ['completed', 'no-result', 'bye', 'tie-break'].includes(f.status))
+      ) ?? [],
+    [d, filter]
+  );
+  const leaders = useMemo(
+    () =>
+      d?.leaders
+        .filter((x) => (stat === 'Runs' ? x.batted : x.bowled))
+        .sort((a, b) =>
+          stat === 'Runs'
+            ? b.runs - a.runs || b.highScore - a.highScore || a.balls - b.balls || a.name.localeCompare(b.name)
+            : b.wickets - a.wickets ||
+              (a.bowledBalls ? a.conceded / a.bowledBalls : Infinity) -
+                (b.bowledBalls ? b.conceded / b.bowledBalls : Infinity) ||
+              a.name.localeCompare(b.name)
+        ) ?? [],
+    [d, stat]
+  );
+  async function toggle() {
+    if (!d || lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    try {
+      resource.apply(
+        await api<LiveTournamentDetail>(livePath(id) + '/visibility', {
+          method: 'POST',
+          token,
+          body: { revision: d.revision, published: !d.public },
+        })
+      );
+      setConfirm(false);
+      notify({ title: d.public ? 'Public link hidden' : 'Public link enabled', tone: 'success' });
+    } catch (e) {
+      notify({ title: 'Could not change visibility', detail: String(e), tone: 'error' });
+      void resource.refresh();
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+  async function share() {
+    try {
+      const url = spectatorLink(id);
+      if (Platform.OS === 'web' && navigator.clipboard) {
+        await navigator.clipboard.writeText(url);
+        notify({ title: 'Public link copied', tone: 'success' });
+      } else await Share.share({ message: d?.tournament.name + ' · Follow the live tournament\n' + url });
+    } catch (e) {
+      notify({ title: 'Could not share link', detail: String(e), tone: 'error' });
+    }
+  }
+  if (!d)
+    return resource.error ? (
+      <Screen>
+        <Back title="Live tournament" />
+        <Body>{resource.error}</Body>
+        <Action label="Retry" onPress={() => void resource.refresh()} />
+      </Screen>
+    ) : (
+      <Loading />
+    );
+  const t = d.tournament;
+  const tabs =
+    t.format === 'knockout' ? (['Fixtures', 'Leaders'] as const) : (['Fixtures', 'Table', 'Leaders'] as const);
+  const posters = () =>
+    studio.openTournament({
+      name: t.name,
+      format: t.format,
+      completed: d.completed,
+      total: d.total,
+      finished: d.finished,
+      champion: d.champion,
+      table: d.table,
+      leaders: d.leaders,
+      origin: 'online',
+    });
+  const header = (
+    <View style={{ gap: 10 }}>
+      <TournamentBanner event={t} summary={d} role={d.role === 'owner' ? 'Organizer' : 'Scorer'} />
+      {resource.error && (
+        <Card style={{ padding: 10 }}>
+          <Body muted>Reconnecting · last known scores</Body>
+        </Card>
+      )}
+      <View style={{ flexDirection: 'row', gap: 7 }}>
+        {d.role === 'owner' && (
+          <TournamentAction
+            label={
+              t.phase === 'registration'
+                ? 'Review (' + (t.entries?.filter((e) => e.status === 'pending').length ?? 0) + ')'
+                : 'Manage'
+            }
+            icon="options-outline"
+            onPress={() => router.push({ pathname: '/tournaments/manage', params: { id } })}
+          />
+        )}
+        <TournamentAction label="Posters" icon="image-outline" onPress={posters} />
+        <TournamentAction
+          label={d.public ? 'Share link' : 'Hidden'}
+          primary
+          icon="share-social-outline"
+          disabled={!d.public}
+          onPress={() => void share()}
+        />
+      </View>
+      <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+        {d.public && (
+          <Chip
+            label="Watch live"
+            selected={false}
+            onPress={() =>
+              void Linking.openURL(spectatorLink(id)).catch((e) =>
+                notify({ title: 'Could not open link', detail: String(e), tone: 'error' })
+              )
+            }
+          />
+        )}
+        {d.role === 'owner' && (
+          <Chip
+            label={d.public ? 'Hide link' : 'Enable link'}
+            selected={false}
+            onPress={() => setConfirm((v) => !v)}
+          />
+        )}
+      </View>
+      {confirm && (
+        <Card>
+          <Body>
+            {d.public
+              ? 'Hide the public page? Scorers keep their access.'
+              : 'Make scores, recorded player names and standings public again, including any Discover listing?'}
+          </Body>
+          <View style={s.row}>
+            <View style={{ flex: 1 }}>
+              <Action label="Confirm" disabled={busy} onPress={() => void toggle()} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Action label="Cancel" secondary onPress={() => setConfirm(false)} />
+            </View>
+          </View>
+        </Card>
+      )}
+      {t.phase !== 'registration' && (
+        <TournamentTabs items={tabs} selected={tab} select={setTab} bracket={t.format === 'knockout'} />
+      )}
+    </View>
+  );
+  return (
+    <Screen scroll={false}>
+      <Back
+        title="Live tournament"
+        right={
+          <IconButton label="Refresh tournament" icon="refresh-outline" onPress={() => void resource.refresh()} />
+        }
+      />
+
+      {t.phase === 'registration' ? (
+        <ScrollView {...pull} contentContainerStyle={{ gap: 12, paddingBottom: 25 }}>
+          {header}
+          <Card>
+            <Heading>Accepting teams</Heading>
+            <Body>
+              {t.entries?.filter((e) => e.status === 'approved').length ?? 0} approved · Teams can apply from
+              Discover while this tournament is public.
+            </Body>
+            <Body muted>Review applications and close registration to generate fixtures.</Body>
+          </Card>
+        </ScrollView>
+      ) : tab === 'Fixtures' ? (
+        <FlatList
+          {...pull}
+          data={fixtures}
+          keyExtractor={(f) => f.key}
+          contentContainerStyle={{ gap: 10, paddingBottom: 24 }}
+          initialNumToRender={4}
+          windowSize={5}
+          ListHeaderComponent={
+            <View style={{ gap: 10 }}>
+              {header}
+              <FixtureFilters
+                items={
+                  [
+                    'All',
+                    'My fixtures',
+                    'Live',
+                    'Results',
+                    ...(['league-semis', 'league-playoffs'].includes(t.format) ? ['Playoffs' as const] : []),
+                  ] as const
+                }
+                selected={filter}
+                select={setFilter}
+              />
+            </View>
+          }
+          renderItem={({ item: f }) => (
+            <Card style={{ gap: 10, padding: 14 }}>
+              <View style={s.between}>
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontWeight: '800',
+                    color: f.status === 'live' ? palette.green : palette.accent,
+                  }}
+                >
+                  {f.roundLabel} · {status[f.status]}
+                </Text>
+                <Text style={{ fontSize: 11, color: palette.sub }}>
+                  {f.edit.date ?? 'Unscheduled'} {f.edit.time ?? ''}
+                </Text>
+              </View>
+              {f.teams.map((team, n) => {
+                const inn = f.score?.innings.find((i) => i.batting === n);
+                return (
+                  <View key={n} style={s.row}>
+                    {team ? (
+                      <Badge team={team} size={35} />
+                    ) : (
+                      <Ionicons name="people-outline" size={32} color={palette.sub} />
+                    )}
+                    <Text style={{ flex: 1, fontWeight: '700', color: palette.ink }}>
+                      {team?.name ?? slotLabel(n === 0 ? f.a : f.b)}
+                    </Text>
+                    {inn && (
+                      <View style={{ alignItems: 'flex-end' }}>
+                        <Text style={{ fontSize: 18, fontWeight: '800', color: palette.ink }}>
+                          {inn.runs}/{inn.wickets}
+                        </Text>
+                        <Text style={{ fontSize: 11, color: palette.sub }}>{oversText(inn.balls)} ov</Text>
+                      </View>
+                    )}
+                  </View>
+                );
+              })}
+              {(f.reason || f.score?.result) && <Body muted>{f.reason || f.score?.result}</Body>}
+              <Body muted>
+                {f.canScore ? 'You have scoring access' : f.assigned ? 'Scorer assigned' : 'Organizer scores'}
+              </Body>
+              <Action
+                label={
+                  f.canScore && ['ready', 'live'].includes(f.status)
+                    ? 'Open fixture'
+                    : f.started
+                      ? 'View fixture'
+                      : 'Fixture details'
+                }
+                icon="clipboard-outline"
+                secondary={!f.canScore}
+                onPress={() =>
+                  router.push({ pathname: '/tournaments/online-fixture', params: { id, fixture: f.key } })
+                }
+              />
+            </Card>
+          )}
+          ListEmptyComponent={<Empty title="No matching fixtures" detail="Choose another filter." />}
+        />
+      ) : tab === 'Table' ? (
+        <ScrollView {...pull} contentContainerStyle={{ gap: 10, paddingBottom: 20 }}>
+          {header}
+          <Heading>Points table</Heading>
+          <Standings
+            cut={['league-semis', 'league-playoffs'].includes(t.format) ? 4 : t.format === 'league' ? 1 : 2}
+            rows={d.table}
+          />
+          {['league-semis', 'league-playoffs'].includes(t.format) && <PlayoffPath fixtures={d.fixtures} />}
+          <Body muted>
+            Win 2 · Tie / no result 1 · Loss 0 · {t.rules ? 'Wins, NRR, head-to-head, seed' : 'NRR, wins, seed'}
+          </Body>
+        </ScrollView>
+      ) : (
+        <FlatList
+          {...pull}
+          data={leaders}
+          keyExtractor={(p) => p.key}
+          contentContainerStyle={{ gap: 10, paddingBottom: 20 }}
+          ListHeaderComponent={
+            <View style={{ gap: 10 }}>
+              {header}
+              <View style={s.row}>
+                <Chip label="Most runs" selected={stat === 'Runs'} onPress={() => setStat('Runs')} />
+                <Chip label="Most wickets" selected={stat === 'Wickets'} onPress={() => setStat('Wickets')} />
+              </View>
+            </View>
+          }
+          renderItem={({ item, index }) => <LeaderCard p={item} rank={index + 1} mode={stat} />}
+          ListEmptyComponent={
+            <Empty title="No recorded performances" detail="Complete a fixture to see the leaders." />
+          }
+        />
+      )}
+    </Screen>
+  );
 }
