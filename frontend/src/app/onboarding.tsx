@@ -238,11 +238,11 @@ export default function Onboarding(){
               </View>
 
               <View style={{gap:9}}>
-                {!session&&(
+                {!session&&configured&&(
                   <Action
                     label={signingIn?'Connecting…':'Continue with Google'}
                     icon="logo-google"
-                    disabled={busy||loading||!configured||signingIn}
+                    disabled={busy||loading||signingIn}
                     onPress={()=>void google()}
                   />
                 )}
@@ -258,6 +258,7 @@ export default function Onboarding(){
               <Body muted>
                 {session
                   ?'Your local matches stay safe on this device.'
+                  :!configured?'Offline scoring is available. Google sign-in is unavailable in this build.'
                   :'No account needed for local scoring. Sign in anytime for teams and shared matches.'}
               </Body>
             </View>

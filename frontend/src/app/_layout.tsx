@@ -1,3 +1,4 @@
+import {recoveryBuild} from '../lib/build-mode';
 import {useState} from 'react';
 import {RescueStart} from '../components/RescueStart';
 import {RecoveryBoundary} from '../components/RecoveryBoundary';
@@ -31,7 +32,7 @@ function RootStack(){
 }
 
 export default function Root(){
-  const [rescue,setRescue]=useState(process.env.EXPO_PUBLIC_RECOVERY==='1');
+  const [rescue,setRescue]=useState(recoveryBuild);
   if(rescue)return <View style={{flex:1}} onLayout={onRootLayout}><RescueStart start={()=>setRescue(false)}/></View>;
   return <Application/>;
 }

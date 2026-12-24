@@ -1,4 +1,13 @@
-// A rescue install must always launch its embedded code, even with a cached OTA.
-module.exports = ({ config }) => process.env.EXPO_PUBLIC_RECOVERY === '1'
-  ? { ...config, updates: { ...config.updates, enabled: false } }
-  : config;
+// Only an explicitly requested recovery build can bypass normal startup.
+// Never use public dotenv values to select the native build mode.
+module.exports = ({ config }) => {
+  const recovery = process.env.EAS_BUILD_PROFILE === 'recovery';
+  return {
+    ...config,
+    extra: { ...config.extra, recovery },
+    ...(recovery ? {
+      name: 'PitchMate Recovery',
+      updates: { ...config.updates, enabled: false },
+    } : {}),
+  };
+};

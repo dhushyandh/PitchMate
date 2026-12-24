@@ -1,3 +1,4 @@
+import {recoveryBuild} from './build-mode';
 import { recover, withOriginals } from './recovery';
 import React, {
   createContext,
@@ -39,7 +40,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     (async () => {
       try {
         const original=await loadData();
-        const offline=process.env.EXPO_PUBLIC_RECOVERY==="1";
+        const offline=recoveryBuild;
         const { visible: saved, hidden: skipped } = recover(offline ? {...original,backup:{...original.backup,enabled:false}} : original);
         if(active&&saved.backup.enabled!==original.backup.enabled){
           // Only persist metadata. Keep raw SQLite rows untouched, even when
