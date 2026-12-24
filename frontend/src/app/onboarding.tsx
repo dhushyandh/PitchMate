@@ -1,4 +1,4 @@
-import {useRef,useState,type ComponentRef} from 'react';
+import {useRef,useState} from 'react';
 import {
   ImageBackground,
   KeyboardAvoidingView,
@@ -10,8 +10,6 @@ import {
   TextInput,
   View,
   useWindowDimensions,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
 } from 'react-native';
 import {SafeAreaView,useSafeAreaInsets} from 'react-native-safe-area-context';
 import {router} from 'expo-router';
@@ -24,34 +22,10 @@ import {useFeedback} from '../components/Feedback';
 import {useCloud} from '../lib/cloud';
 import {useData} from '../lib/data';
 
-const SLIDES=[
-  {
-    key:'hero',
-    eyebrow:'MATCHDAY READY',
-    title:'Your game.\nYour scorecard.',
-    subtitle:'Fast ball-by-ball scoring crafted for street, turf, and club cricket.',
-  },
-  {
-    key:'scoring',
-    eyebrow:'OFFLINE FIRST',
-    title:'Score every ball,\nno internet needed.',
-    subtitle:'Smart bowler & batter prompts, instant undo, and reliable local SQLite saves.',
-  },
-  {
-    key:'community',
-    eyebrow:'TEAMS & TOURNAMENTS',
-    title:'One shared match.\nOne lasting record.',
-    subtitle:'Hand over innings with a QR PIN, run leagues with live NRR, and grow your career stats.',
-  },
-] as const;
-
-const THIS_OVER_PREVIEW=[
-  {label:'1',bg:'#EDE4F7',fg:'#241C32'},
-  {label:'4',bg:'#7642B9',fg:'#FFFFFF'},
-  {label:'•',bg:'#EDE4F7',fg:'#74667F'},
-  {label:'6',bg:'#16834A',fg:'#FFFFFF'},
-  {label:'W',bg:'#C84267',fg:'#FFFFFF'},
-  {label:'2',bg:'#EDE4F7',fg:'#241C32'},
+const BENEFITS=[
+  {icon:'flash-outline' as const,title:'Score offline',detail:'No internet needed'},
+  {icon:'people-outline' as const,title:'Shared match',detail:'Live handover'},
+  {icon:'stats-chart-outline' as const,title:'Career stats',detail:'Every innings'},
 ] as const;
 
 export default function Onboarding(){
@@ -64,33 +38,18 @@ export default function Onboarding(){
 
   const [draft,setName]=useState<string|null>(null);
   const [busy,setBusy]=useState(false);
-  const [page,setPage]=useState(0);
-  const pagerRef=useRef<ComponentRef<typeof ScrollView>>(null);
   const lock=useRef(false);
 
   const name=draft??data.name;
-  const slideWidth=Math.max(280,width);
-  const slideHeight=Math.max(245,Math.min(350,Math.round(height*0.41)));
-  const cardSurface=isDark?'#1E142C':'#FFFFFF';
+  const compact=width<360||height<700;
+  const heroHeight=Math.max(190,Math.min(310,Math.round(height*(compact?0.29:0.34))));
+  const cardBg=isDark?'#1E142C':'#FFFFFF';
   const cardBorder=isDark?'#3C2A54':'#E6DAF4';
-  const sheetBg=isDark?'#1B1228':'#FBF6FF';
-  const sheetBorder=isDark?'#3A2850':'#E3D5F2';
 
   const goHome=()=>{
     if(router.canGoBack())router.back();
     else router.replace('/(tabs)');
   };
-
-  function jumpTo(index:number){
-    const next=Math.max(0,Math.min(SLIDES.length-1,index));
-    setPage(next);
-    pagerRef.current?.scrollTo({x:next*slideWidth,animated:true});
-  }
-
-  function onScrollEnd(e:NativeSyntheticEvent<NativeScrollEvent>){
-    const next=Math.round(e.nativeEvent.contentOffset.x/slideWidth);
-    if(next!==page&&next>=0&&next<SLIDES.length)setPage(next);
-  }
 
   async function saveWelcome(){
     await commit(d=>({...d,name:name.trim()||d.name,preferences:{...d.preferences,welcomeSeen:true}}));
@@ -113,7 +72,6 @@ export default function Onboarding(){
     if(lock.current)return;
     lock.current=true;setBusy(true);
     try{
-      // Web redirects; persist before leaving. Native Android/iOS present the existing account chooser.
       if(Platform.OS==='web')await saveWelcome();
       const result=await signIn();
       if(result==='signed-in'){await saveWelcome();goHome()}
@@ -135,8 +93,6 @@ export default function Onboarding(){
     );
   }
 
-  const isLast=page===SLIDES.length-1;
-
   return (
     <View style={{flex:1,backgroundColor:palette.bg}}>
       <LinearGradient
@@ -152,259 +108,159 @@ export default function Onboarding(){
           behavior={Platform.OS==='ios'?'padding':'height'}
           keyboardVerticalOffset={Platform.OS==='ios'?0:8}
         >
-          {/* Top Header */}
-          <View style={s.header}>
-            <BrandLockup/>
-            {router.canGoBack()?(
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Close getting started"
-                onPress={goHome}
-                style={[s.skipBtn,{backgroundColor:palette.circleBg,borderColor:palette.cardBorder}]}
-              >
-                <Text style={{fontSize:13,fontWeight:'700',color:palette.ink}}>Close</Text>
-              </Pressable>
-            ):!isLast?(
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Skip intro"
-                onPress={()=>jumpTo(SLIDES.length-1)}
-                style={[s.skipBtn,{backgroundColor:palette.circleBg,borderColor:palette.cardBorder}]}
-              >
-                <Text style={{fontSize:13,fontWeight:'700',color:palette.sub}}>Skip</Text>
-              </Pressable>
-            ):(
-              <View style={{width:56}}/>
-            )}
-          </View>
-
-          {/* Swipeable Walkthrough */}
-          <View style={{flex:1,justifyContent:'center'}}>
-            <ScrollView
-              ref={pagerRef}
-              horizontal
-              pagingEnabled
-              showsHorizontalScrollIndicator={false}
-              decelerationRate="fast"
-              onMomentumScrollEnd={onScrollEnd}
-              scrollEventThrottle={16}
-              contentContainerStyle={{alignItems:'stretch'}}
-              style={{flexGrow:0}}
-            >
-              {/* Slide 1: Hero Photo */}
-              <View style={[s.slide,{width:slideWidth}]}>
-                <ImageBackground
-                  source={require('../../assets/onboarding-cricket.jpg')}
-                  resizeMode="cover"
-                  accessibilityLabel="Local cricket player batting at sunset"
-                  imageStyle={{borderRadius:30}}
-                  style={[s.heroImage,{height:slideHeight}]}
-                >
-                  <LinearGradient
-                    colors={['rgba(24,14,40,0.08)','rgba(24,14,40,0.34)','rgba(20,11,34,0.92)']}
-                    locations={[0,0.48,1]}
-                    style={s.heroOverlay}
-                  >
-                    <View style={s.eyebrowPillLight}>
-                      <View style={s.liveDot}/>
-                      <Text style={s.eyebrowLight}>{SLIDES[0].eyebrow}</Text>
-                    </View>
-                    <Text accessibilityRole="header" style={s.heroTitle}>
-                      {SLIDES[0].title}
-                    </Text>
-                    <Text style={s.heroSubtitle}>{SLIDES[0].subtitle}</Text>
-                  </LinearGradient>
-                </ImageBackground>
-              </View>
-
-              {/* Slide 2: Live Offline Scoring Preview */}
-              <View style={[s.slide,{width:slideWidth}]}>
-                <View style={[s.showcaseCard,{height:slideHeight,backgroundColor:cardSurface,borderColor:cardBorder}]}>
-                  <View style={s.showcaseTopRow}>
-                    <View style={[s.eyebrowPill,{backgroundColor:palette.accentSoft}]}>
-                      <Ionicons name="flash" size={12} color={palette.accent}/>
-                      <Text style={[s.eyebrowText,{color:palette.accent}]}>{SLIDES[1].eyebrow}</Text>
-                    </View>
-                    <View style={[s.statusPill,{backgroundColor:isDark?'#163325':'#E4F6EC'}]}>
-                      <View style={{width:6,height:6,borderRadius:3,backgroundColor:palette.green}}/>
-                      <Text style={{fontSize:11,fontWeight:'800',color:palette.green}}>Saved locally</Text>
-                    </View>
-                  </View>
-
-                  <View style={[s.miniBoard,{backgroundColor:isDark?'#281B3B':'#F6EFFC',borderColor:cardBorder}]}>
-                    <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'baseline'}}>
-                      <View>
-                        <Text style={{fontSize:12,fontWeight:'700',color:palette.sub}}>SAIDAPET XI</Text>
-                        <Text style={{fontSize:34,fontFamily:'PlusJakartaSans_800ExtraBold',color:palette.ink,letterSpacing:-1}}>142/4</Text>
-                      </View>
-                      <View style={{alignItems:'flex-end'}}>
-                        <Text style={{fontSize:12,fontWeight:'700',color:palette.sub}}>16.2 overs</Text>
-                        <Text style={{fontSize:13,fontWeight:'800',color:palette.accent,marginTop:4}}>CRR 8.69</Text>
-                      </View>
-                    </View>
-                    <View style={{height:1,backgroundColor:palette.divider}}/>
-                    <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>
-                      <Text style={{fontSize:11,fontWeight:'700',color:palette.sub}}>This over</Text>
-                      <View style={{flexDirection:'row',gap:6}}>
-                        {THIS_OVER_PREVIEW.map((b,idx)=>(
-                          <View key={idx} style={[s.ballPill,{backgroundColor:b.bg}]}>
-                            <Text style={{fontSize:11,fontWeight:'800',color:b.fg}}>{b.label}</Text>
-                          </View>
-                        ))}
-                      </View>
-                    </View>
-                  </View>
-
-                  <View style={{gap:6}}>
-                    <Text style={[s.slideTitle,{color:palette.ink}]}>{SLIDES[1].title}</Text>
-                    <Text style={[s.slideSubtitle,{color:palette.sub}]}>{SLIDES[1].subtitle}</Text>
-                  </View>
-                </View>
-              </View>
-
-              {/* Slide 3: Shared Matches & Career Preview */}
-              <View style={[s.slide,{width:slideWidth}]}>
-                <View style={[s.showcaseCard,{height:slideHeight,backgroundColor:cardSurface,borderColor:cardBorder}]}>
-                  <View style={s.showcaseTopRow}>
-                    <View style={[s.eyebrowPill,{backgroundColor:palette.accentSoft}]}>
-                      <Ionicons name="trophy" size={12} color={palette.accent}/>
-                      <Text style={[s.eyebrowText,{color:palette.accent}]}>{SLIDES[2].eyebrow}</Text>
-                    </View>
-                  </View>
-
-                  <View style={{gap:10}}>
-                    {[
-                      {
-                        icon:'qr-code-outline' as const,
-                        title:'Match ID & PIN handover',
-                        detail:'Pass scoring between team representatives securely.',
-                      },
-                      {
-                        icon:'podium-outline' as const,
-                        title:'Leagues & live NRR',
-                        detail:'Fixtures, points table, playoffs, and shareable posters.',
-                      },
-                      {
-                        icon:'stats-chart-outline' as const,
-                        title:'Unified career profile',
-                        detail:'Track batting, bowling, fielding, and milestones over time.',
-                      },
-                    ].map(item=>(
-                      <View
-                        key={item.title}
-                        style={[s.featureRow,{backgroundColor:isDark?'#281B3B':'#F6EFFC',borderColor:cardBorder}]}
-                      >
-                        <View style={[s.featureIcon,{backgroundColor:palette.accentSoft}]}>
-                          <Ionicons name={item.icon} size={19} color={palette.accent}/>
-                        </View>
-                        <View style={{flex:1,gap:2}}>
-                          <Text style={{fontSize:14,fontWeight:'800',color:palette.ink}}>{item.title}</Text>
-                          <Text style={{fontSize:12,lineHeight:17,color:palette.sub}}>{item.detail}</Text>
-                        </View>
-                      </View>
-                    ))}
-                  </View>
-
-                  <View style={{gap:6}}>
-                    <Text style={[s.slideTitle,{color:palette.ink}]}>{SLIDES[2].title}</Text>
-                    <Text style={[s.slideSubtitle,{color:palette.sub}]}>{SLIDES[2].subtitle}</Text>
-                  </View>
-                </View>
-              </View>
-            </ScrollView>
-
-            {/* Pagination Dots + Next */}
-            <View style={s.pagerControls}>
-              <View style={{flexDirection:'row',alignItems:'center',gap:7}}>
-                {SLIDES.map((sl,idx)=>(
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{
+              flexGrow:1,
+              justifyContent:'space-between',
+              paddingHorizontal:compact?14:20,
+              paddingTop:compact?8:14,
+              paddingBottom:Math.max(18,bottom+12),
+              gap:compact?12:16,
+              width:'100%',
+              maxWidth:520,
+              alignSelf:'center',
+            }}
+          >
+            <View style={{gap:compact?12:15}}>
+              {/* Header */}
+              <View style={s.header}>
+                <BrandLockup large={!compact}/>
+                {router.canGoBack()&&(
                   <Pressable
-                    key={sl.key}
                     accessibilityRole="button"
-                    accessibilityLabel={`Go to slide ${idx+1}`}
-                    onPress={()=>jumpTo(idx)}
-                    hitSlop={8}
+                    accessibilityLabel="Close getting started"
+                    onPress={goHome}
+                    style={[s.closeBtn,{backgroundColor:palette.circleBg,borderColor:palette.cardBorder}]}
+                  >
+                    <Ionicons name="close" size={20} color={palette.ink}/>
+                  </Pressable>
+                )}
+              </View>
+
+              {/* Single Responsive Hero Image */}
+              <ImageBackground
+                source={require('../../assets/onboarding-cricket.jpg')}
+                resizeMode="cover"
+                accessibilityLabel="Local cricket player batting at sunset"
+                imageStyle={{borderRadius:26}}
+                style={[s.hero,{height:heroHeight}]}
+              >
+                <LinearGradient
+                  colors={['rgba(24,14,40,0.06)','rgba(24,14,40,0.32)','rgba(20,11,34,0.92)']}
+                  locations={[0,0.48,1]}
+                  style={[s.heroOverlay,{padding:compact?16:20}]}
+                >
+                  <Text
+                    accessibilityRole="header"
+                    style={[s.heroTitle,{fontSize:compact?24:28,lineHeight:compact?29:34}]}
+                  >
+                    Your game.{'\n'}Your scorecard.
+                  </Text>
+                  <Text style={[s.heroSub,{fontSize:compact?12.5:13.5}]}>
+                    Score every ball. Keep your cricket story.
+                  </Text>
+                </LinearGradient>
+              </ImageBackground>
+
+              {/* Compact Benefits Row */}
+              <View style={{flexDirection:'row',gap:compact?6:8}}>
+                {BENEFITS.map(b=>(
+                  <View
+                    key={b.title}
                     style={[
-                      s.dot,
+                      s.benefit,
                       {
-                        width:idx===page?24:8,
-                        backgroundColor:idx===page?palette.accent:(isDark?'#493563':'#D2BFE8'),
+                        backgroundColor:cardBg,
+                        borderColor:cardBorder,
+                        paddingVertical:compact?10:12,
+                        paddingHorizontal:compact?6:8,
                       },
                     ]}
-                  />
+                  >
+                    <Ionicons name={b.icon} size={compact?19:21} color={palette.accent}/>
+                    <Text
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      style={{fontSize:compact?11:12,fontWeight:'800',color:palette.ink,textAlign:'center'}}
+                    >
+                      {b.title}
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      style={{fontSize:compact?10:10.5,color:palette.sub,textAlign:'center'}}
+                    >
+                      {b.detail}
+                    </Text>
+                  </View>
                 ))}
               </View>
-              {!isLast&&(
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Next slide"
-                  onPress={()=>jumpTo(page+1)}
-                  style={[s.nextChip,{backgroundColor:palette.accentSoft}]}
-                >
-                  <Text style={{fontSize:12.5,fontWeight:'800',color:palette.accent}}>Next</Text>
-                  <Ionicons name="arrow-forward" size={14} color={palette.accent}/>
-                </Pressable>
-              )}
             </View>
-          </View>
 
-          {/* Bottom Get Started Sheet */}
-          <View
-            style={[
-              s.bottomSheet,
-              {
-                backgroundColor:sheetBg,
-                borderColor:sheetBorder,
-                paddingBottom:Math.max(18,bottom+10),
-              },
-            ]}
-          >
-            <View style={{gap:6}}>
-              <Text style={{fontSize:17,fontFamily:'PlusJakartaSans_800ExtraBold',color:palette.ink,letterSpacing:-0.3}}>
+            {/* Simple Setup Card */}
+            <View
+              style={[
+                s.card,
+                {
+                  backgroundColor:cardBg,
+                  borderColor:cardBorder,
+                  padding:compact?16:18,
+                },
+              ]}
+            >
+              <Text style={{fontSize:compact?18:20,fontFamily:'PlusJakartaSans_800ExtraBold',color:palette.ink,letterSpacing:-0.4}}>
                 Let’s get started
               </Text>
-              <TextInput
-                value={name}
-                onChangeText={setName}
-                maxLength={70}
-                editable={!busy}
-                placeholder="Your name (optional)"
-                placeholderTextColor={palette.placeholder}
-                autoCorrect={false}
-                style={[
-                  s.nameInput,
-                  {
-                    backgroundColor:palette.fieldBg,
-                    borderColor:isDark?'#432F5C':'#DECFF0',
-                    color:palette.ink,
-                  },
-                ]}
-              />
-            </View>
 
-            <View style={{gap:9}}>
-              {!session&&(
-                <Action
-                  label={signingIn?'Connecting…':'Continue with Google'}
-                  icon="logo-google"
-                  disabled={busy||loading||!configured||signingIn}
-                  onPress={()=>void google()}
+              <View style={{gap:6}}>
+                <Text style={{fontSize:12.5,fontWeight:'700',color:palette.ink}}>Your name (optional)</Text>
+                <TextInput
+                  value={name}
+                  onChangeText={setName}
+                  maxLength={70}
+                  editable={!busy}
+                  placeholder="Enter your name"
+                  placeholderTextColor={palette.placeholder}
+                  autoCorrect={false}
+                  style={[
+                    s.input,
+                    {
+                      backgroundColor:palette.fieldBg,
+                      borderColor:isDark?'#432F5C':'#DECFF0',
+                      color:palette.ink,
+                    },
+                  ]}
                 />
-              )}
-              <Action
-                label={session?'Continue to Pitchmate':'Continue offline'}
-                icon={session?'arrow-forward':'phone-portrait-outline'}
-                secondary={!session&&configured}
-                disabled={busy||signingIn}
-                onPress={()=>void continueLocal()}
-              />
-            </View>
+              </View>
 
-            <Body muted>
-              {session
-                ?'Your local matches stay safe on this device.'
-                :'No account needed for local scoring. Sign in anytime for teams & shared matches.'}
-            </Body>
-          </View>
+              <View style={{gap:9}}>
+                {!session&&(
+                  <Action
+                    label={signingIn?'Connecting…':'Continue with Google'}
+                    icon="logo-google"
+                    disabled={busy||loading||!configured||signingIn}
+                    onPress={()=>void google()}
+                  />
+                )}
+                <Action
+                  label={session?'Continue to Pitchmate':'Continue offline'}
+                  icon={session?'arrow-forward':'phone-portrait-outline'}
+                  secondary={!session&&configured}
+                  disabled={busy||signingIn}
+                  onPress={()=>void continueLocal()}
+                />
+              </View>
+
+              <Body muted>
+                {session
+                  ?'Your local matches stay safe on this device.'
+                  :'No account needed for local scoring. Sign in anytime for teams and shared matches.'}
+              </Body>
+            </View>
+          </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>
     </View>
@@ -415,171 +271,54 @@ const s=StyleSheet.create({
   header:{
     flexDirection:'row',
     alignItems:'center',
-    justifyContent:'space-between',
-    paddingHorizontal:18,
-    paddingTop:8,
-    paddingBottom:6,
+    justifyContent:'center',
+    position:'relative',
+    minHeight:48,
   },
-  skipBtn:{
-    paddingHorizontal:14,
-    paddingVertical:8,
-    borderRadius:18,
+  closeBtn:{
+    position:'absolute',
+    right:0,
+    width:38,
+    height:38,
+    borderRadius:19,
     borderWidth:1,
+    alignItems:'center',
+    justifyContent:'center',
   },
-  slide:{
-    paddingHorizontal:18,
-    paddingVertical:6,
-  },
-  heroImage:{
+  hero:{
     width:'100%',
-    height:340,
-    borderRadius:30,
+    borderRadius:26,
     overflow:'hidden',
     justifyContent:'flex-end',
   },
   heroOverlay:{
     flex:1,
-    padding:22,
     justifyContent:'flex-end',
-    gap:10,
-  },
-  eyebrowPillLight:{
-    alignSelf:'flex-start',
-    flexDirection:'row',
-    alignItems:'center',
     gap:6,
-    paddingHorizontal:10,
-    paddingVertical:5,
-    borderRadius:20,
-    backgroundColor:'rgba(255,255,255,0.18)',
-  },
-  liveDot:{
-    width:6,
-    height:6,
-    borderRadius:3,
-    backgroundColor:'#4ADE80',
-  },
-  eyebrowLight:{
-    fontSize:10.5,
-    fontWeight:'800',
-    letterSpacing:0.9,
-    color:'#FFFFFF',
   },
   heroTitle:{
     fontFamily:'PlusJakartaSans_800ExtraBold',
     color:'#FFFFFF',
-    fontSize:31,
-    lineHeight:37,
-    letterSpacing:-1.1,
+    letterSpacing:-0.9,
   },
-  heroSubtitle:{
-    color:'#EFE4FF',
-    fontSize:13.5,
-    lineHeight:20,
-    maxWidth:290,
-  },
-  showcaseCard:{
-    borderRadius:30,
-    borderWidth:1,
-    padding:18,
-    justifyContent:'space-between',
-    gap:10,
-  },
-  showcaseTopRow:{
-    flexDirection:'row',
-    alignItems:'center',
-    justifyContent:'space-between',
-  },
-  eyebrowPill:{
-    flexDirection:'row',
-    alignItems:'center',
-    gap:5,
-    paddingHorizontal:10,
-    paddingVertical:5,
-    borderRadius:20,
-  },
-  eyebrowText:{
-    fontSize:10.5,
-    fontWeight:'800',
-    letterSpacing:0.7,
-  },
-  statusPill:{
-    flexDirection:'row',
-    alignItems:'center',
-    gap:5,
-    paddingHorizontal:9,
-    paddingVertical:4,
-    borderRadius:20,
-  },
-  miniBoard:{
-    borderRadius:20,
-    borderWidth:1,
-    padding:15,
-    gap:12,
-  },
-  ballPill:{
-    width:24,
-    height:24,
-    borderRadius:12,
-    alignItems:'center',
-    justifyContent:'center',
-  },
-  featureRow:{
-    flexDirection:'row',
-    alignItems:'center',
-    gap:10,
-    padding:10,
-    borderRadius:15,
-    borderWidth:1,
-  },
-  featureIcon:{
-    width:36,
-    height:36,
-    borderRadius:12,
-    alignItems:'center',
-    justifyContent:'center',
-  },
-  slideTitle:{
-    fontFamily:'PlusJakartaSans_800ExtraBold',
-    fontSize:22,
-    lineHeight:27,
-    letterSpacing:-0.7,
-  },
-  slideSubtitle:{
-    fontSize:13,
+  heroSub:{
+    color:'#F0E4FF',
     lineHeight:19,
+    maxWidth:280,
   },
-  pagerControls:{
-    flexDirection:'row',
-    alignItems:'center',
-    justifyContent:'space-between',
-    paddingHorizontal:22,
-    paddingTop:10,
-    paddingBottom:12,
-  },
-  dot:{
-    height:8,
-    borderRadius:4,
-  },
-  nextChip:{
-    flexDirection:'row',
+  benefit:{
+    flex:1,
+    borderWidth:1,
+    borderRadius:18,
     alignItems:'center',
     gap:4,
-    paddingHorizontal:12,
-    paddingVertical:7,
-    borderRadius:16,
   },
-  bottomSheet:{
-    borderTopLeftRadius:30,
-    borderTopRightRadius:30,
-    borderTopWidth:1,
-    borderLeftWidth:1,
-    borderRightWidth:1,
-    paddingHorizontal:20,
-    paddingTop:18,
-    gap:13,
+  card:{
+    borderWidth:1,
+    borderRadius:26,
+    gap:12,
   },
-  nameInput:{
+  input:{
     height:48,
     borderRadius:15,
     borderWidth:1,
