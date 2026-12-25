@@ -85,7 +85,7 @@ export default function Home() {
         </Card>
       )}
 
-      {/* Header (Settings shortcut at top right; Profile lives in the floating bottom bar) */}
+      {/* Header (Profile shortcut at top right as before) */}
       <View style={s.between}>
         <BrandLockup />
         <View style={s.row}>
@@ -105,7 +105,7 @@ export default function Home() {
               <Text style={{ fontSize: 11, fontWeight: '800', color: isDark ? '#F5C469' : '#B26A0E' }}>Offline</Text>
             </View>
           )}
-          <IconButton label="Settings" icon="settings-outline" onPress={() => router.push('/settings')} />
+          <IconButton label="Profile" icon="person-outline" onPress={() => router.push('/(tabs)/profile')} />
         </View>
       </View>
 
