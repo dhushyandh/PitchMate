@@ -206,13 +206,6 @@ function Detail({ id, token }: { id: string; token: string }) {
             }
           />
         )}
-        {d.role === 'owner' && (
-          <Chip
-            label={d.public ? 'Hide link' : 'Enable link'}
-            selected={false}
-            onPress={() => setConfirm((v) => !v)}
-          />
-        )}
       </View>
       {confirm && (
         <Card>

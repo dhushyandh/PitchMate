@@ -1,3 +1,4 @@
+import {calculateNRR} from './nrr.ts';
 import {derive,validateConfig,winnerSide,type Match,type MatchConfig,type Side,type Team,type ScoreState,type Innings} from '../scoring-engine/index.ts';
 import {defaultGroupCount,getFormatLimit} from './limits.ts';
 
@@ -5,7 +6,7 @@ export type Format='league'|'double-round-robin'|'league-final'|'league-playoffs
 export type FixtureEdit={date?:string;time?:string;ground?:string;noResult?:true;tieWinnerId?:string};
 export type Phase='registration'|'scheduled'|'live'|'paused'|'cancelled';
 export type Tournament={
- phase?:Phase; rules?:'eleven'; excluded?:string[]; bracketSeeds?:string[];
+ phase?:Phase; rules?:'eleven'; excluded?:string[]; disciplinePolicies?:Record<string,'preserve-and-walkover'|'exclude-from-standings'>; bracketSeeds?:string[];
  registrationDeadline?:string;groupCount?:number;
  history?:{action:string;reason:string;at:string}[];
  id:string;name:string;format:Format;teams:Team[];overs:number;playersPerSide:number;ground:string;createdAt:string;edits:Record<string,FixtureEdit>;archived?:true};
@@ -176,8 +177,11 @@ export function generateFixtures(t:Tournament):Fixture[]{
 const nrrBalls=(i:Innings,match:Match)=>i.wickets>=match.config.playersPerSide-1?match.config.overs*6:i.balls;
 function rowsFor(t:Tournament,fixtures:FixtureView[]):Standing[]{
  const map=new Map<string,Standing>(t.teams.map((team,seed)=>[team.id,{team,seed,played:0,wins:0,losses:0,ties:0,noResults:0,points:0,nrr:null,runsFor:0,runsAgainst:0,ballsFor:0,ballsAgainst:0,nrrIncomplete:false} satisfies Standing] as const));
+ const excludedByPolicyB=new Set((t.excluded??[]).filter(id=>t.disciplinePolicies?.[id]==='exclude-from-standings'));
  for(const f of fixtures){
   if(f.stage!=='league'||!f.teams[0]||!f.teams[1]||(f.status!=='completed'&&f.status!=='no-result'))continue;
+  // Policy B ('exclude-from-standings'): exclude affected league matches from standings & NRR while keeping historical scorecards.
+  if(excludedByPolicyB.has(f.teams[0].id)||excludedByPolicyB.has(f.teams[1].id))continue;
   const rows=[map.get(f.teams[0].id)!,map.get(f.teams[1].id)!];
   rows.forEach(row=>row.played++);
   if(f.status==='no-result'){rows.forEach(row=>{row.noResults++;row.points++});continue}
@@ -192,7 +196,7 @@ function rowsFor(t:Tournament,fixtures:FixtureView[]):Standing[]{
   rows[0].runsFor+=first.runs;rows[0].runsAgainst+=second.runs;rows[0].ballsFor+=a;rows[0].ballsAgainst+=b;
   rows[1].runsFor+=second.runs;rows[1].runsAgainst+=first.runs;rows[1].ballsFor+=b;rows[1].ballsAgainst+=a;
  }
- const table:Standing[]=[...map.values()].map(row=>({...row,nrr:!row.nrrIncomplete&&row.ballsFor&&row.ballsAgainst?6*row.runsFor/row.ballsFor-6*row.runsAgainst/row.ballsAgainst:null}));
+ const table:Standing[]=[...map.values()].map(row=>({...row,nrr:!row.nrrIncomplete?calculateNRR({runsFor:row.runsFor,ballsFaced:row.ballsFor,runsAgainst:row.runsAgainst,ballsBowled:row.ballsAgainst}):null}));
  const ranked:Standing[]=table.map(row=>t.excluded?.includes(row.team.id)?{...row,disqualified:true}:row);
  const rate=(a:Standing,b:Standing)=>(b.nrr??-Infinity)-(a.nrr??-Infinity);
  ranked.sort((a,b)=>Number(!!a.disqualified)-Number(!!b.disqualified)||b.points-a.points||

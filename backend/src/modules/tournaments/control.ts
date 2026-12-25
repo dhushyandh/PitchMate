@@ -32,7 +32,7 @@ export const applySchema=z.object({team:clubIdSchema,players:z.array(idSchema).m
 export const withdrawSchema=z.object({team:clubIdSchema}).strict();
 export type EntryStatus='pending'|'approved'|'rejected'|'changes-requested'|'waitlisted'|'withdrawn'|'disqualified';
 type Entry={owner:string;ids:string[];team:Team;status:EntryStatus;reason?:string;snapshotVersion?:number;submittedAt?:string;updatedAt?:string};
-export type Stored=Tournament&{listed?:boolean;applications?:Entry[]};
+export type Stored=Tournament&{listed?:boolean;applications?:Entry[];applicationHistory?:Entry[]};
 export function check(condition:unknown,message:string):asserts condition{
  if(!condition)throw new ApiError(409,message);
 }
@@ -89,6 +89,7 @@ export async function transition(t:Stored,view:TournamentView,p:z.infer<typeof c
    const current=await snapshot(cricket,entry.owner,entry.team.id,entry.ids);
    check(JSON.stringify(current.team.players)===JSON.stringify(entry.team.players)&&current.team.name===entry.team.name&&current.team.captain===entry.team.captain&&current.team.keeper===entry.team.keeper,entry.team.name+' changed. Return the application for review.');
   }
+  next.applicationHistory=[...(t.applicationHistory??[]),...(t.applications??[])];
   delete next.applications;
  }else if(p.kind==='disqualify'){
   try{

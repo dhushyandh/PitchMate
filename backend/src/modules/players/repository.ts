@@ -18,9 +18,19 @@ export function createPlayersRepository(client:SupabaseClient){
    if(error)throw error;return !!data;
   },
   async setRole(id,owner,role,member){
-   const {data,error}=await client.from('cricket_teams').update({[role+'_id']:member}).eq('id',id).eq('owner_id',owner).select('id').maybeSingle();
+   const col=role==='vice-captain'?'vice_captain_id':role+'_id';
+   const {data,error}=await client.from('cricket_teams').update({[col]:member}).eq('id',id).eq('owner_id',owner).select('id').maybeSingle();
    if(error?.code==='23503')return false;
    if(error)throw error;return !!data;
+  },
+  async transferOwner(id,owner,newOwner){
+   const {data,error}=await client.from('cricket_teams').update({owner_id:newOwner}).eq('id',id).eq('owner_id',owner).select('id').maybeSingle();
+   if(error)throw error;return !!data;
+  },
+  async teamMatches(id){
+   const {data,error}=await client.from('matches').select('*').eq('scorecard->>phase','completed').order('updated_at',{ascending:false}).limit(100);
+   if(error)throw error;
+   return ((data??[]) as Row[]).filter(r=>r.config.teams.some(t=>t.id===id));
   },
   async renameTeam(id,owner,name){const {data,error}=await client.from('cricket_teams').update({name}).eq('id',id).eq('owner_id',owner).select('id').maybeSingle();if(error)throw error;return !!data},
   async removeMember(id,user){const {data,error}=await client.from('cricket_members').delete().eq('team_id',id).eq('user_id',user).select('user_id').maybeSingle();if(error)throw error;return !!data},

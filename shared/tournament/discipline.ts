@@ -135,6 +135,10 @@ export function applyDisciplineStatus(
   const next: Tournament = {
     ...t,
     excluded: [...(t.excluded ?? []), req.teamId],
+    disciplinePolicies: {
+      ...(t.disciplinePolicies ?? {}),
+      [req.teamId]: preview.policy,
+    },
     history: [
       ...(t.history ?? []),
       {
@@ -183,9 +187,12 @@ export function reinstateTeam(
   if (view.fixtures.some((f) => f.stage !== 'league' && f.status === 'completed')) {
     throw new Error('Knockout results already recorded; reversal is locked.');
   }
+  const nextPolicies = { ...(t.disciplinePolicies ?? {}) };
+  delete nextPolicies[teamId];
   return {
     ...t,
     excluded: t.excluded.filter((id) => id !== teamId),
+    disciplinePolicies: Object.keys(nextPolicies).length ? nextPolicies : undefined,
     history: [
       ...(t.history ?? []),
       { action: `reinstate · ${team.name}`, reason: clean, at: new Date().toISOString() },

@@ -123,26 +123,6 @@ function SettingsBody({ id, token }: { id: string; token: string }) {
     }
   }
 
-  async function toggleVisibility() {
-    if (lock.current) return;
-    lock.current = true;
-    setBusy(true);
-    try {
-      const next = await api<LiveTournamentDetail>(livePath(id) + '/visibility', {
-        method: 'POST',
-        token,
-        body: { revision: d!.revision, published: !d!.public },
-      });
-      resource.apply(next);
-      notify({ title: next.public ? 'Tournament is public' : 'Tournament hidden', tone: 'success' });
-    } catch (e) {
-      notify({ title: 'Visibility unchanged', detail: e instanceof Error ? e.message : String(e), tone: 'error' });
-    } finally {
-      lock.current = false;
-      setBusy(false);
-    }
-  }
-
   return (
     <Screen compact>
       <Back title="Tournament settings" />
@@ -182,13 +162,7 @@ function SettingsBody({ id, token }: { id: string; token: string }) {
               <View style={{ gap: 6 }}>
                 <Body>Name: {t.name}</Body>
                 <Body muted>Venue: {t.ground || 'To be confirmed'}</Body>
-                <Body muted>Status: {d.public ? 'Publicly visible in Discover' : 'Hidden from Discover'}</Body>
-                <Action
-                  secondary
-                  disabled={busy}
-                  label={d.public ? 'Hide public listing' : 'Make public again'}
-                  onPress={() => void toggleVisibility()}
-                />
+                <Body muted>Visibility: Always publicly discoverable to signed-in users.</Body>
               </View>
             )}
 

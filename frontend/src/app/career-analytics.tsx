@@ -96,6 +96,32 @@ export default function CareerAnalyticsScreen() {
   );
 
   const summary = useMemo(() => summarizeCareerV3(filtered), [filtered]);
+  const authoritativeVerified =
+    source === 'verified' && !team && !dateFrom && formatOvers === 'all' && verifiedPage?.stats
+      ? verifiedPage.stats
+      : null;
+  const displayMatches = authoritativeVerified ? authoritativeVerified.matches : summary.matches;
+  const displayRuns = authoritativeVerified ? authoritativeVerified.runs : summary.runs;
+  const displayHighScore = authoritativeVerified ? authoritativeVerified.highScore : summary.highScore;
+  const displayFours = authoritativeVerified ? authoritativeVerified.fours : summary.fours;
+  const displaySixes = authoritativeVerified ? authoritativeVerified.sixes : summary.sixes;
+  const displaySR = authoritativeVerified
+    ? authoritativeVerified.balls > 0
+      ? ((authoritativeVerified.runs * 100) / authoritativeVerified.balls).toFixed(1)
+      : '—'
+    : summary.strikeRate !== null
+      ? summary.strikeRate.toFixed(1)
+      : '—';
+  const displayWickets = authoritativeVerified ? authoritativeVerified.wickets : summary.wickets;
+  const displayBowledBalls = authoritativeVerified ? authoritativeVerified.bowledBalls : summary.bowledBalls;
+  const displayConceded = authoritativeVerified ? authoritativeVerified.conceded : summary.conceded;
+  const displayEconomy = authoritativeVerified
+    ? authoritativeVerified.bowledBalls > 0
+      ? ((authoritativeVerified.conceded * 6) / authoritativeVerified.bowledBalls).toFixed(2)
+      : '—'
+    : summary.economy !== null
+      ? summary.economy.toFixed(2)
+      : '—';
 
   // All distinct player names seen in local completed matches for Player Comparison
   const allLocalNames = useMemo(() => {
@@ -199,13 +225,13 @@ export default function CareerAnalyticsScreen() {
             <Card style={{ gap: 10 }}>
               <Heading>Batting</Heading>
               {statGrid([
-                ['Matches', String(summary.matches)],
-                ['Innings', String(summary.innings)],
-                ['Runs', String(summary.runs)],
-                ['High score', String(summary.highScore)],
+                ['Matches', String(displayMatches)],
+                ['Innings', String(authoritativeVerified ? displayMatches : summary.innings)],
+                ['Runs', String(displayRuns)],
+                ['High score', String(displayHighScore)],
                 ['Average', summary.battingAvg !== null ? summary.battingAvg.toFixed(2) : '—'],
-                ['Strike rate', summary.strikeRate !== null ? summary.strikeRate.toFixed(1) : '—'],
-                ['4s / 6s', `${summary.fours}/${summary.sixes}`],
+                ['Strike rate', displaySR],
+                ['4s / 6s', `${displayFours}/${displaySixes}`],
                 ['Boundary %', summary.boundaryPct !== null ? `${summary.boundaryPct}%` : '—'],
                 ['Not outs', String(summary.notOuts)],
               ])}
@@ -213,16 +239,18 @@ export default function CareerAnalyticsScreen() {
             <Card style={{ gap: 10 }}>
               <Heading>Bowling</Heading>
               {statGrid([
-                ['Overs', formatOversCompact(summary.bowledBalls)],
-                ['Wickets', String(summary.wickets)],
-                ['Conceded', String(summary.conceded)],
+                ['Overs', formatOversCompact(displayBowledBalls)],
+                ['Wickets', String(displayWickets)],
+                ['Conceded', String(displayConceded)],
                 ['Average', summary.bowlingAvg !== null ? summary.bowlingAvg.toFixed(2) : '—'],
-                ['Economy', summary.economy !== null ? summary.economy.toFixed(2) : '—'],
+                ['Economy', displayEconomy],
                 ['Strike rate', summary.bowlingSR !== null ? summary.bowlingSR.toFixed(1) : '—'],
                 ['Best', summary.bestBowling ?? '—'],
               ])}
             </Card>
-            <Body muted>Verified cloud matches automatically deduplicate against local backups.</Body>
+            <Body muted>
+              Verified career totals use full database aggregates; charts show the latest 10 recorded matches.
+            </Body>
           </View>
         ))}
 
