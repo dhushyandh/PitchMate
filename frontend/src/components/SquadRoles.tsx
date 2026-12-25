@@ -2,16 +2,20 @@ import {useState} from "react";
 import {View,Text,Pressable} from 'react-native';
 import {s} from './ui';
 import {useTheme} from '../lib/theme';
-type Role='captain'|'keeper';
-export function RoleLegend(){const {palette}=useTheme();return <Text style={{color:palette.sub,fontSize:13,lineHeight:19}}>C · Captain     WK · Wicketkeeper</Text>}
-export function SquadRoles({name,captain,keeper,onChange,disabled}:{name:string;captain?:string;keeper?:string;onChange?:(role:Role,remove:boolean)=>void;disabled?:boolean}){
+type Role='captain'|'vice-captain'|'keeper';
+export function RoleLegend(){const {palette}=useTheme();return <Text style={{color:palette.sub,fontSize:12.5,lineHeight:19}}>C · Captain    VC · Vice-captain    WK · Wicketkeeper</Text>}
+export function SquadRoles({name,captain,viceCaptain,keeper,onChange,disabled}:{name:string;captain?:string;viceCaptain?:string;keeper?:string;onChange?:(role:Role,remove:boolean)=>void;disabled?:boolean}){
  const {palette}=useTheme();
- return <View style={{flexDirection:'row'}}>{(['captain','keeper'] as const).map(role=>{
-  const selected=(role==='captain'?captain:keeper)===name;
-  if(!selected&&!onChange)return null;
-  const tint=role==='captain'?'#6634AA':'#036E70';
-  return <Pressable key={role} accessibilityRole="button" accessibilityLabel={(role==='captain'?'Captain':'Wicketkeeper')+' '+name} accessibilityState={{selected}} disabled={!onChange||disabled} onPress={()=>onChange?.(role,selected)} style={{width:44,height:44,justifyContent:'center',alignItems:'center'}}>
-    <View style={{width:34,height:34,borderRadius:17,backgroundColor:selected?tint:palette.chipBg,borderWidth:1,borderColor:selected?tint:palette.cardBorder,alignItems:'center',justifyContent:'center'}}><Text style={[s.label,{fontSize:12,color:selected?'white':palette.sub}]}>{role==='captain'?'C':'WK'}</Text></View>
+ const defs:{role:Role;label:string;title:string;tint:string;selected:boolean}[]=[
+  {role:'captain',label:'C',title:'Captain',tint:'#6634AA',selected:captain===name},
+  {role:'vice-captain',label:'VC',title:'Vice-captain',tint:'#4B5FC4',selected:viceCaptain===name},
+  {role:'keeper',label:'WK',title:'Wicketkeeper',tint:'#036E70',selected:keeper===name},
+ ];
+ return <View style={{flexDirection:'row',alignItems:'center'}}>{defs.map(d=>{
+  if(!d.selected&&!onChange)return null;
+  if(d.role==='vice-captain'&&!d.selected&&!onChange)return null;
+  return <Pressable key={d.role} accessibilityRole="button" accessibilityLabel={d.title+' '+name} accessibilityState={{selected:d.selected}} disabled={!onChange||disabled} onPress={()=>onChange?.(d.role,d.selected)} style={{width:38,height:40,justifyContent:'center',alignItems:'center'}}>
+    <View style={{minWidth:30,height:30,paddingHorizontal:4,borderRadius:15,backgroundColor:d.selected?d.tint:palette.chipBg,borderWidth:1,borderColor:d.selected?d.tint:palette.cardBorder,alignItems:'center',justifyContent:'center'}}><Text style={[s.label,{fontSize:10.5,color:d.selected?'white':palette.sub}]}>{d.label}</Text></View>
   </Pressable>
  })}</View>
 }

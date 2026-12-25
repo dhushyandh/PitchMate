@@ -3,7 +3,7 @@ import {derive,type MatchConfig,type Side} from '../../../../shared/scoring-engi
 import {clubPrefix,type ClubTeam,type ClubTeamDetail,type CricketProfile,type PlayerPage,type CareerStats,type PlayerLink,type Performance} from '../../../../shared/cricket/types.ts';
 import {ApiError,type Row} from '../matches/service.ts';
 
-export type ClubRow={captain_id?:string|null;keeper_id?:string|null;id:string;name:string;owner_id:string};
+export type ClubRow={captain_id?:string|null;vice_captain_id?:string|null;keeper_id?:string|null;short_name?:string|null;manager_ids?:string[];id:string;name:string;owner_id:string};
 export type RosterMember={role?:CricketProfile['role'];userId:string;displayName:string};
 export interface CricketRepository{
  profile(userId:string):Promise<CricketProfile|null>;
@@ -16,7 +16,9 @@ export interface CricketRepository{
  joinTeam(userId:string,hash:string):Promise<string|null>;
  rotateCode(id:string,owner:string,hash:string):Promise<boolean>;
  deleteTeam(id:string,owner:string):Promise<boolean>;
- setRole(id:string,owner:string,role:'captain'|'keeper',member:string|null):Promise<boolean>;
+ setRole(id:string,owner:string,role:'captain'|'vice-captain'|'keeper',member:string|null):Promise<boolean>;
+ transferOwner?(id:string,owner:string,newOwner:string):Promise<boolean>;
+ teamMatches?(id:string):Promise<Row[]>;
  renameTeam(id:string,owner:string,name:string):Promise<boolean>;
  removeMember(id:string,user:string):Promise<boolean>;
  completedMatchesFor(userId:string):Promise<Row[]>;
@@ -78,8 +80,11 @@ export class Cricket{
   const row=await this.row(id),roster=rosterLabels(await this.repo.roster(row.id));
   const isMember=roster.some(m=>m.userId===user),isOwner=row.owner_id===user;
   ensure(isMember,404,'Team not found');
-  return {id,name:row.name,captain:roster.find(m=>m.userId===row.captain_id)?.scoreName,
-   keeper:roster.find(m=>m.userId===row.keeper_id)?.scoreName,players:roster.map(m=>m.scoreName),...roleSnapshot(roster),isOwner,isMember,...(isOwner?{members:roster.map(m=>({id:m.userId,scoreName:m.scoreName,isOwner:m.userId===row.owner_id}))}:{})};
+  return {id,name:row.name,...(row.short_name?{shortName:row.short_name}:{}),captain:roster.find(m=>m.userId===row.captain_id)?.scoreName,
+   viceCaptain:roster.find(m=>m.userId===row.vice_captain_id)?.scoreName,
+   keeper:roster.find(m=>m.userId===row.keeper_id)?.scoreName,
+   players:roster.map(m=>m.scoreName),...roleSnapshot(roster),isOwner,isMember,
+   ...(isOwner?{members:roster.map(m=>({id:m.userId,scoreName:m.scoreName,isOwner:m.userId===row.owner_id,isManager:(row.manager_ids??[]).includes(m.userId),isViceCaptain:m.userId===row.vice_captain_id,role:m.role}))}:{})};
  }
  async deleteTeam(user:string,id:string){
   const team=await this.row(id);
@@ -87,12 +92,40 @@ export class Cricket{
   ensure(await this.repo.deleteTeam(team.id,user),409,'Team changed. Refresh and retry.');
   return {deleted:true};
  }
- async assign(user:string,id:string,role:'captain'|'keeper',member:string|null){
+ async assign(user:string,id:string,role:'captain'|'vice-captain'|'keeper',member:string|null){
   const team=await this.row(id);
-  ensure(team.owner_id===user,403,'Only the owner can assign roles.');
+  ensure(team.owner_id===user||(team.manager_ids??[]).includes(user),403,'Only the owner or an authorized manager can assign roles.');
   if(member!==null)ensure((await this.repo.roster(team.id)).some(m=>m.userId===member),400,'Choose a current player.');
   ensure(await this.repo.setRole(team.id,user,role,member),409,'Squad changed. Refresh and retry.');
   return this.team(user,id);
+ }
+ async transferOwner(user:string,id:string,newOwner:string){
+  const team=await this.row(id);
+  ensure(team.owner_id===user,403,'Only the current owner can transfer ownership.');
+  ensure(newOwner!==user,400,'Select a different team member.');
+  ensure((await this.repo.roster(team.id)).some(m=>m.userId===newOwner),400,'New owner must be a current team member.');
+  ensure(this.repo.transferOwner,501,'Ownership transfer requires updated storage.');
+  ensure(await this.repo.transferOwner!(team.id,user,newOwner),409,'Team changed. Refresh and retry.');
+  return this.team(user,id);
+ }
+ async teamStats(user:string,id:string){
+  const r=await this.row(id),roster=rosterLabels(await this.repo.roster(r.id));
+  ensure(roster.some(m=>m.userId===user),404,'Team not found');
+  const rows=this.repo.teamMatches?await this.repo.teamMatches(id):[];
+  let matches=0,wins=0,losses=0,ties=0,runsFor=0,wicketsTaken=0;
+  for(const row of rows){
+   if(!row.verified_at&&(!row.representative_a_id||!row.representative_b_id||!row.confirmations.includes(row.representative_a_id)||!row.confirmations.includes(row.representative_b_id)))continue;
+   const side=row.config.teams.findIndex(t=>t.id===id) as 0|1|-1;
+   if(side!==0&&side!==1)continue;
+   const state=derive({config:row.config,events:row.events});
+   if(state.phase!=='completed')continue;
+   const own=state.innings.find(i=>i.batting===side),opp=state.innings.find(i=>i.batting!==side);
+   matches++;
+   runsFor+=own?.runs??0;
+   wicketsTaken+=opp?.wickets??0;
+   if(own&&opp){if(own.runs>opp.runs)wins++;else if(own.runs<opp.runs)losses++;else ties++}
+  }
+  return {matches,wins,losses,ties,runsFor,wicketsTaken};
  }
  async rename(user:string,id:string,name:string){const r=await this.row(id);ensure(r.owner_id===user,403,'Only the team owner can rename the team.');ensure(await this.repo.renameTeam(r.id,user,name),409,'Team changed. Try again.');return this.team(user,id)}
  async remove(user:string,id:string,target:string){const r=await this.row(id);ensure(r.owner_id===user,403,'Only the team owner can remove members.');ensure(target!==r.owner_id,409,'The owner cannot be removed.');ensure((await this.repo.roster(r.id)).some(m=>m.userId===target),404,'Member not found.');ensure(await this.repo.removeMember(r.id,target),409,'Roster changed. Try again.');return this.team(user,id)}

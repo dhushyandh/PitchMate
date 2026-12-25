@@ -33,8 +33,15 @@ export function createTeamsRouter(cricket: Cricket | null, invitesLimiter: Reque
     res.json(await cr().deleteTeam(res.locals.userId,parse(clubIdSchema,req.params.id)))
   );
   router.post('/:id/role',async(req,res)=>{
-    const {role,memberId}=parse(z.object({role:z.enum(['captain','keeper']),memberId:idSchema.nullable()}).strict(),req.body);
+    const {role,memberId}=parse(z.object({role:z.enum(['captain','vice-captain','keeper']),memberId:idSchema.nullable()}).strict(),req.body);
     res.json(await cr().assign(res.locals.userId,parse(clubIdSchema,req.params.id),role,memberId));
+  });
+  router.post('/:id/transfer-owner',async(req,res)=>{
+    const {memberId}=parse(z.object({memberId:idSchema}).strict(),req.body);
+    res.json(await cr().transferOwner(res.locals.userId,parse(clubIdSchema,req.params.id),memberId));
+  });
+  router.get('/:id/stats',async(req,res)=>{
+    res.set('Cache-Control','no-store').json(await cr().teamStats(res.locals.userId,parse(clubIdSchema,req.params.id)));
   });
   router.post('/:id/rename', async (req, res) =>
     res
