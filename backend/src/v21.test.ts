@@ -77,7 +77,27 @@ test('all migrations: career backfill, fixture CAS/undo, account cleanup and gra
  `);
  assert.equal((await db.query<{ok:boolean}>('SELECT public.pitchmate_ready() AS ok')).rows[0].ok,false);
  await db.exec('GRANT SELECT ON public.tournament_members TO service_role');
+ // Deleting an organizer must not silently cascade another member's competition.
+ await db.exec(`
+ INSERT INTO public.personal_backups(user_id,key,record,size_bytes)
+ VALUES ('${a}','local','{}',2),('${b}','local','{}',2);
+ INSERT INTO public.cricket_teams(id,owner_id,name,code_hash) VALUES ('${a}','${a}','Local XI','old');
+ INSERT INTO public.cricket_members(team_id,user_id) VALUES ('${a}','${a}'),('${a}','${b}');
+ INSERT INTO public.tournament_members(tournament_id,user_id,role,invited_by)
+ VALUES ('${reg.id}','${b}','ADMIN','${a}');
+ `);
+ await assert.rejects(db.query('DELETE FROM auth.users WHERE id=$1',[a]),/Shared tournament ownership/);
+ assert.equal((await db.query('SELECT * FROM public.personal_backups')).rows.length,2);
+ assert.equal((await db.query('SELECT * FROM public.account_deletion_requests')).rows.length,1);
+ // Simulate a reviewed transfer, then retry the same pending deletion.
+ await db.query('UPDATE public.live_tournaments SET owner_id=$1 WHERE id=$2',[b,reg.id]);
  await db.query('DELETE FROM auth.users WHERE id=$1',[a]);
+ assert.deepEqual((await db.query('SELECT user_id FROM public.personal_backups')).rows,[{user_id:b}]);
+ assert.deepEqual((await db.query('SELECT user_id FROM public.cricket_profiles')).rows,[{user_id:b}]);
+ assert.deepEqual((await db.query("SELECT owner_id,code_hash <> 'old' AS rotated FROM public.cricket_teams")).rows,[{owner_id:b,rotated:true}]);
+ assert.deepEqual((await db.query('SELECT user_id,invited_by FROM public.tournament_members WHERE tournament_id=$1',[reg.id])).rows,[{user_id:b,invited_by:null}]);
+ assert.equal((await db.query('SELECT * FROM public.live_tournament_fixtures WHERE tournament_id=$1',[reg.id])).rows.length,3);
+ assert.equal((await career(b)).wickets,1);
  for(const table of ['members','followers'])assert.equal((await db.query('SELECT * FROM public.tournament_'+table+' WHERE user_id=$1',[a])).rows.length,0);
  assert.deepEqual((await db.query('SELECT actor_id,metadata FROM public.tournament_activity_logs')).rows,[{actor_id:null,metadata:{other:1}}]);
  assert.deepEqual((await db.query('SELECT author_id FROM public.tournament_announcements')).rows,[{author_id:null}]);

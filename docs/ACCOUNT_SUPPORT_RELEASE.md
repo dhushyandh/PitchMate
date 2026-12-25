@@ -39,3 +39,7 @@ The native SDK requires a fresh build. Do not publish it to 0.21.1 or 0.21.2. Go
 2. Build a preview with the standard preview profile. Recovery builds and development mode skip Sentry initialization. Without the DSN the About screen should show Off. JavaScript events strip free text and identifying fields. Native reports have separate handling and require a privacy check in Sentry.
 3. On a disposable test installation, verify a controlled JS error and a native crash, stack symbolication, correct runtime and update attribution, and absence of personal information. Check source maps separately for every OTA. Do not ship a test crash control.
 4. Test Settings → Help & support, About us and Delete account in both themes. Cancel before submitting. Use only staging identities for submission, refresh and operator fulfillment tests.
+
+### Shared tournament deletion guard (0021)
+
+Before operator fulfillment, review tournaments owned by the requester with other members or assigned scorers. Migration 0021 blocks the deletion transaction for another member even when nobody else is scoring. The request stays pending. Agree on a successor, review the destination account's tournament limits, source IDs, roles, invitations and access, and complete an authorized transfer before retrying. Do not remove other members to bypass review. The guard does not inspect free text or embedded registrations. Review these separately.
