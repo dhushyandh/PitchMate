@@ -10,7 +10,7 @@ import {
 import { useOnPull, usePull } from '../components/Refresh';
 import { Action, Back, Body, Card, Chip, Empty, ErrorBanner, Heading, Screen, s } from '../components/ui';
 import { useCapabilities } from '../lib/capabilities';
-import { api, useCloud } from '../lib/cloud';
+import { api, ApiHttpError, useCloud } from '../lib/cloud';
 import { loadRecentlyWatched, type RecentlyWatchedItem } from '../lib/recently-watched';
 import { useTheme } from '../lib/theme';
 
@@ -103,7 +103,13 @@ function LiveMatchesFeed({ token }: { token: string }) {
         setHasMore(page.hasMore);
         setError('');
       } catch (e) {
-        if (seq === gen.current) setError(e instanceof Error ? e.message : 'Unable to load live matches.');
+        if (seq === gen.current) {
+          if (e instanceof ApiHttpError && e.status === 404) {
+            setError('Something went wrong. Live matches are not available on this server yet.');
+          } else {
+            setError(e instanceof Error ? e.message : 'Unable to load live matches.');
+          }
+        }
       } finally {
         if (seq === gen.current) setLoading(false);
         lock.current = false;
@@ -261,7 +267,7 @@ function LiveMatchesFeed({ token }: { token: string }) {
             <View style={{ paddingVertical: 48, alignItems: 'center' }}>
               <ActivityIndicator size="large" color={palette.accent} />
             </View>
-          ) : (
+          ) : error ? undefined : (
             <Empty
               title="No live matches right now"
               detail={
