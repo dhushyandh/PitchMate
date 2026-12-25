@@ -1,10 +1,11 @@
+import {useCloud} from '../lib/cloud';
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {
   loadNotifications,
-  markAllNotificationsRead,
+
   markNotificationRead,
   type AppNotification,
 } from '../lib/notifications';
@@ -33,20 +34,28 @@ const iconFor = (cat: AppNotification['category']): React.ComponentProps<typeof 
   }
 };
 
-export default function NotificationsScreen() {
+export default function NotificationsScreen(){
+ const user=useCloud().session?.user.id;
+ return user?<Inbox key={user} user={user}/>:<Screen><Back title="Notifications"/><Body>Sign in to see updates.</Body></Screen>;
+}
+function Inbox({user}:{user:string}) {
+  const [failed,setFailed]=useState(false);
+  const [refresh,setRefresh]=useState(0);
   const { palette } = useTheme();
   const [items, setItems] = useState<AppNotification[]>([]);
 
   useFocusEffect(
     useCallback(() => {
+      void refresh;
       let alive = true;
-      void loadNotifications().then((list) => {
+      setFailed(false);
+      void loadNotifications(user).then((list) => {
         if (alive) setItems(list);
-      });
+      }).catch(()=>{if(alive)setFailed(true)});
       return () => {
         alive = false;
       };
-    }, [])
+    }, [user,refresh])
   );
 
   const unread = useMemo(() => items.filter((n) => !n.read).length, [items]);
@@ -64,15 +73,15 @@ export default function NotificationsScreen() {
 
   async function readOne(item: AppNotification) {
     if (!item.read) {
-      setItems(await markNotificationRead(item.id));
+      try{setItems(await markNotificationRead(user,item.id))}catch{setFailed(true)}
     }
-    if (item.route) {
+    if (item.route && /^\/tournaments\/(public|manage)\?id=[a-f0-9-]{36}$/i.test(item.route)) {
       router.push(item.route as never);
     }
   }
 
   async function readAll() {
-    setItems(await markAllNotificationsRead());
+    try{setItems(await markNotificationRead(user))}catch{setFailed(true)}
   }
 
   return (
@@ -88,10 +97,10 @@ export default function NotificationsScreen() {
         }
       />
 
-      {items.length === 0 ? (
+      {failed ? <Pressable onPress={()=>setRefresh(n=>n+1)}><Body>Could not sync notifications. Tap to retry.</Body></Pressable> : items.length === 0 ? (
         <Empty
           title="All caught up"
-          detail="Team invites, registration updates, fixture changes, scoring handovers, and announcements appear here."
+          detail="Registration updates and announcements from followed tournaments appear here."
         />
       ) : (
         grouped.map(([label, list]) => (

@@ -3,10 +3,11 @@ import {derive,validateConfig,winnerSide,type Match,type MatchConfig,type Side,t
 import {defaultGroupCount,getFormatLimit} from './limits.ts';
 
 export type Format='league'|'double-round-robin'|'league-final'|'league-playoffs'|'league-semis'|'knockout'|'group-knockout';
-export type FixtureEdit={date?:string;time?:string;ground?:string;noResult?:true;tieWinnerId?:string};
+export type FixtureEdit={locked?:true;date?:string;time?:string;ground?:string;noResult?:true;tieWinnerId?:string};
 export type Phase='registration'|'scheduled'|'live'|'paused'|'cancelled';
 export type Tournament={
  phase?:Phase; rules?:'eleven'; excluded?:string[]; disciplinePolicies?:Record<string,'preserve-and-walkover'|'exclude-from-standings'>; bracketSeeds?:string[];
+ maxTeams?:number;squadSize?:number;regStartDate?:string;timeZone?:string;
  registrationDeadline?:string;groupCount?:number;
  history?:{action:string;reason:string;at:string}[];
  id:string;name:string;format:Format;teams:Team[];overs:number;playersPerSide:number;ground:string;createdAt:string;edits:Record<string,FixtureEdit>;archived?:true};
@@ -321,6 +322,10 @@ export function updateFixture(t:Tournament,matches:readonly Match[],key:string,p
  const next={...t,edits:{...t.edits,[key]:{...current.edit,...patch}}};
  validateTournament(next);
  const edit=next.edits[key];
+ const changed=edit.date!==current.edit.date||edit.time!==current.edit.time||edit.ground!==current.edit.ground;
+ fail(!current.edit.locked||!changed,'Unlock the schedule before editing.');
+ fail(!edit.locked||!!(edit.date&&edit.time),'Choose a date and time before locking.');
+ if(changed||edit.locked!==current.edit.locked)fail(!current.match?.events.length&&!['completed','bye','no-result'].includes(current.status),'Fixture is no longer editable.');
  if(edit.noResult!==current.edit.noResult||edit.tieWinnerId!==current.edit.tieWinnerId){
   fail(!hasDependentMatch(state,key),'Result locked because a dependent match exists.');
  }

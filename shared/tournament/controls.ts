@@ -11,7 +11,7 @@ export function changeCompetition(t:Tournament,view:TournamentView,p:Control):To
  const next={...t};
  let action:string=p.kind;
  if(p.kind==='swap'){
-  check(!t.excluded?.length&&phase!=='registration'&&!view.fixtures.some(f=>f.match||f.edit.noResult||f.edit.tieWinnerId),'Pairings lock after the first result or scorecard.');
+  check(!Object.values(t.edits).some(edit=>edit.locked)&&!t.excluded?.length&&phase!=='registration'&&!view.fixtures.some(f=>f.match||f.edit.noResult||f.edit.tieWinnerId),'Pairings lock after the first result or scorecard.');
   const a=t.teams.findIndex(x=>x.id===p.a),b=t.teams.findIndex(x=>x.id===p.b);
   check(a>=0&&b>=0&&a!==b,'Choose two different teams.');
   next.teams=[...t.teams];[next.teams[a],next.teams[b]]=[t.teams[b],t.teams[a]];

@@ -1,5 +1,5 @@
 import {ABSOLUTE_MAX_FIXTURES} from '../../../../shared/tournament/limits.ts';
-import {snapshot,transition,visibleTournament,check,type Stored,type openSchema,type applySchema,type controlSchema} from './control.ts';
+import {registrationDay,snapshot,transition,visibleTournament,check,type Stored,type openSchema,type applySchema,type controlSchema} from './control.ts';
 import type {Cricket} from '../players/service.ts';
 import {createHmac,randomBytes,randomUUID,timingSafeEqual} from 'node:crypto';
 import {z} from 'zod';
@@ -18,6 +18,10 @@ export type SlotRow=SlotHead&{match:Match|null};
 export type LiveBundle={meta:LiveMeta;slots:SlotHead[]};
 export type Change={id:string;revision:number;key?:string;version?:number;slot?:SlotRow;tournament?:Tournament;published?:boolean;bump:boolean;delta?:{actor:string;event?:Event;undo?:string}};
 export interface LiveRepository{
+ liveFeed?(q:string,format:string,offset:number,limit:number):Promise<Array<{
+  tid:string; title:string; format:Tournament['format']; fixture:string; mid:string; ground:string;
+  overs:number; team_a:string; team_b:string; score:ScoreState; started:string;
+ }>>;
  schedule?(id:string,revision:number,t:Tournament,keys:string[]):Promise<boolean>;
  discover?(offset:number):Promise<import('../../../../shared/live-tournament/types.ts').Listing[]>;
  meta(id:string):Promise<LiveMeta|null>;
@@ -36,7 +40,7 @@ export const liveStartSchema=z.object({version:versionSchema,lineups:z.record(id
 export const liveJoinSchema=z.object({code:z.string().trim().regex(/^[0-9a-f]{16}$/i)}).strict();
 export const liveVisibilitySchema=z.object({revision:versionSchema,published:z.boolean()}).strict();
 export const liveEditSchema=z.discriminatedUnion('kind',[
- z.object({kind:z.literal('schedule'),version:versionSchema,date:z.string().max(10),time:z.string().max(5),ground:z.string().max(150)}).strict(),
+ z.object({kind:z.literal('schedule'),version:versionSchema,locked:z.boolean().optional(),date:z.string().max(10),time:z.string().max(5),ground:z.string().max(150)}).strict(),
  z.object({kind:z.literal('no-result'),version:versionSchema}).strict(),
  z.object({kind:z.literal('clear-result'),version:versionSchema}).strict(),
  z.object({kind:z.literal('tie-break'),version:versionSchema,winnerId:idSchema}).strict()
@@ -96,6 +100,8 @@ export class LiveTournaments{
  async apply(id:string,user:string,p:z.infer<typeof applySchema>){
   const b=await this.bundle(id),t:Stored=b.meta.tournament;
   assert(b.meta.published&&t.phase==='registration'&&this.cricket,409,'Registration unavailable.');
+  check(!t.regStartDate||registrationDay(t.timeZone)>=t.regStartDate,'Registration has not opened yet.');
+  check(p.players.length<=(t.squadSize??15),'Choose at most '+(t.squadSize??15)+' players.');
   check(!t.registrationDeadline||Date.now()<Date.parse(t.registrationDeadline),'Registration deadline has passed.');
   const entries=t.applications??[],prior=entries.find(e=>e.team.id===p.team);
   const editable=!prior||['changes-requested','rejected','withdrawn'].includes(prior.status);
@@ -134,7 +140,8 @@ export class LiveTournaments{
   return this.read(id,user);
  }
  async list(user:string,offset:number){return this.repo.list(user,offset)}
- async publish(user:string,t:Tournament,matches:Match[],listed=false){
+ async publish(user:string,t:Tournament,matches:Match[],listed=true){
+  assert(listed,409,'Published tournaments must be listed in Discover.');
   const existing=await this.repo.findSource(user,t.id);if(existing)return detail(await this.bundle(existing),user);
   assert(!t.archived&&t.phase!=='cancelled',409,'Restore this local tournament before publishing.');
   try{validateTournament(t)}catch(e){throw new ApiError(400,e instanceof Error?e.message:'Invalid tournament')}
@@ -162,6 +169,16 @@ export class LiveTournaments{
    return {matches:cards.slice(opts.offset,opts.offset+opts.limit),tournaments:[{id:b.meta.id,name:t.name}],hasMore:cards.length>opts.offset+opts.limit,offset:opts.offset};
   }
   if(!this.repo.discover)throw new ApiError(503,'Discovery unavailable');
+  if(this.repo.liveFeed){
+   const rows=await this.repo.liveFeed(opts.q??'',opts.format??'',opts.offset,opts.limit);
+   const matches=rows.slice(0,opts.limit).map((r):LiveMatchCard=>({
+    source:'tournament',tournamentId:r.tid,tournamentName:r.title,fixtureKey:r.fixture,round:r.fixture,
+    matchId:r.mid,format:r.format,ground:r.ground,overs:r.overs,phase:r.score.phase,result:r.score.result,
+    teams:[formatTeamSummary(r.team_a,r.score,0),formatTeamSummary(r.team_b,r.score,1)],updatedAt:r.started
+   }));
+   const tournaments=Array.from(new Map(matches.map(m=>[m.tournamentId,{id:m.tournamentId,name:m.tournamentName}])).values());
+   return {matches,tournaments,offset:opts.offset,hasMore:rows.length>opts.limit};
+  }
   const listings=await this.repo.discover(0);
   const tournaments:Array<{id:string;name:string}>=[];
   const allCards:LiveMatchCard[]=[];
@@ -239,7 +256,11 @@ export class LiveTournaments{
   const {b,matches,view,f,slot}=await this.context(id,key,user,'owner');assert(slot.version===p.version,409,'Fixture changed. Refresh.');
   assert(!b.meta.tournament.archived&&b.meta.tournament.phase!=='cancelled'&&(p.kind==='schedule'||running(b.meta.tournament)),409,'Tournament is not editable.');
   let patch:FixtureEdit;
-  if(p.kind==='schedule'){assert(!slot.match?.events.length&&!['completed','bye','no-result'].includes(f.status),409,'Fixture is not editable');patch={date:p.date||undefined,time:p.time||undefined,ground:p.ground||undefined};if(slot.match){slot.match={...slot.match,config:{...slot.match.config,ground:p.ground||b.meta.tournament.ground}};slot.config=slot.match.config}}
+  if(p.kind==='schedule'){assert(!slot.match?.events.length&&!['completed','bye','no-result'].includes(f.status),409,'Fixture is not editable');if(f.edit.locked){
+    assert(p.locked===false&&p.date===(f.edit.date??'')&&p.time===(f.edit.time??'')&&p.ground===(f.edit.ground??''),409,'Unlock this fixture before editing.');
+   }
+   assert(!p.locked||(p.date&&p.time),400,'Set the date and time before locking.');
+   patch={locked:p.locked?true:undefined,date:p.date||undefined,time:p.time||undefined,ground:p.ground||undefined};if(slot.match){slot.match={...slot.match,config:{...slot.match.config,ground:p.ground||b.meta.tournament.ground}};slot.config=slot.match.config}}
   else if(p.kind==='no-result'){assert(f.stage==='league'&&['ready','live'].includes(f.status),409,'Fixture is not eligible for no result');patch={noResult:true}}
   else if(p.kind==='clear-result'){assert(f.edit.noResult&&!hasDependentMatch(view,key),409,'Cannot clear this result');patch={noResult:undefined}}
   else{assert(f.status==='tie-break'&&f.teams.some(x=>x?.id===p.winnerId),409,'Fixture is not eligible for tie-break');patch={tieWinnerId:p.winnerId}}

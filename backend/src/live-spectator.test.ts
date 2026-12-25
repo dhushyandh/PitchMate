@@ -177,12 +177,12 @@ test('live matches feed requires auth and returns only active discoverable match
     });
   assert.equal(b1.status, 200);
 
-  // Publish unlisted tournament too — should NOT appear in general feed
+  // Reject a request to publish a hidden tournament
   const hiddenPub = await request(app)
     .post('/api/v1/live-tournaments')
     .set(auth('owner'))
     .send({ tournament: makeTour('cup-2', 'Private Office Cup', 6), matches: [], listed: false });
-  assert.equal(hiddenPub.status, 201);
+  assert.equal(hiddenPub.status, 409);
 
   feed = await request(app).get('/api/v1/live-matches').set(auth('viewer'));
   assert.equal(feed.status, 200);
@@ -217,7 +217,7 @@ test('live matches feed requires auth and returns only active discoverable match
   assert.ok(!serialized.includes('"events"'));
   assert.ok(!serialized.includes('e-ball-1'));
 
-  // Published tournaments cannot be made private (server-enforced public-only rule)
+  // Hiding is rejected and the snapshot remains accessible
   const current = await request(app).get(`/api/v1/live-tournaments/${tid}`).set(auth('owner'));
   assert.equal(current.status, 200);
   const hide = await request(app)

@@ -55,7 +55,7 @@ function Panel({d,errorMessage,send}:{d:PanelData;errorMessage:string;send:(body
  const [policy,setPolicy]=useState<LeagueDisciplinePolicy>('preserve-and-walkover');
  const [targetStatus,setTargetStatus]=useState<Exclude<TeamDisciplineStatus,'active'>>('disqualified');
  const t=d.tournament,phase=d.finished?'completed':t.phase??'live',entries=t.entries??[];
- const limit=getFormatLimit(t.format);
+ const formatLimit=getFormatLimit(t.format),limit={...formatLimit,maxTeams:Math.min(t.maxTeams??64,formatLimit.maxTeams)};
  const countBy=(s:string)=>entries.filter(x=>x.status===s).length;
  const approvedCount=countBy('approved'),pendingCount=countBy('pending'),waitlistedCount=countBy('waitlisted'),rejectedCount=countBy('rejected'),changesCount=countBy('changes-requested');
  const remaining=Math.max(0,limit.maxTeams-approvedCount);

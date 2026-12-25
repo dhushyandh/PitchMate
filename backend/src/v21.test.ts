@@ -27,6 +27,15 @@ test('all migrations: career backfill, fixture CAS/undo, account cleanup and gra
     'match_events_actor_id_fkey','match_events_revoked_by_fkey','live_fixture_events_actor_id_fkey',
     'live_fixture_events_revoked_by_fkey','player_match_performances_match_id_fkey')`);
  assert.equal(covered.rows.length,8);
+ await db.exec(`begin;
+ insert into public.live_tournaments(id,owner_id,source_id,tournament,published) values ('${a}','${a}','test','{"name":"Test","format":"league","listed":true}',true);
+ update public.live_tournaments set tournament=tournament||'{"applications":[{"team":{"id":"club:1","name":"Team"},"owner":"${b}","status":"pending"}]}'::jsonb where id='${a}';
+ update public.live_tournaments set revision=1,tournament=jsonb_set(tournament,'{applications,0,status}','"approved"') where id='${a}';
+ insert into public.live_tournament_fixtures(tournament_id,fixture_key,match,summary) values ('${a}','F1','{"config":{"id":"f","overs":6,"teams":[{"name":"XI"},{"name":"Two"}]}}','{"phase":"scoring"}');
+ `);
+ assert.equal((await db.query("select * from public.pm_live_feed('xi','short',0,20)")).rows.length,1);
+ assert.equal((await db.query('select distinct user_id from public.tournament_notifications')).rows.length,2);
+ await db.exec('rollback');
  await db.exec(`GRANT SELECT ON auth.users TO service_role; INSERT INTO public.cricket_profiles(user_id,display_name,role,batting_hand,bowling_style,location) VALUES
  ('${a}','A','Batter','Not set','',''),('${b}','B','Bowler','Not set','','');`);
  const cfg={teams:[{name:'A'},{name:'B'}]},card={phase:'completed',result:'A won',innings:[{batting:0,runs:10,batters:[{name:'A',runs:10,balls:5,fours:2,sixes:0}],bowlers:[{name:'B',runs:10,balls:6,wickets:1}]},{batting:1,runs:5,batters:[],bowlers:[]}]};

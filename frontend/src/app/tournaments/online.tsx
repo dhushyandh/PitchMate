@@ -1,5 +1,6 @@
 import {Bracket,CompetitionInsights} from '../../components/CompetitionInsights';
 import { usePull } from '../../components/Refresh';
+import {ManualPairing} from '../../components/ManualPairing';
 import { useMemo, useState } from 'react';
 import { FlatList, Text, View, ScrollView } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -325,6 +326,7 @@ function Detail({ id, token }: { id: string; token: string }) {
           ListHeaderComponent={
             <View style={{ gap: 10 }}>
               {header}
+              {d.role==='owner'&&<ManualPairing detail={d}/>}
               <Bracket fixtures={d.fixtures}/>
               <FixtureFilters
                 items={

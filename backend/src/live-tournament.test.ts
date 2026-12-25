@@ -176,16 +176,16 @@ test('registered owners submit real members, organizer reviews privately and clo
  await request(app).post(fixturePath(created.body.id,'L1-1')+'/start').set(auth()).send({version:0,battingFirst:0}).expect(200);
 });
 
-test('discovery is anonymous, explicit and respects withdrawal of public access',async()=>{
+test('published tournaments stay discoverable after a rejected hide request',async()=>{
  const {app}=memory();
  const old=await publish(app);
  const directory='/api/v1/public/tournaments';
  await request(app).get(directory+'/'+old.id).expect(200);
- assert.deepEqual((await request(app).get(directory).expect(200)).body,[]);
+ assert.ok((await request(app).get(directory).expect(200)).body.some((row:{id:string})=>row.id===old.id));
  const event=await request(app).post(base+'/open').set(auth()).send({name:'Summer league',ground:'Oval',format:'league-semis',overs:10}).expect(201);
  const listing=await request(app).get(directory).expect(200);
- assert.equal(listing.body.length,1);assert.equal(listing.body[0].id,event.body.id);
+ assert.equal(listing.body.length,2);assert.equal(listing.body[1].id,event.body.id);
  await request(app).post(base+'/'+event.body.id+'/visibility').set(auth()).send({published:false,revision:0}).expect(400);
- assert.equal((await request(app).get(directory).expect(200)).body.length,1);
+ assert.ok((await request(app).get(directory).expect(200)).body.some((row:{id:string})=>row.id===old.id));
  await request(app).get(directory+'/'+event.body.id).expect(200);
 });

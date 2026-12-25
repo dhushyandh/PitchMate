@@ -10,6 +10,10 @@ import type {Tournament,TournamentView} from '../../../../shared/tournament/inde
 import {validateTournament} from '../../../../shared/tournament/index.ts';
 import type {Cricket} from '../players/service.ts';
 
+export function registrationDay(zone='UTC',now=new Date()){
+ const parts=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);
+ return ['year','month','day'].map(k=>parts.find(x=>x.type===k)?.value).join('-');
+}
 export const openSchema=tournamentSchema.pick({name:true,format:true,overs:true,ground:true,registrationDeadline:true}).extend({
  organizer:z.string().trim().max(70).optional(),
  description:z.string().trim().max(240).optional(),
@@ -31,6 +35,20 @@ export const openSchema=tournamentSchema.pick({name:true,format:true,overs:true,
  instructions:z.string().trim().max(240).optional(),
  replacementRule:z.enum(['before-lock','approval']).optional(),
 }).strict()
+.refine(t=>{
+ const limit=getFormatLimit(t.format);
+ return !t.maxTeams||(t.maxTeams>=limit.minTeams&&t.maxTeams<=limit.maxTeams);
+},'Team capacity is outside the competition format limits.')
+.refine(t=>{
+ try{
+  registrationDay(t.timeZone);
+  for(const day of [t.startDate,t.endDate,t.regStartDate]){
+   if(day&&new Date(day+'T00:00:00Z').toISOString().slice(0,10)!==day)return false;
+  }
+  return !(t.startDate&&t.endDate&&t.startDate>t.endDate)&&
+   !(t.regStartDate&&t.registrationDeadline&&t.regStartDate>registrationDay(t.timeZone,new Date(t.registrationDeadline)));
+ }catch{return false}
+},'Check the tournament dates, registration window and time zone.')
 .refine(t=>!t.registrationDeadline||Date.parse(t.registrationDeadline)>Date.now(),'Choose a future registration deadline.');
 const review={revision:versionSchema,team:clubIdSchema};
 const reason=z.string().trim().min(3).max(200);
@@ -93,8 +111,8 @@ export async function transition(t:Stored,view:TournamentView,p:z.infer<typeof c
    const current=await snapshot(cricket,entry.owner,p.team,entry.ids,entry.snapshotVersion??1,t.suspendedPlayerIds);
    check(JSON.stringify(current.team.players)===JSON.stringify(entry.team.players)&&current.team.name===entry.team.name,'Squad changed. Request a new application.');
    const approved=entries.filter(e=>e.status==='approved');
-   const cap=Math.min(t.maxTeams??getFormatLimit(t.format).maxTeams,getFormatLimit(t.format).maxTeams);
-   check(approved.length<cap,'Tournament is full.');
+   check(entry.ids.length<=(t.squadSize??15),'Squad exceeds the tournament limit.');
+   check(approved.length<Math.min(t.maxTeams??64,getFormatLimit(t.format).maxTeams),'Tournament is full.');
    check(!approved.some(e=>e.ids.some(id=>entry.ids.includes(id))),'A member already represents another team.');
    check(!approved.some(e=>e.team.name.toLowerCase()===entry.team.name.toLowerCase()),'A team with this name already qualified.');
    next.applications=entries.map(e=>e===entry?{...current,status:'approved',updatedAt:ts}:e);

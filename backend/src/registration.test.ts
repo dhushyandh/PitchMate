@@ -174,3 +174,18 @@ test('registration supports changes-requested resubmission, waitlist, withdraw, 
   assert.ok(!serialized.includes('Verify reserve order'));
   assert.ok(!serialized.includes('Withdrawn by team owner'));
 });
+
+test('registration respects opening day, squad cap and format limits',async()=>{
+ const {app,t1}=setup();
+ const base='/api/v1/live-tournaments';
+ const open=(rules:object)=>request(app).post(base+'/open').set(auth('org')).send({name:'Cup',format:'league',overs:6,ground:'Oval',...rules});
+ await open({maxTeams:17}).expect(400);
+ await open({timeZone:'Invalid/Zone'}).expect(400);
+ await open({regStartDate:'2099-02-31'}).expect(400);
+ for(const rules of [{regStartDate:'2099-01-01',timeZone:'Asia/Kolkata'},{squadSize:11}]){
+  const r=await open(rules).expect(201);
+  const apply=(players:string[])=>request(app).post(base+'/'+r.body.id+'/apply').set(auth('owner1')).send({team:t1.clubId,players});
+  await apply(t1.members).expect(409);
+  await apply(t1.members.slice(0,11)).expect(rules.squadSize?200:409);
+ }
+});

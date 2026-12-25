@@ -169,9 +169,11 @@ function TournamentForm({old}:{old?:Tournament}){
  const last=step===steps.length-1;
  const validOvers=/^\d+$/.test(overs)&&Number(overs)>=1&&Number(overs)<=100;
  const [openedAt]=useState(()=>Date.now());
+ const validCapacity=(!maxCap||(/^\d+$/.test(maxCap)&&Number(maxCap)>=minimum&&Number(maxCap)<=maxTeams))&&/^\d+$/.test(squadSize)&&Number(squadSize)>=11&&Number(squadSize)<=15;
+ const validWindow=(!regStartDate||validSchedule({date:regStartDate}))&&(!deadline||!regStartDate||deadline>=regStartDate);
  const validDeadline=!deadline||validSchedule({date:deadline})&&new Date(deadline+'T23:59:59').getTime()>openedAt;
  const validDates=(!startDate||validSchedule({date:startDate}))&&(!endDate||validSchedule({date:endDate}))&&(!startDate||!endDate||endDate>=startDate);
- const canContinue=!!name.trim()&&validDates&&(locked||step<2||validOvers&&(step<3||(open?validDeadline&&(step===3||!!session):count>=minimum&&count<=maxTeams&&!pickFrom)));
+ const canContinue=!!name.trim()&&validDates&&(locked||step<2||validOvers&&(step<3||(open?validWindow&&validCapacity&&validDeadline&&(step===3||!!session):count>=minimum&&count<=maxTeams&&!pickFrom)));
 
  const submit=open?'Publish & open registration':old?'Save changes':'Create tournament';
  const defaultBowlerCap=Math.max(1,Math.ceil((Number(overs)||6)/5));
@@ -395,6 +397,8 @@ function TournamentForm({old}:{old?:Tournament}){
      <Chip label="Organizer approval" selected={replacementRule==='approval'} onPress={()=>setReplacementRule('approval')}/>
     </View>
    </View>
+   {!validCapacity&&<Body>Choose {minimum}–{maxTeams} teams and 11–15 players per squad.</Body>}
+   {!validWindow&&<Body>Check the opening date and deadline.</Body>}
    <Body muted>{validDeadline?`Closes at 11:59 pm (${timeZone}), or close manually.`:'Choose a valid date today or later.'}</Body>
    <Body muted>Points: Win 2 · Tie / No result 1 · Loss 0 · Ranked by NRR.</Body>
    <Body muted>Once published, the tournament becomes discoverable to all signed-in users.</Body>

@@ -6,6 +6,11 @@ import type {LiveListItem} from '../../../../shared/live-tournament/types.ts';
 export function createTournamentsRepository(client:SupabaseClient){
  const liveError=(error:{code?:string;message?:string}):never=>{if(['42P01','42883','PGRST202','PGRST205'].includes(error.code??''))throw new ApiError(503,'Live tournament database migration 0008 is required.');throw error};
  const liveRepo:LiveRepository={
+  async liveFeed(q,format,offset,limit){
+   const {data,error}=await client.rpc('pm_live_feed',{search_text:q,format_filter:format,page_offset:offset,page_size:limit});
+   if(error)throw error;
+   return data??[];
+  },
   async discover(offset){
    const {data,error}=await client.from('live_tournaments').select('id,tournament').eq('published',true).eq('tournament->>listed','true').order('created_at',{ascending:false}).order('id').range(offset,offset+24);
    if(error)liveError(error);

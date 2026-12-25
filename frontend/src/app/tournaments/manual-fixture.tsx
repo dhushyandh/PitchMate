@@ -38,25 +38,28 @@ export default function ManualFixtureScreen() {
   const [locked, setLocked] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  const matchedFixture = useMemo(() => {
-    if (!view || !teamAId || !teamBId || teamAId === teamBId) return null;
+  const [selectedLeg, setSelectedLeg] = useState('');
+  const legs = useMemo(() => {
+    if (!view || !teamAId || !teamBId || teamAId === teamBId) return [];
     return (
-      view.fixtures.find(
+      view.fixtures.filter(
         (f) =>
           f.teams[0] &&
           f.teams[1] &&
           ((f.teams[0].id === teamAId && f.teams[1].id === teamBId) ||
             (f.teams[0].id === teamBId && f.teams[1].id === teamAId))
-      ) ?? null
+      )
     );
   }, [view, teamAId, teamBId]);
 
+  const matchedFixture = legs.find(f => f.key === selectedLeg) ?? legs[0];
   const conflictMessage = useMemo(() => {
     if (!tournament || !view || !matchedFixture) return null;
     if (matchedFixture.status === 'completed' || matchedFixture.status === 'no-result') {
       return 'This fixture already has a finalized result.';
     }
-    if (!date.trim() || !time.trim()) return null;
+    if (matchedFixture.edit.locked) return 'Unlock the schedule in fixture details first.';
+    if (!date.trim() || !time.trim()) return 'Choose a date and start time.';
     if (!validSchedule({ date: date.trim(), time: time.trim() })) return 'Enter a valid date and time.';
     const start = hhmmToMinutes(time.trim());
     if (start === null) return 'Enter a valid start time.';
@@ -136,7 +139,10 @@ export default function ManualFixtureScreen() {
       await commit((state) => {
         const cur = state.tournaments.find((x) => x.id === tournament!.id);
         if (!cur) throw new Error('Tournament not found.');
+        if (JSON.stringify(cur) !== JSON.stringify(tournament) || JSON.stringify(state.matches.filter(m => m.config.id === matchedFixture.matchId)) !== JSON.stringify(matchedFixture.match ? [matchedFixture.match] : []))
+          throw new Error('Fixture changed. Refresh and select the teams again.');
         const next = updateFixture(cur, state.matches, matchedFixture.key, {
+          locked: locked ? true : undefined,
           date: date.trim() || undefined,
           time: time.trim() || undefined,
           ground: ground.trim() || undefined,
@@ -310,6 +316,9 @@ export default function ManualFixtureScreen() {
           <Body muted>No pending fixture exists between these two teams in the current format.</Body>
         )}
 
+        {legs.length > 1 && legs.map(leg => (
+          <Action key={leg.key} secondary={matchedFixture.key !== leg.key} label={leg.roundLabel + ' · ' + leg.key} onPress={() => setSelectedLeg(leg.key)} />
+        ))}
         {matchedFixture && (
           <Text style={{ fontSize: 12.5, fontWeight: '800', color: palette.accent }}>
             Stage: {matchedFixture.stage.toUpperCase()} · {matchedFixture.roundLabel} · {matchedFixture.key}

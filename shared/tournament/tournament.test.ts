@@ -216,3 +216,13 @@ test('every format progresses through real scoring, including all 63 matches in 
   if(format!=='league'&&format!=='double-round-robin')assert.equal(final.champion.id,final.fixtures.at(-1)?.winnerId);
  }
 });
+
+test('manual schedule locks survive reload and require a separate unlock',()=>{
+ const cup=fixture(),key=generateFixtures(cup)[0].key;
+ assert.throws(()=>updateFixture(cup,[],key,{locked:true}),/date and time/);
+ const saved=updateFixture(cup,[],key,{date:'2027-02-02',time:'09:00',locked:true});
+ const loaded=JSON.parse(JSON.stringify(saved));
+ assert.throws(()=>updateFixture(loaded,[],key,{time:'10:00',locked:undefined}),/Unlock/);
+ const unlocked=updateFixture(loaded,[],key,{locked:undefined});
+ assert.equal(updateFixture(unlocked,[],key,{time:'10:00'}).edits[key].time,'10:00');
+});
