@@ -8,7 +8,6 @@ import {
   FixtureFilters,
   TournamentAction,
   TournamentBanner,
-  TournamentTabs,
 } from '../../components/TournamentLayout';
 import { api, useCloud } from '../../lib/cloud';
 import { livePath, useLiveResource } from '../../lib/live-tournament';
@@ -75,7 +74,7 @@ function Detail({ id, token }: { id: string; token: string }) {
     d = resource.value,
     { notify } = useFeedback(),
     studio = useShareStudio();
-  const [tab, setTab] = useState<'Fixtures' | 'Table' | 'Leaders'>('Fixtures'),
+  const [tab, setTab] = useState<'Overview' | 'Fixtures' | 'Table' | 'Teams' | 'Leaders' | 'More'>('Overview'),
     [filter, setFilter] = useState<'All' | 'My fixtures' | 'Live' | 'Results' | 'Playoffs'>('All'),
     [stat, setStat] = useState<'Runs' | 'Wickets'>('Runs'),
     [confirm, setConfirm] = useState(false),
@@ -152,7 +151,9 @@ function Detail({ id, token }: { id: string; token: string }) {
     );
   const t = d.tournament;
   const tabs =
-    t.format === 'knockout' ? (['Fixtures', 'Leaders'] as const) : (['Fixtures', 'Table', 'Leaders'] as const);
+    t.format === 'knockout'
+      ? (['Overview', 'Fixtures', 'Teams', 'Leaders', 'More'] as const)
+      : (['Overview', 'Fixtures', 'Table', 'Teams', 'Leaders', 'More'] as const);
   const posters = () =>
     studio.openTournament({
       name: t.name,
@@ -231,7 +232,16 @@ function Detail({ id, token }: { id: string; token: string }) {
         </Card>
       )}
       {t.phase !== 'registration' && (
-        <TournamentTabs items={tabs} selected={tab} select={setTab} bracket={t.format === 'knockout'} />
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+          {tabs.map((item) => (
+            <Chip
+              key={item}
+              label={item === 'Fixtures' ? 'Matches' : item === 'Leaders' ? 'Stats' : item}
+              selected={tab === item}
+              onPress={() => setTab(item)}
+            />
+          ))}
+        </ScrollView>
       )}
     </View>
   );
@@ -254,6 +264,97 @@ function Detail({ id, token }: { id: string; token: string }) {
               Discover while this tournament is public.
             </Body>
             <Body muted>Review applications and close registration to generate fixtures.</Body>
+          </Card>
+        </ScrollView>
+      ) : tab === 'Overview' ? (
+        <ScrollView {...pull} contentContainerStyle={{ gap: 12, paddingBottom: 28 }}>
+          {header}
+          <Card style={{ gap: 8 }}>
+            <View style={s.between}>
+              <Heading>Competition progress</Heading>
+              <Text style={{ fontSize: 12, fontWeight: '800', color: palette.accent }}>
+                {d.completed}/{d.total} resolved
+              </Text>
+            </View>
+            <View style={{ height: 8, backgroundColor: palette.chipBg, borderRadius: 6, overflow: 'hidden' }}>
+              <View
+                style={{
+                  height: 8,
+                  width: `${Math.round((d.completed / Math.max(1, d.total)) * 100)}%`,
+                  backgroundColor: palette.accent,
+                }}
+              />
+            </View>
+            <Body muted>{t.teams.length} teams · {t.overs} overs · {d.public ? 'Public' : 'Hidden'}</Body>
+          </Card>
+          {d.fixtures.some((f) => f.status === 'live') && (
+            <Card style={{ gap: 8 }}>
+              <Heading>Live now</Heading>
+              {d.fixtures.filter((f) => f.status === 'live').slice(0, 4).map((f) => (
+                <Action
+                  key={f.key}
+                  secondary
+                  icon="radio-outline"
+                  label={`${f.teams[0]?.name ?? slotLabel(f.a)} vs ${f.teams[1]?.name ?? slotLabel(f.b)}`}
+                  onPress={() => router.push({ pathname: '/tournaments/online-fixture', params: { id, fixture: f.key } })}
+                />
+              ))}
+            </Card>
+          )}
+          {d.fixtures.some((f) => f.status === 'ready') && (
+            <Card style={{ gap: 8 }}>
+              <Heading>Up next</Heading>
+              {d.fixtures.filter((f) => f.status === 'ready').slice(0, 4).map((f) => (
+                <Action
+                  key={f.key}
+                  secondary
+                  label={`${f.roundLabel}: ${f.teams[0]?.name ?? slotLabel(f.a)} vs ${f.teams[1]?.name ?? slotLabel(f.b)}`}
+                  onPress={() => router.push({ pathname: '/tournaments/online-fixture', params: { id, fixture: f.key } })}
+                />
+              ))}
+            </Card>
+          )}
+          {d.role === 'owner' && (
+            <Action label="Open Management Hub" icon="grid-outline" onPress={() => setTab('More')} />
+          )}
+        </ScrollView>
+      ) : tab === 'Teams' ? (
+        <ScrollView {...pull} contentContainerStyle={{ gap: 10, paddingBottom: 28 }}>
+          {header}
+          {t.teams.length === 0 ? (
+            <Empty title="No teams yet" detail="Approve registrations to populate tournament teams." />
+          ) : (
+            t.teams.map((team) => (
+              <Card key={team.id} style={{ gap: 6 }}>
+                <View style={s.row}>
+                  <Badge team={team} size={42} />
+                  <View style={{ flex: 1 }}>
+                    <Heading>{team.name}</Heading>
+                    <Body muted>
+                      {team.players.length} players
+                      {team.captain ? ` · C: ${team.captain}` : ''}
+                      {team.keeper ? ` · WK: ${team.keeper}` : ''}
+                    </Body>
+                  </View>
+                </View>
+              </Card>
+            ))
+          )}
+        </ScrollView>
+      ) : tab === 'More' ? (
+        <ScrollView {...pull} contentContainerStyle={{ gap: 10, paddingBottom: 28 }}>
+          {header}
+          <Card style={{ gap: 9 }}>
+            <Heading>{d.role === 'owner' ? 'Management Hub' : 'Quick links'}</Heading>
+            {d.role === 'owner' && (
+              <>
+                <Action secondary icon="people-outline" label="Registrations & discipline" onPress={() => router.push({ pathname: '/tournaments/manage', params: { id } })} />
+                <Action secondary icon="megaphone-outline" label="Grounds, officials & updates" onPress={() => router.push({ pathname: '/tournaments/community', params: { id, name: t.name } })} />
+                <Action secondary icon="trophy-outline" label="Awards & honors" onPress={() => router.push({ pathname: '/tournaments/awards', params: { id } })} />
+              </>
+            )}
+            <Action secondary icon="image-outline" label="Shareable posters" onPress={posters} />
+            <Action secondary icon="radio-outline" label="Watch live matches" onPress={() => router.push({ pathname: '/live-matches', params: { tournamentId: id, name: t.name } })} />
           </Card>
         </ScrollView>
       ) : tab === 'Fixtures' ? (
