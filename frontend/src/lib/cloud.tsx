@@ -7,6 +7,7 @@ import {AppState,Platform} from 'react-native';
 import {createClient,processLock,type Session} from '@supabase/supabase-js';
 import * as SecureStore from 'expo-secure-store';
 import {signInWithNativeGoogle,signOutNativeGoogle} from './native-google';
+import {shouldClearPrivateCache} from '../../../shared/auth/capabilities';
 import type {MatchConfig,Event,ScoreState,Command} from '../../../shared/scoring-engine/index';
 
 const cloud=Constants.expoConfig?.extra?.cloud;
@@ -27,6 +28,7 @@ const Context=createContext<Cloud|null>(null);
 export function CloudProvider({children}:{children:ReactNode}){
  const [session,setSession]=useState<Session|null>(null);const [loading,setLoading]=useState(!!supabase);
  const viewer=useRef<Record<string,string>>({});
+ const prevUserId=useRef<string|null>(null);
  const [signingIn,setSigningIn]=useState(false);const signInLock=useRef(false);const exchange=useRef<{code:string;task:Promise<void>}|null>(null);
  useEffect(()=>{
   const client=supabase;
@@ -37,7 +39,14 @@ export function CloudProvider({children}:{children:ReactNode}){
     const {data:{subscription}}=client.auth.onAuthStateChange((_event,value)=>receive(value));
     return ()=>subscription.unsubscribe();
    },
-   setSession,
+   next=>{
+    const nextUserId=next?.user.id??null;
+    if(shouldClearPrivateCache(prevUserId.current,nextUserId)){
+     viewer.current={};
+    }
+    prevUserId.current=nextUserId;
+    setSession(next);
+   },
    ()=>setLoading(false)
   );
  },[]);

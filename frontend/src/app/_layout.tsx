@@ -12,6 +12,7 @@ import {PlusJakartaSans_600SemiBold} from '@expo-google-fonts/plus-jakarta-sans/
 import {PlusJakartaSans_800ExtraBold} from '@expo-google-fonts/plus-jakarta-sans/800ExtraBold';
 import * as SplashScreen from 'expo-splash-screen';
 import {CloudProvider} from '../lib/cloud';
+import {CapabilityProvider} from '../lib/capabilities';
 import {BackupProvider} from '../lib/backup';
 import {DataProvider} from '../lib/data';
 import {ThemeProvider,useTheme} from '../lib/theme';
@@ -43,6 +44,7 @@ function Application(){
   return (
     <View style={{flex:1}} onLayout={onRootLayout}>
       <CloudProvider>
+        <CapabilityProvider>
         <DataProvider>
           <RecoveryBoundary><ThemeProvider>
             <BackupProvider>
@@ -54,6 +56,7 @@ function Application(){
             </BackupProvider>
           </ThemeProvider></RecoveryBoundary>
         </DataProvider>
+        </CapabilityProvider>
       </CloudProvider>
       {!error && <SeamReveal/>}
     </View>
