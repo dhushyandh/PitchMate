@@ -217,16 +217,16 @@ test('live matches feed requires auth and returns only active discoverable match
   assert.ok(!serialized.includes('"events"'));
   assert.ok(!serialized.includes('e-ball-1'));
 
-  // Hiding tournament blocks spectator snapshot with 404
+  // Published tournaments cannot be made private (server-enforced public-only rule)
   const current = await request(app).get(`/api/v1/live-tournaments/${tid}`).set(auth('owner'));
   assert.equal(current.status, 200);
   const hide = await request(app)
     .post(`/api/v1/live-tournaments/${tid}/visibility`)
     .set(auth('owner'))
     .send({ revision: current.body.revision, published: false });
-  assert.equal(hide.status, 200);
+  assert.equal(hide.status, 400);
   assert.equal(
     (await request(app).get(`/api/v1/live-matches/tournament/${tid}/${fkey}`).set(auth('viewer'))).status,
-    404
+    200
   );
 });

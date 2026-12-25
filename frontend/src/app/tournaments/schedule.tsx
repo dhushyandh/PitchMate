@@ -268,6 +268,12 @@ export default function TournamentSchedule() {
           </View>
         </View>
         <Action
+          label="Schedule match by team dropdown"
+          icon="swap-horizontal-outline"
+          secondary
+          onPress={() => router.push({ pathname: '/tournaments/manual-fixture', params: { id: tournament.id } })}
+        />
+        <Action
           label="Preview auto-schedule"
           icon="calendar-outline"
           disabled={!schedulable.length || !venues.length}

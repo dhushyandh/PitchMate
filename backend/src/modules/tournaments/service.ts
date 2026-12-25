@@ -150,7 +150,7 @@ export class LiveTournaments{
  // Only called after the V2 router validates manage_awards access.
  async awardLeaders(id:string){return getView(await this.bundle(id)).view.leaders}
  async read(id:string,user:string){return detail(await this.bundle(id),user)}
- async visibility(id:string,user:string,revision:number,published:boolean){const b=await this.bundle(id);this.owner(b,user);assert(b.meta.revision===revision,409,'Tournament changed. Refresh.');await this.change(b,undefined,true,undefined,published);return this.read(id,user)}
+ async visibility(id:string,user:string,revision:number,published:boolean){const b=await this.bundle(id);this.owner(b,user);if(!published)throw new ApiError(400,'Published tournaments cannot be made private.');assert(b.meta.revision===revision,409,'Tournament changed. Refresh.');await this.change(b,undefined,true,undefined,true);return this.read(id,user)}
  async ensurePublic(id:string){const meta=await this.repo.meta(id);assert(meta?.published,404,'Tournament is not public');}
  async liveMatches(opts:{q?:string;tournamentId?:string;format?:string;offset:number;limit:number}):Promise<LiveMatchesPage>{
   if(opts.tournamentId){

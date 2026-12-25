@@ -45,8 +45,8 @@ test('public tournament publication is explicit, idempotent and read-only; priva
  assert.equal(r.status,200);assert.equal(r.body.name,t.name);assert.equal(r.body.fixtures.length,6);assert.ok(!JSON.stringify(r.body).includes('owner_id'));assert.ok(!JSON.stringify(r.body).includes('invite_hash'));assert.ok(!JSON.stringify(r.body).includes('"players"'));assert.equal(r.headers['cache-control'],'no-store');
  assert.equal((await request(app).get('/tournament/'+d.id)).status,200);assert.match((await request(app).get('/tournament/assets/tournament.js')).text,/textContent/);
  assert.equal((await request(app).post(base+'/'+d.id+'/visibility').set(auth('other')).send({revision:d.revision,published:false})).status,403);
- assert.equal((await request(app).post(base+'/'+d.id+'/visibility').set(auth()).send({revision:d.revision,published:false})).status,200);
- assert.equal((await request(app).get(p)).status,404);
+ assert.equal((await request(app).post(base+'/'+d.id+'/visibility').set(auth()).send({revision:d.revision,published:false})).status,400);
+ assert.equal((await request(app).get(p)).status,200);
 });
 test('single-use fixture invitations, owner controls, separate fixture permissions and CAS',async()=>{
  const {app}=memory(),d=await publish(app),[f,g]=d.fixtures;
@@ -185,7 +185,7 @@ test('discovery is anonymous, explicit and respects withdrawal of public access'
  const event=await request(app).post(base+'/open').set(auth()).send({name:'Summer league',ground:'Oval',format:'league-semis',overs:10}).expect(201);
  const listing=await request(app).get(directory).expect(200);
  assert.equal(listing.body.length,1);assert.equal(listing.body[0].id,event.body.id);
- await request(app).post(base+'/'+event.body.id+'/visibility').set(auth()).send({published:false,revision:0}).expect(200);
- assert.deepEqual((await request(app).get(directory).expect(200)).body,[]);
- await request(app).get(directory+'/'+event.body.id).expect(404);
+ await request(app).post(base+'/'+event.body.id+'/visibility').set(auth()).send({published:false,revision:0}).expect(400);
+ assert.equal((await request(app).get(directory).expect(200)).body.length,1);
+ await request(app).get(directory+'/'+event.body.id).expect(200);
 });
