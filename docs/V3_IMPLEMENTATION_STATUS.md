@@ -7,7 +7,7 @@ Base Commit: `4db2607`
 | --- | --- | --- | --- | --- |
 | 1 | Repository audit & V3 baseline docs | **Done** | None | Docs written; baseline tests green (68/68 shared, 64/64 backend + 1 skipped). |
 | 2 | Centralized account capability & connectivity layer | **Done** | Phase 1 | `shared/auth/capabilities.ts`, `frontend/src/lib/capabilities.tsx`, cache isolation in `cloud.tsx`, `CapabilityProvider` in `_layout.tsx`; 5/5 unit tests, FE/BE typecheck & lint passing. |
-| 3 | Unified navigation & route guards | Pending | Phase 2 | Hide irrelevant online actions for guests; protect direct links. |
+| 3 | Reconstruct Home & navigation with capabilities | **Done** | Phase 2 | `frontend/src/components/HomeCards.tsx` + reconstructed `(tabs)/index.tsx` using `useCapabilities()`; preserves floating pill navbar, zero duplicate Profile button, offline/online adapted Home. FE `typecheck` & `lint` passing; web export verified. |
 | 4 | Remove in-app browser cricket viewer/URL sharing | Pending | Phase 3 | Retain legal/support/account-deletion webpages. |
 | 5 | Unified local & online match creation UX | Pending | Phase 2–3 | Single clean flow obeying capabilities. |
 | 6 | Shared match sync & conflict recovery hardening | Pending | Phase 5 | Outbox replay & stale version guards. |

@@ -1,44 +1,329 @@
-import {CricketArt} from '../../components/CricketArt';
-import {View,Text,Pressable} from 'react-native';
+import { useCallback, useMemo, useRef } from 'react';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import {BrandLockup} from '../../components/Brand';
-import {SharedList} from '../../components/SharedList';
-import {router,useFocusEffect} from 'expo-router';
-import {useCallback,useMemo,useRef} from 'react';
-import {useCloud} from '../../lib/cloud';
-import {shouldShowWelcome} from '../../lib/preferences';
-import {derive} from '../../../../shared/scoring-engine/index';
-import {recentMatches} from '../../lib/recent';
-import {useData} from '../../lib/data';
-import {Action,Body,Card,Heading,IconButton,Loading,MatchCard,Screen,Title,s} from '../../components/ui';
-import {useTheme} from '../../lib/theme';
-export default function Home(){
- const {recoveryCount,data,ready,error}=useData();
- const {palette}=useTheme();
- const {session,loading}=useCloud();
- const offerShown=useRef(false);
- useFocusEffect(useCallback(()=>{
-  if(ready&&!loading&&!offerShown.current&&shouldShowWelcome(data.preferences,data,!!session)){
-   const timer=setTimeout(()=>{offerShown.current=true;router.push('/onboarding')},0);
-   return()=>clearTimeout(timer);
+import { derive } from '../../../../shared/scoring-engine/index';
+import { localPlayerCareer } from '../../../../shared/scoring-engine/analytics';
+import { BrandLockup } from '../../components/Brand';
+import { CricketArt } from '../../components/CricketArt';
+import { CompactScoreCard, HomeStatStrip } from '../../components/HomeCards';
+import { SharedList } from '../../components/SharedList';
+import { Action, Badge, Body, Card, Heading, Loading, Screen, Title, s } from '../../components/ui';
+import { useCapabilities } from '../../lib/capabilities';
+import { useCloud } from '../../lib/cloud';
+import { useData } from '../../lib/data';
+import { shouldShowWelcome } from '../../lib/preferences';
+import { recentMatches } from '../../lib/recent';
+import { useTheme } from '../../lib/theme';
+
+export default function Home() {
+  const { recoveryCount, data, ready, error } = useData();
+  const { palette, isDark } = useTheme();
+  const { session, loading } = useCloud();
+  const { state: accountState, can } = useCapabilities();
+  const offerShown = useRef(false);
+
+  const canJoinShared = can('shared_matches');
+  const canDiscover = can('tournament_discovery');
+  const canManageOnline = can('online_tournament_manage');
+  const showOfflineBadge = accountState === 'AUTHENTICATED_OFFLINE';
+
+  useFocusEffect(
+    useCallback(() => {
+      if (ready && !loading && !offerShown.current && shouldShowWelcome(data.preferences, data, !!session)) {
+        const timer = setTimeout(() => {
+          offerShown.current = true;
+          router.push('/onboarding');
+        }, 0);
+        return () => clearTimeout(timer);
+      }
+    }, [ready, loading, data, session])
+  );
+
+  const summaries = useMemo(
+    () => recentMatches(data.matches).map((match) => ({ match, state: derive(match) })),
+    [data.matches]
+  );
+
+  const trackedName = (session?.user.user_metadata?.full_name as string | undefined) || data.name;
+  const career = useMemo(
+    () => (trackedName ? localPlayerCareer(data.matches, trackedName, data.playerLinks) : null),
+    [data.matches, trackedName, data.playerLinks]
+  );
+
+  if (error) {
+    return (
+      <Screen>
+        <Title>Storage unavailable</Title>
+        <Body>{error}</Body>
+      </Screen>
+    );
   }
- },[ready,loading,data,session]));
- const summaries=useMemo(()=>recentMatches(data.matches).map(match=>({match,state:derive(match)})),[data.matches]);
- if(error)return <Screen><Title>Storage unavailable</Title><Body>{error}</Body></Screen>;
- if(!ready)return <Loading/>;
- const ongoing=summaries.filter(m=>m.state.phase!=='completed');
- const recent=summaries.filter(m=>m.state.phase==='completed').slice(0,3);
- return <Screen>
- {!recoveryCount&&data.backup.restoring&&!data.backup.enabled&&<Card><Heading>Cloud backup paused</Heading><Body>Sync was interrupted. Your local scorecards are available. Review them before reconnecting.</Body><Action secondary label="Review backup" onPress={()=>router.push('/backup')}/></Card>}
- {recoveryCount>0&&<Card><Heading>Backup paused for recovery</Heading><Body>{recoveryCount} saved {recoveryCount===1?'match is':'matches are'} unreadable. The original data is still on this device. You can keep scoring other matches. Do not clear storage.</Body></Card>}
- <View style={s.between}><BrandLockup/><IconButton label="Profile" icon="person-outline" onPress={()=>router.push('/(tabs)/profile')}/></View>
- <View style={{gap:5,marginTop:1}}><Body muted>{new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'})}</Body><Title>{data.name?'Hey, '+data.name+'!':'Ready to play?'}</Title>{!data.matches.length&&!data.sharedMatches.length&&<Body muted>Every ball. Every story.</Body>}</View>
- <View style={s.row}><View style={{flex:1}}><Action label="Create match" icon="add" onPress={()=>router.push('/create-match')}/></View><View style={{flex:1}}><Action label="Join match" icon="qr-code-outline" secondary onPress={()=>router.push('/join')}/></View></View>
- <Pressable accessibilityRole="button" accessibilityLabel="Tournaments" onPress={()=>router.push('/tournaments')}><Card style={{padding:14}}><View style={s.row}><CricketArt kind="ground" size={66}/><View style={{flex:1,gap:3}}><Heading>Tournaments</Heading><Body muted>{data.tournaments.length?'Fixtures, standings and results':'Create fixtures and track your local league'}</Body></View><Ionicons name="chevron-forward" size={20} color={palette.accent}/></View></Card></Pressable>
- <View style={s.between}><Heading>Live matches{ongoing.length?' ('+ongoing.length+')':''}</Heading><Pressable onPress={()=>router.push('/(tabs)/matches')}><Text style={{color:palette.accent,fontSize:13,fontWeight:'600'}}>See all</Text></Pressable></View>
- {ongoing.length?ongoing.slice(0,6).map(m=><MatchCard key={m.match.config.id} match={m.match} precomputedState={m.state}/>):<Card><Body muted>No matches in progress. Create or join one above.</Body></Card>}
- <SharedList compact/>
- <View style={s.between}><Heading>Recent matches</Heading><Pressable onPress={()=>router.push('/(tabs)/matches')}><Text style={{color:palette.accent,fontSize:13,fontWeight:'600'}}>See all</Text></Pressable></View>
- {recent.length?recent.map(m=><MatchCard key={m.match.config.id} match={m.match} precomputedState={m.state}/>):<Card style={{gap:10}}><View style={s.row}><View style={{width:38,height:38,borderRadius:19,backgroundColor:palette.chipBg,alignItems:'center',justifyContent:'center'}}><Ionicons name="time-outline" size={20} color={palette.accent}/></View><View style={{flex:1}}><Text style={[s.label,{color:palette.ink}]}>No completed matches yet</Text><Body muted>Finished scorecards will appear here.</Body></View></View></Card>}
- </Screen>;
+  if (!ready) return <Loading />;
+
+  const ongoing = summaries.filter((m) => m.state.phase !== 'completed');
+  const recent = summaries.filter((m) => m.state.phase === 'completed').slice(0, 3);
+  const resumeMatch = ongoing[0];
+  const dateLabel = new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+
+  return (
+    <Screen compact>
+      {/* Recovery notices when present */}
+      {!recoveryCount && data.backup.restoring && !data.backup.enabled && (
+        <Card>
+          <Heading>Cloud backup paused</Heading>
+          <Body>Sync was interrupted. Your local scorecards are safe. Review them before reconnecting.</Body>
+          <Action secondary label="Review backup" onPress={() => router.push('/backup')} />
+        </Card>
+      )}
+      {recoveryCount > 0 && (
+        <Card>
+          <Heading>Backup paused for recovery</Heading>
+          <Body>
+            {recoveryCount} saved {recoveryCount === 1 ? 'match is' : 'matches are'} unreadable. Your original data
+            stays on this device. Do not clear storage.
+          </Body>
+        </Card>
+      )}
+
+      {/* Header (Profile lives in the floating bottom bar — no duplicate button) */}
+      <View style={s.between}>
+        <BrandLockup />
+        {showOfflineBadge ? (
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 5,
+              paddingHorizontal: 10,
+              paddingVertical: 6,
+              borderRadius: 14,
+              backgroundColor: isDark ? '#3F3019' : '#FBF0D9',
+            }}
+          >
+            <Ionicons name="cloud-offline-outline" size={14} color={isDark ? '#F5C469' : '#B26A0E'} />
+            <Text style={{ fontSize: 11, fontWeight: '800', color: isDark ? '#F5C469' : '#B26A0E' }}>Offline</Text>
+          </View>
+        ) : (
+          <Text style={{ fontSize: 12, fontWeight: '700', color: palette.sub }}>{dateLabel}</Text>
+        )}
+      </View>
+
+      {/* Personalized Greeting */}
+      <View style={{ gap: 2 }}>
+        <Title>{data.name ? `Hey, ${data.name}!` : 'Ready to play?'}</Title>
+        <Text style={{ fontSize: 13, color: palette.sub, fontWeight: '600' }}>
+          {ongoing.length
+            ? `${ongoing.length} ${ongoing.length === 1 ? 'match' : 'matches'} waiting to resume`
+            : 'Every ball. Every story.'}
+        </Text>
+      </View>
+
+      {/* Primary Actions — strictly capability-driven (no disabled login spam for guests) */}
+      {canJoinShared ? (
+        <View style={s.row}>
+          <View style={{ flex: 1 }}>
+            <Action label="Start match" icon="add" onPress={() => router.push('/create-match')} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Action label="Join match" icon="qr-code-outline" secondary onPress={() => router.push('/join')} />
+          </View>
+        </View>
+      ) : (
+        <Action label="Start local match" icon="add" onPress={() => router.push('/create-match')} />
+      )}
+
+      {/* Priority: Resume Active Match */}
+      {resumeMatch && (
+        <View style={{ gap: 8 }}>
+          <View style={s.between}>
+            <Heading>{ongoing.length > 1 ? `Active matches (${ongoing.length})` : 'Resume match'}</Heading>
+            {ongoing.length > 1 && (
+              <Pressable onPress={() => router.push('/(tabs)/matches')}>
+                <Text style={{ color: palette.accent, fontSize: 12.5, fontWeight: '700' }}>See all</Text>
+              </Pressable>
+            )}
+          </View>
+          {ongoing.length === 1 ? (
+            <CompactScoreCard match={resumeMatch.match} state={resumeMatch.state} />
+          ) : (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: 10, paddingRight: 4 }}
+            >
+              {ongoing.slice(0, 6).map((m) => (
+                <CompactScoreCard key={m.match.config.id} match={m.match} state={m.state} horizontal />
+              ))}
+            </ScrollView>
+          )}
+        </View>
+      )}
+
+      {/* Online Shared Matches (hidden automatically for guests & offline authenticated users) */}
+      {canJoinShared && <SharedList compact />}
+
+      {/* Competitions: online shows Discover + My competitions; offline/guest shows local Tournaments */}
+      {canDiscover && canManageOnline ? (
+        <View style={{ flexDirection: 'row', gap: 9 }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Discover tournaments"
+            onPress={() => router.push('/tournaments/discover')}
+            style={({ pressed }) => ({
+              flex: 1,
+              backgroundColor: palette.card,
+              borderColor: palette.cardBorder,
+              borderWidth: 1,
+              borderRadius: 20,
+              padding: 13,
+              gap: 6,
+              opacity: pressed ? 0.8 : 1,
+            })}
+          >
+            <Ionicons name="compass-outline" size={22} color={palette.accent} />
+            <Text style={{ fontSize: 13.5, fontWeight: '800', color: palette.ink }}>Discover</Text>
+            <Text style={{ fontSize: 11.5, color: palette.sub }} numberOfLines={1}>
+              Public tournaments
+            </Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="My competitions"
+            onPress={() => router.push('/tournaments')}
+            style={({ pressed }) => ({
+              flex: 1,
+              backgroundColor: palette.card,
+              borderColor: palette.cardBorder,
+              borderWidth: 1,
+              borderRadius: 20,
+              padding: 13,
+              gap: 6,
+              opacity: pressed ? 0.8 : 1,
+            })}
+          >
+            <Ionicons name="trophy-outline" size={22} color={palette.accent} />
+            <Text style={{ fontSize: 13.5, fontWeight: '800', color: palette.ink }}>My competitions</Text>
+            <Text style={{ fontSize: 11.5, color: palette.sub }} numberOfLines={1}>
+              {data.tournaments.length} saved
+            </Text>
+          </Pressable>
+        </View>
+      ) : (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Tournaments"
+          onPress={() => router.push('/tournaments')}
+        >
+          <Card style={{ padding: 12 }}>
+            <View style={s.row}>
+              <CricketArt kind="ground" size={56} />
+              <View style={{ flex: 1, gap: 2 }}>
+                <Heading>Local tournaments</Heading>
+                <Body muted>
+                  {data.tournaments.length
+                    ? `${data.tournaments.length} saved on device`
+                    : 'Fixtures, standings & awards offline'}
+                </Body>
+              </View>
+              <Ionicons name="chevron-forward" size={19} color={palette.accent} />
+            </View>
+          </Card>
+        </Pressable>
+      )}
+
+      {/* Compact Personal Stats (strictly real local data) */}
+      {career && career.matches > 0 && (
+        <View style={{ gap: 7 }}>
+          <View style={s.between}>
+            <Heading>Your stats</Heading>
+            <Pressable onPress={() => router.push('/(tabs)/profile')}>
+              <Text style={{ color: palette.accent, fontSize: 12.5, fontWeight: '700' }}>Profile</Text>
+            </Pressable>
+          </View>
+          <HomeStatStrip
+            matches={career.matches}
+            runs={career.runs}
+            wickets={career.wickets}
+            wins={career.wins}
+          />
+        </View>
+      )}
+
+      {/* Locally Created Teams (compact horizontal strip) */}
+      {data.teams.length > 0 && (
+        <View style={{ gap: 7 }}>
+          <View style={s.between}>
+            <Heading>Your teams</Heading>
+            <Pressable onPress={() => router.push('/(tabs)/teams')}>
+              <Text style={{ color: palette.accent, fontSize: 12.5, fontWeight: '700' }}>Manage</Text>
+            </Pressable>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+            {data.teams.slice(0, 8).map((team) => (
+              <Pressable
+                key={team.id}
+                accessibilityRole="button"
+                accessibilityLabel={`Open team ${team.name}`}
+                onPress={() => router.push({ pathname: '/team-editor', params: { id: team.id } })}
+                style={({ pressed }) => ({
+                  width: 112,
+                  backgroundColor: palette.card,
+                  borderColor: palette.cardBorder,
+                  borderWidth: 1,
+                  borderRadius: 18,
+                  padding: 10,
+                  alignItems: 'center',
+                  gap: 6,
+                  opacity: pressed ? 0.8 : 1,
+                })}
+              >
+                <Badge team={team} size={36} />
+                <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '700', color: palette.ink }}>
+                  {team.name}
+                </Text>
+                <Text style={{ fontSize: 10.5, color: palette.sub }}>{team.players.length} players</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+      )}
+
+      {/* Recent Completed Matches */}
+      <View style={{ gap: 8 }}>
+        <View style={s.between}>
+          <Heading>Recent matches</Heading>
+          {recent.length > 0 && (
+            <Pressable onPress={() => router.push('/(tabs)/matches')}>
+              <Text style={{ color: palette.accent, fontSize: 12.5, fontWeight: '700' }}>See all</Text>
+            </Pressable>
+          )}
+        </View>
+        {recent.length ? (
+          recent.map((m) => <CompactScoreCard key={m.match.config.id} match={m.match} state={m.state} />)
+        ) : (
+          <Card style={{ padding: 14 }}>
+            <View style={s.row}>
+              <View
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: 18,
+                  backgroundColor: palette.accentSoft,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Ionicons name="clipboard-outline" size={19} color={palette.accent} />
+              </View>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={[s.label, { color: palette.ink }]}>No completed matches yet</Text>
+                <Body muted>Finished scorecards will appear here automatically.</Body>
+              </View>
+            </View>
+          </Card>
+        )}
+      </View>
+    </Screen>
+  );
 }
