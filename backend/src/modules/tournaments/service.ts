@@ -9,6 +9,7 @@ import {localMatchSchema,tournamentSchema} from '../backups/service.ts';
 import {append,derive,undo,type Match,type ScoreState,type Command,type Side,type Event} from '../../../../shared/scoring-engine/index.ts';
 import {slotLabel,createFixtureMatch,generateFixtures,hasDependentMatch,tournamentView,updateFixture,validateTournament,type FixtureEdit,type FixtureView,type Tournament} from '../../../../shared/tournament/index.ts';
 import {canonicalJson} from '../../../../shared/backup/types.ts';
+import {formatTeamSummary, isActiveSpectatorPhase, type LiveMatchCard, type LiveMatchesPage, type NativeSpectatorSnapshot} from '../../../../shared/cricket/spectator.ts';
 import type {FixtureInvite,LiveListItem,LiveMatch,LiveTournamentDetail,PublicTournament} from '../../../../shared/live-tournament/types.ts';
 
 export type LiveMeta={id:string;owner_id:string;source_id:string;tournament:Tournament;published:boolean;revision:number};
@@ -139,6 +140,67 @@ export class LiveTournaments{
  async read(id:string,user:string){return detail(await this.bundle(id),user)}
  async visibility(id:string,user:string,revision:number,published:boolean){const b=await this.bundle(id);this.owner(b,user);assert(b.meta.revision===revision,409,'Tournament changed. Refresh.');await this.change(b,undefined,true,undefined,published);return this.read(id,user)}
  async ensurePublic(id:string){const meta=await this.repo.meta(id);assert(meta?.published,404,'Tournament is not public');}
+ async liveMatches(opts:{q?:string;tournamentId?:string;format?:string;offset:number;limit:number}):Promise<LiveMatchesPage>{
+  if(opts.tournamentId){
+   const b=await this.bundle(opts.tournamentId);
+   assert(b.meta.published,404,'Tournament is not public');
+   const t=b.meta.tournament,{view}=getView(b,false),cards=this.extractLiveCards(b,view,opts.q,opts.format);
+   return {matches:cards.slice(opts.offset,opts.offset+opts.limit),tournaments:[{id:b.meta.id,name:t.name}],hasMore:cards.length>opts.offset+opts.limit,offset:opts.offset};
+  }
+  if(!this.repo.discover)throw new ApiError(503,'Discovery unavailable');
+  const listings=await this.repo.discover(0);
+  const tournaments:Array<{id:string;name:string}>=[];
+  const allCards:LiveMatchCard[]=[];
+  const bundles=await Promise.all(listings.slice(0,25).map(async item=>{try{return await this.repo.bundle(item.id)}catch{return null}}));
+  for(const b of bundles){
+   if(!b||!b.meta.published||(b.meta.tournament as Stored).archived||(b.meta.tournament as Stored).phase==='cancelled')continue;
+   tournaments.push({id:b.meta.id,name:b.meta.tournament.name});
+   const {view}=getView(b,false);
+   allCards.push(...this.extractLiveCards(b,view,opts.q,opts.format));
+  }
+  allCards.sort((a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt));
+  return {matches:allCards.slice(opts.offset,opts.offset+opts.limit),tournaments,hasMore:allCards.length>opts.offset+opts.limit,offset:opts.offset};
+ }
+ private extractLiveCards(b:LiveBundle,view:ReturnType<typeof tournamentView>,q?:string,format?:string):LiveMatchCard[]{
+  const t=b.meta.tournament,needle=(q??'').trim().toLowerCase(),fmt=(format??'').trim().toLowerCase();
+  const out:LiveMatchCard[]=[];
+  for(const f of view.fixtures){
+   if(!f.score||!isActiveSpectatorPhase(f.score.phase))continue;
+   if(fmt&&fmt!=='all'){
+    if(fmt==='short'&&t.overs>10)continue;
+    else if(fmt==='medium'&&(t.overs<=10||t.overs>20))continue;
+    else if(fmt==='long'&&t.overs<=20)continue;
+    else if(!['short','medium','long'].includes(fmt)&&t.format.toLowerCase()!==fmt)continue;
+   }
+   const nameA=f.teams[0]?.name??slotLabel(f.a),nameB=f.teams[1]?.name??slotLabel(f.b);
+   if(needle&&!nameA.toLowerCase().includes(needle)&&!nameB.toLowerCase().includes(needle)&&!t.name.toLowerCase().includes(needle)&&!f.roundLabel.toLowerCase().includes(needle))continue;
+   out.push({matchId:f.matchId,source:'tournament',tournamentId:b.meta.id,tournamentName:t.name,fixtureKey:f.key,round:f.roundLabel,format:t.format,overs:t.overs,ground:f.edit.ground||t.ground,phase:f.score.phase,teams:[formatTeamSummary(nameA,f.score,0),formatTeamSummary(nameB,f.score,1)],result:f.score.result,updatedAt:f.score.innings.at(-1)?.history.at(-1)?.label?new Date().toISOString():t.createdAt});
+  }
+  return out;
+ }
+ async publicMatch(id:string,key:string):Promise<NativeSpectatorSnapshot>{
+  const [meta,slot]=await Promise.all([this.repo.meta(id),this.repo.slot(id,key)]);
+  assert(meta?.published&&slot?.match,404,'Match is not publicly available');
+  const t=meta.tournament,scorecard=derive(slot.match),cfg=slot.match.config;
+  const f=generateFixtures(t).find(x=>x.key===key);
+  const edit=t.edits[key];
+  return {
+   matchId:cfg.id,
+   source:'tournament',
+   tournamentId:meta.id,
+   tournamentName:t.name,
+   fixtureKey:key,
+   round:f?.roundLabel??key,
+   format:t.format,
+   teams:[{name:cfg.teams[0].name,players:[...cfg.teams[0].players]},{name:cfg.teams[1].name,players:[...cfg.teams[1].players]}],
+   overs:cfg.overs,
+   ground:edit?.ground||cfg.ground||t.ground,
+   scorecard,
+   version:slot.version,
+   verified:false,
+   updatedAt:new Date().toISOString(),
+  };
+ }
  async public(id:string):Promise<PublicTournament>{
   const b=await this.bundle(id);assert(b.meta.published,404,'Tournament is not public');const t=b.meta.tournament,{view}=getView(b);
   return {phase:view.finished?'completed':t.phase??'live',name:t.name,format:t.format,overs:t.overs,squadCount:(t as Stored).applications?.filter(e=>e.status==='approved').length??t.teams.length,completed:view.completed,total:view.total,finished:view.finished,champion:view.champion?.name,

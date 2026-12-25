@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Action, Back, Body, Card, Chip, Empty, ErrorBanner, Heading, Screen } from '../../components/ui';
 import { api, useCloud } from '../../lib/cloud';
 import { useClubTeams } from '../../lib/cricket';
-import { livePath, spectatorLink, useLiveResource } from '../../lib/live-tournament';
+import { livePath, useLiveResource } from '../../lib/live-tournament';
 import { formatLabel } from '../../../../shared/tournament/index';
 import type { Listing } from '../../../../shared/live-tournament/types';
 import type { ClubTeamDetail } from '../../../../shared/cricket/types';
@@ -108,8 +108,8 @@ function Page({ offset, move, token }: { offset: number; move: (n: number) => vo
           </Body>
           <Action
             secondary
-            label="Watch scores and standings"
-            onPress={() => void Linking.openURL(spectatorLink(t.id))}
+            label="Watch live matches"
+            onPress={() => router.push({ pathname: '/live-matches', params: { tournamentId: t.id, name: t.name } })}
           />
           {t.phase === 'registration' && (
             <Action

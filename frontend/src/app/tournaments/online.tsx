@@ -1,7 +1,7 @@
 import {Bracket,CompetitionInsights} from '../../components/CompetitionInsights';
 import { usePull } from '../../components/Refresh';
 import { useMemo, useRef, useState } from 'react';
-import { FlatList, Linking, Platform, Share, Text, View, ScrollView } from 'react-native';
+import { FlatList, Platform, Share, Text, View, ScrollView } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {
@@ -11,7 +11,7 @@ import {
   TournamentTabs,
 } from '../../components/TournamentLayout';
 import { api, useCloud } from '../../lib/cloud';
-import { livePath, spectatorLink, useLiveResource } from '../../lib/live-tournament';
+import { livePath, useLiveResource } from '../../lib/live-tournament';
 import { groupStandings, slotLabel } from '../../../../shared/tournament/index';
 import { oversText } from '../../../../shared/scoring-engine/index';
 import type { LiveFixture, LiveTournamentDetail } from '../../../../shared/live-tournament/types';
@@ -131,13 +131,13 @@ function Detail({ id, token }: { id: string; token: string }) {
   }
   async function share() {
     try {
-      const url = spectatorLink(id);
+      const msg = `${d?.tournament.name ?? 'PitchMate tournament'}\nOpen PitchMate → Discover → search "${d?.tournament.name ?? ''}" to follow live scores and standings.`;
       if (Platform.OS === 'web' && navigator.clipboard) {
-        await navigator.clipboard.writeText(url);
-        notify({ title: 'Public link copied', tone: 'success' });
-      } else await Share.share({ message: d?.tournament.name + ' · Follow the live tournament\n' + url });
+        await navigator.clipboard.writeText(msg);
+        notify({ title: 'Tournament details copied', tone: 'success' });
+      } else await Share.share({ message: msg });
     } catch (e) {
-      notify({ title: 'Could not share link', detail: String(e), tone: 'error' });
+      notify({ title: 'Could not share tournament', detail: String(e), tone: 'error' });
     }
   }
   if (!d)
@@ -201,9 +201,7 @@ function Detail({ id, token }: { id: string; token: string }) {
             label="Watch live"
             selected={false}
             onPress={() =>
-              void Linking.openURL(spectatorLink(id)).catch((e) =>
-                notify({ title: 'Could not open link', detail: String(e), tone: 'error' })
-              )
+              router.push({ pathname: '/live-matches', params: { tournamentId: id, name: d.tournament.name } })
             }
           />
         )}

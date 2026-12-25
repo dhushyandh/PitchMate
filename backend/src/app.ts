@@ -27,6 +27,7 @@ import {createTournamentV2Router} from './modules/tournaments/v2-routes.ts';
 import type {TournamentV2Repository} from './modules/tournaments/v2-repository.ts';
 import {createBackupsRouter} from './modules/backups/routes.ts';
 import {createSpectatorsRouter} from './modules/spectators/routes.ts';
+import {createLiveMatchesRouter} from './modules/spectators/live-routes.ts';
 
 import {createAccountRouter} from './modules/account/routes.ts';
 import type {AccountRepository} from './modules/account/repository.ts';
@@ -159,6 +160,7 @@ export function buildApp(options?: Options,runtime:RuntimeOptions={}) {
   // Domain modules
   app.use('/api/v1/account',createAccountRouter(deps?.accountRepo??null));
   app.use('/api/v1/backups', createBackupsRouter(backup));
+  app.use('/api/v1/live-matches', createLiveMatchesRouter(live, appCache, realtimeBus));
   app.use('/api/v1/live-tournaments', createTournamentsRouter(live, invitesLimiter, appCache, realtimeBus));
   app.use('/api/v1/tournaments', createTournamentV2Router(deps?.tournamentV2Repo ?? null, live));
   app.use('/api/v1/cricket', createPlayersRouter(cricket));

@@ -2,10 +2,9 @@ import {useOnPull} from '../components/Refresh';
 import {useCallback,useRef,useState} from 'react';
 import {AppState} from 'react-native';
 import {useFocusEffect} from 'expo-router';
-import {api,ApiHttpError,apiURL} from './cloud';
+import {api,ApiHttpError} from './cloud';
 export const livePath=(id:string)=>'/live-tournaments/'+encodeURIComponent(id);
 export const fixturePath=(id:string,fixture:string)=>livePath(id)+'/fixtures/'+encodeURIComponent(fixture);
-export const spectatorLink=(id:string)=>apiURL+'/tournament/'+encodeURIComponent(id);
 // Only focused foreground screens poll. A mutation invalidates any in-flight read.
 export function useLiveResource<T>(path:string,token:string,interval=8000,equal?:(a:T,b:T)=>boolean){
  const [value,setValue]=useState<T|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true);

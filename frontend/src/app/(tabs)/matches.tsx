@@ -82,13 +82,21 @@ export default function Matches() {
 
             {/* Primary actions adapted cleanly to account capabilities */}
             {canShared ? (
-              <View style={s.row}>
-                <View style={{ flex: 1 }}>
-                  <Action label="Create match" icon="add" onPress={() => router.push('/create-match')} />
+              <View style={{ gap: 8 }}>
+                <View style={s.row}>
+                  <View style={{ flex: 1 }}>
+                    <Action label="Create match" icon="add" onPress={() => router.push('/create-match')} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Action label="Join match" icon="qr-code-outline" secondary onPress={() => router.push('/join')} />
+                  </View>
                 </View>
-                <View style={{ flex: 1 }}>
-                  <Action label="Join match" icon="qr-code-outline" secondary onPress={() => router.push('/join')} />
-                </View>
+                <Action
+                  label="Watch live matches"
+                  icon="radio-outline"
+                  secondary
+                  onPress={() => router.push('/live-matches')}
+                />
               </View>
             ) : (
               <Action label="Create local match" icon="add" onPress={() => router.push('/create-match')} />

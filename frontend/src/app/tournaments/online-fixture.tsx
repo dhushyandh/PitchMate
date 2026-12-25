@@ -3,7 +3,7 @@ import {Share,Text,View,Platform} from 'react-native';
 import {router,useLocalSearchParams} from 'expo-router';
 import QRCode from 'react-native-qrcode-svg';
 import {api,useCloud} from '../../lib/cloud';
-import {fixturePath,livePath,spectatorLink,useLiveResource} from '../../lib/live-tournament';
+import {fixturePath,livePath,useLiveResource} from '../../lib/live-tournament';
 import type {FixtureInvite,LiveFixture,LiveTournamentDetail,LiveMatch} from '../../../../shared/live-tournament/types';
 import type {Side} from '../../../../shared/scoring-engine/index';
 import {Action,Back,Badge,Body,Card,Chip,Field,Heading,Loading,Screen,colors,s} from '../../components/ui';
@@ -34,7 +34,7 @@ function FixtureForm({d,f,token,error,apply,refresh}:{d:LiveTournamentDetail;f:L
  const playing=owner&&(!d.tournament.phase||d.tournament.phase==='live');
  const canInvite=owner&&d.tournament.phase!=='cancelled'&&['ready','live','waiting'].includes(f.status);
  return <Screen><Back title={f.roundLabel+' · '+f.key}/><Card><Text style={{fontSize:13,fontWeight:'800',color:palette.accent}}>{d.tournament.name}</Text><View style={{flexDirection:'row',gap:9,alignItems:'center'}}>{f.teams.map((team,n)=><View key={n} style={{flex:1,alignItems:'center',gap:8}}>{team&&<Badge team={team} size={58}/>}<Text style={{fontWeight:'800',color:palette.ink,textAlign:'center'}}>{team?.name??'To be decided'}</Text></View>)}</View><Body muted>{f.canScore?'You have scoring access':f.assigned?'A different scorer is assigned':'Organizer controls scoring'}</Body>{f.score?.result&&<Heading>{f.score.result}</Heading>}{!!error&&<Body muted>Connection unavailable · updates paused</Body>}</Card>
- {d.public&&<Action secondary label="Share match with viewers" onPress={()=>void Share.share({message:spectatorLink(d.id)+'#match-'+f.key}).catch(()=>notify({title:'Could not share link',tone:'error'}))}/>}
+ {d.public&&f.started&&<Action secondary label="Watch live in app" icon="radio-outline" onPress={()=>router.push({pathname:'/live-match',params:{tournamentId:d.id,fixtureKey:f.key}})}/>}
  {f.started&&(owner||f.canScore)&&<Action label={f.canScore&&f.status!=='completed'?'Continue scoring':'View scorecard'} icon="clipboard-outline" onPress={open}/>}
  {!f.started&&f.status==='ready'&&f.canScore&&<Card>{d.tournament.rules&&<PlayingXI teams={f.teams} value={lineups} onChange={setLineups}/>}<Heading>Who bats first?</Heading>{([0,1] as const).map(n=><Chip key={n} label={f.teams[n]?.name??'Team '+(n+1)} selected={batting===n} onPress={()=>setBatting(n)}/>)}<Action label="Start scoring" icon="play-outline" disabled={busy||!!error} onPress={()=>void action<LiveMatch>('/start',{version:f.version,battingFirst:batting,lineups},open)}/></Card>}
  {owner&&<Card><Heading>Scoring permissions</Heading><Body muted>One authenticated scorer per fixture. The organizer scores by default. A new accepted invitation replaces the previous scorer; revoke to take control back.</Body>{canInvite&&<Action label={invite?'Generate replacement code':'Invite fixture scorer'} icon="qr-code-outline" disabled={busy||!!error} onPress={()=>void action<FixtureInvite>('/invite',undefined,value=>{setInvite(value);void refresh()})}/>}
