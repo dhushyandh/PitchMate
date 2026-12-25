@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -7,6 +7,7 @@ import { useCapabilities } from '../../lib/capabilities';
 import { api, useCloud } from '../../lib/cloud';
 import { useClubTeams } from '../../lib/cricket';
 import { livePath, useLiveResource } from '../../lib/live-tournament';
+import { pushNotification } from '../../lib/notifications';
 import { formatLabel } from '../../../../shared/tournament/index';
 import type { Listing, LiveListItem } from '../../../../shared/live-tournament/types';
 import type { ClubTeamDetail } from '../../../../shared/cricket/types';
@@ -339,6 +340,21 @@ function Entry({ token, id }: { token: string; id: string }) {
   const [ids, select] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+
+  // Sync registration status updates into persistent, deduplicated in-app notifications.
+  useEffect(() => {
+    for (const x of entries.value ?? []) {
+      if (x.status === 'pending') continue;
+      const label = x.status.replace('-', ' ');
+      void pushNotification({
+        id: `reg-status:${id}:${x.teamId || x.team}:${x.status}:v${x.snapshotVersion ?? 1}`,
+        category: 'registration',
+        title: `${x.team} — ${label}`,
+        body: x.reason || `Your tournament registration is now ${label}.`,
+        route: '/tournaments/discover',
+      });
+    }
+  }, [entries.value, id]);
 
   const badgeColors = (status: string) => {
     if (status === 'approved') return { bg: isDark ? '#1A3A28' : '#E7F6EC', fg: isDark ? '#7CE0A3' : '#1E824C' };

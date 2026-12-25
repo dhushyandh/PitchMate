@@ -51,15 +51,19 @@ export const controlSchema=z.discriminatedUnion('kind',[
 export const applySchema=z.object({team:clubIdSchema,players:z.array(idSchema).min(11).max(15)}).strict();
 export const withdrawSchema=z.object({team:clubIdSchema}).strict();
 export type EntryStatus='pending'|'approved'|'rejected'|'changes-requested'|'waitlisted'|'withdrawn'|'disqualified';
+export type StatusNotification={id:string;userId:string;teamId:string;category:'registration'|'discipline';title:string;body:string;createdAt:string};
 type Entry={owner:string;ids:string[];team:Team;status:EntryStatus;reason?:string;snapshotVersion?:number;submittedAt?:string;updatedAt?:string};
-export type Stored=Tournament&{listed?:boolean;applications?:Entry[];applicationHistory?:Entry[]};
+export type Stored=Tournament&{listed?:boolean;maxTeams?:number;suspendedPlayerIds?:string[];applications?:Entry[];applicationHistory?:Entry[];statusNotifications?:StatusNotification[]};
 export function check(condition:unknown,message:string):asserts condition{
  if(!condition)throw new ApiError(409,message);
 }
-export async function snapshot(cricket:Pick<Cricket,'team'>,user:string,teamId:string,ids:string[],snapshotVersion=1):Promise<Entry>{
+export async function snapshot(cricket:Pick<Cricket,'team'>,user:string,teamId:string,ids:string[],snapshotVersion=1,suspendedPlayerIds?:string[]):Promise<Entry>{
  const club=await cricket.team(user,teamId);
  if(!club.isOwner||!club.members)throw new ApiError(403,'Only the registered team owner can enter a squad.');
  check(ids.length>=11&&ids.length<=15&&new Set(ids).size===ids.length,'Choose 11–15 distinct members.');
+ if(suspendedPlayerIds?.length){
+  check(!ids.some(id=>suspendedPlayerIds.includes(id)),'A selected player is currently suspended and ineligible.');
+ }
  const roster=new Map(club.members.map(m=>[m.id,m.scoreName]));
  const players=ids.map(id=>{const name=roster.get(id);check(name,'Membership changed. Resubmit the squad.');return name});
  const roles=Object.fromEntries(Object.entries(club.roles??{}).filter(([name])=>players.includes(name)));
@@ -69,7 +73,8 @@ export async function snapshot(cricket:Pick<Cricket,'team'>,user:string,teamId:s
  return {owner:user,ids,team:{id:club.id,name:club.name,players,captain:club.captain,keeper:club.keeper,roles},status:'pending',snapshotVersion,submittedAt:ts,updatedAt:ts};
 }
 export function visibleTournament(t:Stored,owner:boolean){
- const {applications,applicationHistory,history,...base}=t;
+ const {applications,applicationHistory,history,statusNotifications,...base}=t;
+ void statusNotifications;
  return owner?{...base,history,entries:applications?.map(({team,status,reason,snapshotVersion})=>({team,status,reason,snapshotVersion})),applicationHistory:applicationHistory?.map(({team,status,reason,snapshotVersion})=>({team,status,reason,snapshotVersion}))}:base;
 }
 export async function transition(t:Stored,view:TournamentView,p:z.infer<typeof controlSchema>,cricket?:Pick<Cricket,'team'>):Promise<Stored>{
@@ -85,10 +90,11 @@ export async function transition(t:Stored,view:TournamentView,p:z.infer<typeof c
   const ts=new Date().toISOString();
   if(p.kind==='approve'){
    check((entry.status==='pending'||entry.status==='waitlisted')&&cricket,'Application already reviewed.');
-   const current=await snapshot(cricket,entry.owner,p.team,entry.ids,entry.snapshotVersion??1);
+   const current=await snapshot(cricket,entry.owner,p.team,entry.ids,entry.snapshotVersion??1,t.suspendedPlayerIds);
    check(JSON.stringify(current.team.players)===JSON.stringify(entry.team.players)&&current.team.name===entry.team.name,'Squad changed. Request a new application.');
    const approved=entries.filter(e=>e.status==='approved');
-   check(approved.length<getFormatLimit(t.format).maxTeams,'Tournament is full.');
+   const cap=Math.min(t.maxTeams??getFormatLimit(t.format).maxTeams,getFormatLimit(t.format).maxTeams);
+   check(approved.length<cap,'Tournament is full.');
    check(!approved.some(e=>e.ids.some(id=>entry.ids.includes(id))),'A member already represents another team.');
    check(!approved.some(e=>e.team.name.toLowerCase()===entry.team.name.toLowerCase()),'A team with this name already qualified.');
    next.applications=entries.map(e=>e===entry?{...current,status:'approved',updatedAt:ts}:e);
@@ -97,6 +103,17 @@ export async function transition(t:Stored,view:TournamentView,p:z.infer<typeof c
   }else if(p.kind==='waitlist'){
    next.applications=entries.map(e=>e===entry?{...e,status:'waitlisted',reason:p.reason??'Added to waitlist',updatedAt:ts}:e);
   }else next.applications=entries.map(e=>e===entry?{...e,status:'rejected',reason:p.reason,updatedAt:ts}:e);
+  const label=p.kind==='approve'?'approved':p.kind==='request-changes'?'changes requested':p.kind==='waitlist'?'waitlisted':'rejected';
+  const note:StatusNotification={
+   id:`reg:${t.id}:${entry.team.id}:${p.kind}:${entry.snapshotVersion??1}:${ts}`,
+   userId:entry.owner,
+   teamId:entry.team.id,
+   category:'registration',
+   title:`${entry.team.name} — ${label}`,
+   body:('reason' in p&&p.reason)?`${t.name}: ${p.reason}`:`Your registration for ${t.name} is now ${label}.`,
+   createdAt:ts,
+  };
+  next.statusNotifications=[note,...(t.statusNotifications??[])].slice(0,200);
  }else if(p.kind==='close'){
   check(phase==='registration','Already closed.');
   check(!t.applications?.some(e=>e.status==='pending'),'Review pending teams first.');

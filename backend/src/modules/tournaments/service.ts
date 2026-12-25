@@ -101,7 +101,9 @@ export class LiveTournaments{
   const editable=!prior||['changes-requested','rejected','withdrawn'].includes(prior.status);
   check(editable,'Already registered or pending.');
   const nextVersion=(prior?.snapshotVersion??0)+1;
-  const entry=await snapshot(this.cricket,user,p.team,p.players,nextVersion);
+  const entry=await snapshot(this.cricket,user,p.team,p.players,nextVersion,t.suspendedPlayerIds);
+  const approved=entries.filter(e=>e.status==='approved'&&e!==prior);
+  check(!approved.some(e=>e.ids.some(id=>entry.ids.includes(id))),'A selected player already represents another approved team in this tournament.');
   check(prior||entries.length<64,'Application limit reached.');
   const next:Stored={...t,applications:[...entries.filter(e=>e!==prior),entry]};
   await this.change(b,undefined,true,next);
