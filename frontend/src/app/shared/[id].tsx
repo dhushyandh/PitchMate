@@ -18,13 +18,23 @@ import type {Session} from '@supabase/supabase-js';
 import type {Command} from '../../../../shared/scoring-engine/index';
 type PendingUpdate={path:'/events'|'/undo';body:Record<string,unknown>;command?:Command};
 export default function SharedMatch(){
- const {id}=useLocalSearchParams<{id:string}>();const {session,loading}=useCloud();
+ const params=useLocalSearchParams<{id:string;invitePin?:string;inviteToken?:string;inviteExpiresAt?:string;inviteKind?:string}>();
+ const {session,loading}=useCloud();
  if(loading)return <Loading/>;
  if(!session)return <Screen><Back title="Shared match"/><Body>Sign in from Profile to manage your shared match.</Body></Screen>;
- return <AccountMatch key={session.user.id+':'+id} id={id} session={session}/>;
+ const initialInvite=params.invitePin&&params.inviteToken&&params.inviteExpiresAt?{
+  matchId:params.id,
+  kind:(params.inviteKind==='viewer'?'viewer':'representative') as 'representative'|'viewer',
+  pin:params.invitePin,
+  token:params.inviteToken,
+  expiresAt:params.inviteExpiresAt,
+  version:0,
+  link:'',
+ }:null;
+ return <AccountMatch key={session.user.id+':'+params.id} id={params.id} session={session} initialInvite={initialInvite}/>;
 }
-function AccountMatch({id,session}:{id:string;session:Session}){
- const {notify}=useFeedback();const {data}=useData();const {palette,isDark}=useTheme();const [snap,setSnap]=useState<SharedSnapshot|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[showInvite,setShowInvite]=useState(false),[invite,setInvite]=useState<Invitation|null>(null);const current=useRef<SharedSnapshot|null>(null);const writeLock=useRef(false),readLock=useRef(false);
+function AccountMatch({id,session,initialInvite}:{id:string;session:Session;initialInvite:Invitation|null}){
+ const {notify}=useFeedback();const {data}=useData();const {palette,isDark}=useTheme();const [snap,setSnap]=useState<SharedSnapshot|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[showInvite,setShowInvite]=useState(!!initialInvite),[invite,setInvite]=useState<Invitation|null>(initialInvite);const current=useRef<SharedSnapshot|null>(null);const writeLock=useRef(false),readLock=useRef(false);
  const [sheetY]=useState(()=>new Animated.Value(0));
  const closeInvite=useCallback(()=>{
   Animated.timing(sheetY,{toValue:520,duration:180,useNativeDriver:true}).start(()=>{setShowInvite(false);sheetY.setValue(0)});

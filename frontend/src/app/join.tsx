@@ -53,7 +53,17 @@ function JoinForm({params}:{params:{matchId?:string;kind?:string;credential?:str
   const timer=setTimeout(()=>void joinWith(paramMatchId,targetKind,paramCredential),0);
   return()=>clearTimeout(timer);
  },[configured,paramMatchId,paramKind,paramCredential,session,joinWith]);
- async function camera(){if(!permission?.granted){const p=await requestPermission();if(!p.granted){setError('Camera permission is needed to scan QR codes.');return}}scanned.current=false;setError('');setScan(true)}
+ async function camera(){
+  try{
+   if(!permission?.granted){
+    const p=await requestPermission();
+    if(!p.granted){setError('Camera permission is needed to scan QR codes.');return}
+   }
+   scanned.current=false;setError('');setScan(true);
+  }catch{
+   setError(Platform.OS==='web'?'Camera scanning is unavailable in this browser. Enter or paste the Match ID and PIN below.':'Camera permission is needed to scan QR codes.');
+  }
+ }
  function read(data:string){
   if(scanned.current)return;
   scanned.current=true;
@@ -87,7 +97,7 @@ function JoinForm({params}:{params:{matchId?:string;kind?:string;credential?:str
   }
  }
  return <Screen><Back title="Join match"/>
- <Card style={{alignItems:'center',paddingVertical:20,gap:9}}><View style={{width:68,height:68,borderRadius:24,backgroundColor:palette.accentSoft,alignItems:'center',justifyContent:'center'}}><Ionicons name="qr-code-outline" size={34} color={palette.accent}/></View><Heading>Have an invitation?</Heading><Body muted>{Platform.OS==='web'?'Enter or paste the Match ID and PIN here.':'Scan the match QR to join automatically, or enter the ID and PIN.'}</Body><View style={{flexDirection:'row',gap:8,width:'100%'}}>{Platform.OS!=='web'&&<View style={{flex:1}}><Action label={scan?'Close scanner':'Scan QR'} secondary icon="scan-outline" onPress={()=>scan?setScan(false):void camera()}/></View>}<View style={{flex:1}}><Action label="Paste code" secondary icon="clipboard-outline" onPress={()=>void pasteInvite()}/></View></View></Card>
+ <Card style={{alignItems:'center',paddingVertical:20,gap:9}}><View style={{width:68,height:68,borderRadius:24,backgroundColor:palette.accentSoft,alignItems:'center',justifyContent:'center'}}><Ionicons name="qr-code-outline" size={34} color={palette.accent}/></View><Heading>Have an invitation?</Heading><Body muted>Scan the match QR to join automatically, or enter the ID and PIN.</Body><View style={{flexDirection:'row',gap:8,width:'100%'}}><View style={{flex:1}}><Action label={scan?'Close scanner':'Scan QR'} secondary icon="scan-outline" onPress={()=>scan?setScan(false):void camera()}/></View><View style={{flex:1}}><Action label="Paste code" secondary icon="clipboard-outline" onPress={()=>void pasteInvite()}/></View></View></Card>
  {scan&&<Card><CameraView style={{height:270,borderRadius:20}} barcodeScannerSettings={{barcodeTypes:['qr']}} onBarcodeScanned={e=>read(e.data)}/></Card>}
  <Card>
   <Heading>Join as</Heading>
