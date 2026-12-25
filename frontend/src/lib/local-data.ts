@@ -30,6 +30,9 @@ export type SharedRef={id:string;teams:[string,string];userId:string};
 export type TournamentDraft={
   step:number; name:string; ground:string; format:Tournament['format']; overs:string;
   selected:Team[]; roster:string; quick:string; open:boolean; manual:boolean; deadline:string;
+  organizer?:string; description?:string; startDate?:string; endDate?:string; timeZone?:string;
+  maxTeams?:string; squadSize?:string; regStartDate?:string; waitlist?:boolean;
+  tiePolicy?:'tie-break'|'share'; rainPolicy?:'no-result'|'reschedule';
 };
 export type Data={
   tournamentDraft?:TournamentDraft;
