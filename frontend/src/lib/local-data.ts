@@ -31,7 +31,7 @@ export type TournamentDraft={
   step:number; name:string; ground:string; format:Tournament['format']; overs:string;
   selected:Team[]; roster:string; quick:string; open:boolean; manual:boolean; deadline:string;
   organizer?:string; description?:string; startDate?:string; endDate?:string; timeZone?:string;
-  groundDetails?:string; maxTeams?:string; squadSize?:string; regStartDate?:string; waitlist?:boolean;
+  groundDetails?:string; logoUri?:string; bannerUri?:string; maxTeams?:string; squadSize?:string; regStartDate?:string; waitlist?:boolean;
   maxBowlerOvers?:string; powerplay?:'standard'|'off'; freeHits?:boolean;
   tiePolicy?:'super-over'|'tie-break'|'share'; rainPolicy?:'no-result'|'reschedule';
   eligibility?:string; instructions?:string; replacementRule?:'before-lock'|'approval';

@@ -2,6 +2,7 @@ import {useEffect,useMemo,useRef,useState} from 'react';
 import {Image,Pressable,Text,View} from 'react-native';
 import {router,useLocalSearchParams} from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import * as ImagePicker from 'expo-image-picker';
 import {LinearGradient} from 'expo-linear-gradient';
 import {validSchedule,formatLabel,generateFixtures,validateTournament,type Format,type Tournament} from '../../../../shared/tournament/index';
 import {FORMAT_SPECS,MATCH_PRESETS} from '../../../../shared/tournament/formats';
@@ -33,6 +34,8 @@ function TournamentForm({old}:{old?:Tournament}){
  const [startDate,setStartDate]=useState(draft?.startDate??'');
  const [endDate,setEndDate]=useState(draft?.endDate??'');
  const [groundDetails,setGroundDetails]=useState(draft?.groundDetails??'');
+ const [logoUri,setLogoUri]=useState(draft?.logoUri??'');
+ const [bannerUri,setBannerUri]=useState(draft?.bannerUri??'');
  const [timeZone]=useState(()=>draft?.timeZone||Intl.DateTimeFormat().resolvedOptions().timeZone||'Asia/Kolkata');
  const [regStartDate,setRegStartDate]=useState(draft?.regStartDate??'');
  const [maxCap,setMaxCap]=useState(draft?.maxTeams??'');
@@ -53,12 +56,29 @@ function TournamentForm({old}:{old?:Tournament}){
  const [open,setOpen]=useState(draft?.open??false);
  const [name,setName]=useState(old?.name??draft?.name??''),[format,setFormat]=useState<Format>(old?.format??draft?.format??'league'),[overs,setOvers]=useState(String(old?.overs??draft?.overs??6)),[players,setPlayers]=useState(String(old?.playersPerSide??11)),[ground,setGround]=useState(old?.ground??draft?.ground??'');
  const [selected,setSelected]=useState<Team[]>(old?.teams??draft?.selected??[]),[search,setSearch]=useState(''),[quick,setQuick]=useState(draft?.quick??''),[busy,setBusy]=useState(false);
- const currentDraft=useMemo(()=>({step,name,ground,groundDetails,format,overs,selected,roster,quick,open,manual,deadline,organizer,description,startDate,endDate,timeZone,maxTeams:maxCap,squadSize,regStartDate,maxBowlerOvers,powerplay,freeHits,tiePolicy,rainPolicy,eligibility,instructions,replacementRule}),[step,name,ground,groundDetails,format,overs,selected,roster,quick,open,manual,deadline,organizer,description,startDate,endDate,timeZone,maxCap,squadSize,regStartDate,maxBowlerOvers,powerplay,freeHits,tiePolicy,rainPolicy,eligibility,instructions,replacementRule]);
+ const currentDraft=useMemo(()=>({step,name,ground,groundDetails,logoUri,bannerUri,format,overs,selected,roster,quick,open,manual,deadline,organizer,description,startDate,endDate,timeZone,maxTeams:maxCap,squadSize,regStartDate,maxBowlerOvers,powerplay,freeHits,tiePolicy,rainPolicy,eligibility,instructions,replacementRule}),[step,name,ground,groundDetails,logoUri,bannerUri,format,overs,selected,roster,quick,open,manual,deadline,organizer,description,startDate,endDate,timeZone,maxCap,squadSize,regStartDate,maxBowlerOvers,powerplay,freeHits,tiePolicy,rainPolicy,eligibility,instructions,replacementRule]);
  useEffect(()=>{
   if(old||finished.current||!name.trim()&&!draft&&!ground&&!quick&&!selected.length)return;
   const timer=setTimeout(()=>{if(!finished.current)void commit(d=>finished.current?d:{...d,tournamentDraft:currentDraft}).then(()=>setDraftError(false),()=>setDraftError(true))},250);
   return ()=>clearTimeout(timer);
  },[currentDraft,old,commit,draft,name,ground,quick,selected]);
+ async function pickImage(kind:'logo'|'banner'){
+  try{
+   const perm=await ImagePicker.requestMediaLibraryPermissionsAsync();
+   if(!perm.granted){notify({title:'Photo access needed',detail:'Allow photo library access to pick a '+kind+'.',tone:'warning'});return}
+   const res=await ImagePicker.launchImageLibraryAsync({
+    mediaTypes:['images'],
+    allowsEditing:true,
+    aspect:kind==='logo'?[1,1]:[16,9],
+    quality:0.7,
+   });
+   if(res.canceled||!res.assets[0]?.uri)return;
+   if(kind==='logo')setLogoUri(res.assets[0].uri);
+   else setBannerUri(res.assets[0].uri);
+  }catch(e){
+   notify({title:'Could not open gallery',detail:e instanceof Error?e.message:String(e),tone:'error'});
+  }
+ }
  async function saveDraft(){
   try{await commit(d=>({...d,tournamentDraft:currentDraft}));router.back()}catch{setDraftError(true)}
  }
@@ -109,13 +129,21 @@ function TournamentForm({old}:{old?:Tournament}){
      registrationDeadline,name:name.trim(),format,ground:ground.trim(),overs:Number(overs),
      ...(organizer.trim()?{organizer:organizer.trim()}:{}),
      ...(description.trim()?{description:description.trim()}:{}),
+     ...(groundDetails.trim()?{groundDetails:groundDetails.trim()}:{}),
+     ...(logoUri&&logoUri.length<=500?{logoUri}:{}),
+     ...(bannerUri&&bannerUri.length<=500?{bannerUri}:{}),
      ...(startDate?{startDate}:{}),
      ...(endDate?{endDate}:{}),
      ...(timeZone?{timeZone}:{}),
      ...(maxCap&&/^\d+$/.test(maxCap)?{maxTeams:Number(maxCap)}:{}),
      ...(squadSize&&/^\d+$/.test(squadSize)?{squadSize:Number(squadSize)}:{}),
      ...(regStartDate?{regStartDate}:{}),
-     tiePolicy:tiePolicy==='share'?'share':'tie-break',rainPolicy,
+     ...(maxBowlerOvers&&/^\d+$/.test(maxBowlerOvers)?{maxBowlerOvers:Number(maxBowlerOvers)}:{}),
+     powerplay,freeHits,
+     tiePolicy,rainPolicy,
+     ...(eligibility.trim()?{eligibility:eligibility.trim()}:{}),
+     ...(instructions.trim()?{instructions:instructions.trim()}:{}),
+     replacementRule,
     }});
     finished.current=true;
     await commit(d=>({...d,tournamentDraft:undefined})).catch(()=>notify({title:'Published. Remove the local draft manually.',tone:'warning'}));
@@ -253,18 +281,36 @@ function TournamentForm({old}:{old?:Tournament}){
    </View>
   )}
   <View style={{backgroundColor:'#241333',borderRadius:24,overflow:'hidden',justifyContent:'center',height:132}}>
-   <Image accessible={false} fadeDuration={0} source={require('../../../assets/cricket/stadium.jpg')} resizeMode="cover" style={{position:'absolute',top:0,right:0,bottom:0,left:0,width:'100%',height:'100%'}}/>
+   <Image accessible={false} fadeDuration={0} source={bannerUri?{uri:bannerUri}:require('../../../assets/cricket/stadium.jpg')} resizeMode="cover" style={{position:'absolute',top:0,right:0,bottom:0,left:0,width:'100%',height:'100%'}}/>
    <LinearGradient colors={['rgba(36,19,51,0.95)','rgba(36,19,51,0.82)','rgba(36,19,51,0.10)']} locations={[0,0.55,1]} start={{x:0,y:0.5}} end={{x:1,y:0.5}} style={{position:'absolute',top:0,right:0,bottom:0,left:0}}/>
-   <View style={{paddingHorizontal:18,paddingVertical:14,gap:5,width:'66%'}}>
-    <Text style={{color:'#E3C6FF',letterSpacing:1.2,fontSize:10,fontWeight:'800'}}>{open?'PUBLIC REGISTRATION':'ON THIS DEVICE'}</Text>
-    <Text numberOfLines={2} style={{fontFamily:'PlusJakartaSans_800ExtraBold',fontSize:20,lineHeight:25,color:'#fff'}}>{name.trim()||'Your tournament'}</Text>
-    <Text numberOfLines={1} style={{fontSize:12.5,fontWeight:'600',color:'#EFE4FF'}}>{formatLabel(format)} · {validOvers?overs+' ov':'—'}</Text>
+   <View style={{paddingHorizontal:18,paddingVertical:14,gap:8,flexDirection:'row',alignItems:'center',width:'80%'}}>
+    {!!logoUri&&<Image source={{uri:logoUri}} style={{width:46,height:46,borderRadius:14,borderWidth:1.5,borderColor:'rgba(255,255,255,0.35)'}}/>}
+    <View style={{flex:1,gap:4}}>
+     <Text style={{color:'#E3C6FF',letterSpacing:1.2,fontSize:10,fontWeight:'800'}}>{open?'PUBLIC REGISTRATION':'ON THIS DEVICE'}</Text>
+     <Text numberOfLines={2} style={{fontFamily:'PlusJakartaSans_800ExtraBold',fontSize:20,lineHeight:25,color:'#fff'}}>{name.trim()||'Your tournament'}</Text>
+     <Text numberOfLines={1} style={{fontSize:12.5,fontWeight:'600',color:'#EFE4FF'}}>{formatLabel(format)} · {validOvers?overs+' ov':'—'}</Text>
+    </View>
    </View>
   </View>
   {step===0&&<>
    <Card style={{gap:10}}>
     <Heading>Tournament details</Heading>
     <Field label="Tournament name" value={name} placeholder="e.g. Vellore Premier League" maxLength={70} onChangeText={setName}/>
+    <View style={{gap:8}}>
+     <Text style={{fontSize:12.5,fontWeight:'700',color:palette.sub}}>Logo & banner (optional)</Text>
+     <View style={{flexDirection:'row',gap:8}}>
+      <Pressable accessibilityRole="button" onPress={()=>void pickImage('logo')} style={{flex:1,minHeight:54,borderRadius:15,borderWidth:1,borderColor:palette.cardBorder,backgroundColor:palette.chipBg,paddingHorizontal:10,flexDirection:'row',alignItems:'center',gap:8}}>
+       {logoUri?<Image source={{uri:logoUri}} style={{width:34,height:34,borderRadius:10}}/>:<Ionicons name="image-outline" size={22} color={palette.accent}/>}
+       <Text style={{flex:1,fontSize:12.5,fontWeight:'700',color:palette.ink}} numberOfLines={1}>{logoUri?'Change logo':'Add logo'}</Text>
+       {!!logoUri&&<Pressable hitSlop={8} onPress={()=>setLogoUri('')}><Ionicons name="close-circle" size={18} color={palette.sub}/></Pressable>}
+      </Pressable>
+      <Pressable accessibilityRole="button" onPress={()=>void pickImage('banner')} style={{flex:1,minHeight:54,borderRadius:15,borderWidth:1,borderColor:palette.cardBorder,backgroundColor:palette.chipBg,paddingHorizontal:10,flexDirection:'row',alignItems:'center',gap:8}}>
+       {bannerUri?<Image source={{uri:bannerUri}} style={{width:34,height:24,borderRadius:6}}/>:<Ionicons name="albums-outline" size={22} color={palette.accent}/>}
+       <Text style={{flex:1,fontSize:12.5,fontWeight:'700',color:palette.ink}} numberOfLines={1}>{bannerUri?'Change banner':'Add banner'}</Text>
+       {!!bannerUri&&<Pressable hitSlop={8} onPress={()=>setBannerUri('')}><Ionicons name="close-circle" size={18} color={palette.sub}/></Pressable>}
+      </Pressable>
+     </View>
+    </View>
     <Field label="Location / venue (optional)" value={ground} placeholder="Ground or city" maxLength={150} onChangeText={setGround}/>
     <Field label="Ground details (optional)" value={groundDetails} placeholder="e.g. Main Ground (turf), Ground B (matting)" maxLength={200} onChangeText={setGroundDetails}/>
     <Field label="Organizer (optional)" value={organizer} placeholder="Club or organizer name" maxLength={70} onChangeText={setOrganizer}/>

@@ -24,12 +24,24 @@
         "android.permission.READ_MEDIA_AUDIO",
         "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
         "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.READ_MEDIA_AUDIO",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+        "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.RECORD_AUDIO"
       ],
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.VIBRATE",
-        "android.permission.WRITE_EXTERNAL_STORAGE"
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.CAMERA",
+        "android.permission.VIBRATE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
       ],
       "runtimeVersion": {
         "policy": "appVersion"
@@ -47,6 +59,12 @@
       "expo-web-browser",
       "expo-camera",
       "expo-font",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Pitchmate to pick a tournament logo and banner."
+        }
+      ],
       [
         "expo-splash-screen",
         {
@@ -97,6 +115,9 @@
     },
     "updates": {
       "url": "https://u.expo.dev/48944e59-272d-4952-a1e6-cd02b5b80416"
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
     }
   }
 }

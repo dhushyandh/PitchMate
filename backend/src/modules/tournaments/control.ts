@@ -13,14 +13,23 @@ import type {Cricket} from '../players/service.ts';
 export const openSchema=tournamentSchema.pick({name:true,format:true,overs:true,ground:true,registrationDeadline:true}).extend({
  organizer:z.string().trim().max(70).optional(),
  description:z.string().trim().max(240).optional(),
+ groundDetails:z.string().trim().max(200).optional(),
+ logoUri:z.string().trim().max(500).optional(),
+ bannerUri:z.string().trim().max(500).optional(),
  startDate:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
  endDate:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
  timeZone:z.string().trim().max(64).optional(),
  maxTeams:z.number().int().min(2).max(64).optional(),
  squadSize:z.number().int().min(11).max(15).optional(),
  regStartDate:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
- tiePolicy:z.enum(['tie-break','share']).optional(),
+ maxBowlerOvers:z.number().int().min(1).max(50).optional(),
+ powerplay:z.enum(['standard','off']).optional(),
+ freeHits:z.boolean().optional(),
+ tiePolicy:z.enum(['super-over','tie-break','share']).optional(),
  rainPolicy:z.enum(['no-result','reschedule']).optional(),
+ eligibility:z.string().trim().max(160).optional(),
+ instructions:z.string().trim().max(240).optional(),
+ replacementRule:z.enum(['before-lock','approval']).optional(),
 }).strict()
 .refine(t=>!t.registrationDeadline||Date.parse(t.registrationDeadline)>Date.now(),'Choose a future registration deadline.');
 const review={revision:versionSchema,team:clubIdSchema};
