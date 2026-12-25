@@ -24,6 +24,7 @@
       },
       "node": "26.15.1",
       "env": {
+        "EXPO_PUBLIC_SENTRY_DSN": "https://eeabeb41e706de2938decc6a3800f32d@o4512156615114752.ingest.us.sentry.io/4512156619505664",
         "EXPO_PUBLIC_SUPABASE_URL": "https://sunloqzthdqnjiiyrucg.supabase.co",
         "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_xDc3gqT3ie5TSlPXt3XWNA_DaorSUv4",
         "EXPO_PUBLIC_API_URL": "https://pitchmate-qmkr.onrender.com",
