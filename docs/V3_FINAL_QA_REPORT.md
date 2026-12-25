@@ -8,9 +8,9 @@
 
 | Suite | Command | Result | Duration |
 | --- | --- | --- | --- |
-| Shared unit & simulation tests | `node --experimental-strip-types --test shared/auth/*.test.ts shared/cricket/*.test.ts shared/scoring-engine/*.test.ts shared/tournament/*.test.ts` | **85 passed, 0 failed** | 2.09s |
+| Shared unit & simulation tests | `node --experimental-strip-types --test shared/auth/*.test.ts shared/cricket/*.test.ts shared/scoring-engine/*.test.ts shared/tournament/*.test.ts` | **91 passed, 0 failed** | 1.24s |
 | Backend TypeScript check | `cd backend && npm run typecheck` | **Passed** (0 errors) | — |
-| Backend full test suite (incl. PGlite migrations `0001`–`0021`) | `cd backend && npm test` | **72 passed, 0 failed, 1 skipped** (optional Redis) | 16.71s |
+| Backend full test suite (incl. PGlite migrations `0001`–`0021`) | `cd backend && npm test` | **72 passed, 0 failed, 1 skipped** (optional Redis) | 20.09s |
 | Frontend TypeScript check | `cd frontend && npm run typecheck` | **Passed** (0 errors) | — |
 | Frontend ESLint | `cd frontend && npm run lint` | **Passed** (0 errors, 0 warnings) | — |
 
