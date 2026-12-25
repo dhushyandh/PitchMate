@@ -8,6 +8,7 @@ import {useTheme} from '../lib/theme';
 import {api,useCloud,type SharedSnapshot,type ViewerSnapshot} from '../lib/cloud';
 import {useData} from '../lib/data';
 import {useFeedback} from '../components/Feedback';
+import {parseInviteQrPayload,parseInviteShareText} from '../../../shared/cricket/invite-qr';
 export default function Join(){
  const params=useLocalSearchParams<{matchId?:string;kind?:string;credential?:string}>();
  return <JoinForm key={JSON.stringify(params)} params={params}/>;
@@ -56,19 +57,37 @@ function JoinForm({params}:{params:{matchId?:string;kind?:string;credential?:str
  function read(data:string){
   if(scanned.current)return;
   scanned.current=true;
+  const parsed=parseInviteQrPayload(data);
+  if(!parsed.ok){
+   setScan(false);
+   setError(parsed.error);
+   return;
+  }
+  const {matchId:mid,kind:targetKind,credential:c}=parsed.payload;
+  setMatchId(mid);setKind(targetKind);setCredential(c);setScan(false);setError('');
+  // Immediately redeem the scanned QR code without extra taps.
+  void joinWith(mid,targetKind,c);
+ }
+ async function pasteInvite(){
   try{
-   const u=new URL(data);
-   if(u.protocol!=='pitchmate:'||u.hostname!=='join')throw new Error();
-   const mid=u.searchParams.get('matchId'),k=u.searchParams.get('kind'),c=u.searchParams.get('credential');
-   if(!mid||!c||!['viewer','representative'].includes(k||''))throw new Error();
-   const targetKind=k as 'viewer'|'representative';
-   setMatchId(mid);setKind(targetKind);setCredential(c);setScan(false);setError('');
-   // Immediately redeem the scanned QR code without extra taps.
-   void joinWith(mid,targetKind,c);
-  }catch{setScan(false);setError('That is not a valid Pitchmate QR code. Try again.')}
+   if(Platform.OS==='web'&&typeof navigator!=='undefined'&&navigator.clipboard?.readText){
+    const text=await navigator.clipboard.readText();
+    const parsed=parseInviteShareText(text);
+    if(!parsed){setError('Clipboard does not contain a Pitchmate Match ID or PIN.');return}
+    if(parsed.matchId)setMatchId(parsed.matchId);
+    if(parsed.credential)setCredential(parsed.credential);
+    if(parsed.kind)setKind(parsed.kind);
+    setError('');
+    notify({title:'Invitation pasted',detail:'Review details and tap Join.',tone:'success'});
+   }else{
+    notify({title:'Paste into Match ID or PIN',detail:'Long-press inside the field below to paste your code.',tone:'info'});
+   }
+  }catch{
+   setError('Could not read clipboard. Paste the Match ID and PIN manually.');
+  }
  }
  return <Screen><Back title="Join match"/>
- <Card style={{alignItems:'center',paddingVertical:20,gap:9}}><View style={{width:68,height:68,borderRadius:24,backgroundColor:palette.accentSoft,alignItems:'center',justifyContent:'center'}}><Ionicons name="qr-code-outline" size={34} color={palette.accent}/></View><Heading>Have an invitation?</Heading><Body muted>{Platform.OS==='web'?'Enter the invitation PIN here, or scan the QR in the mobile app.':'Scan the match QR to join automatically, or enter the ID and PIN.'}</Body>{Platform.OS!=='web'&&<Action label={scan?'Close scanner':'Scan QR code'} secondary icon="scan-outline" onPress={()=>scan?setScan(false):void camera()}/>}</Card>
+ <Card style={{alignItems:'center',paddingVertical:20,gap:9}}><View style={{width:68,height:68,borderRadius:24,backgroundColor:palette.accentSoft,alignItems:'center',justifyContent:'center'}}><Ionicons name="qr-code-outline" size={34} color={palette.accent}/></View><Heading>Have an invitation?</Heading><Body muted>{Platform.OS==='web'?'Enter or paste the Match ID and PIN here.':'Scan the match QR to join automatically, or enter the ID and PIN.'}</Body><View style={{flexDirection:'row',gap:8,width:'100%'}}>{Platform.OS!=='web'&&<View style={{flex:1}}><Action label={scan?'Close scanner':'Scan QR'} secondary icon="scan-outline" onPress={()=>scan?setScan(false):void camera()}/></View>}<View style={{flex:1}}><Action label="Paste code" secondary icon="clipboard-outline" onPress={()=>void pasteInvite()}/></View></View></Card>
  {scan&&<Card><CameraView style={{height:270,borderRadius:20}} barcodeScannerSettings={{barcodeTypes:['qr']}} onBarcodeScanned={e=>read(e.data)}/></Card>}
  <Card>
   <Heading>Join as</Heading>
