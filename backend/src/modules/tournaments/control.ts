@@ -1,4 +1,5 @@
 import { getFormatLimit } from '../../../../shared/tournament/limits.ts';
+import {applyDisciplineStatus,reinstateTeam} from '../../../../shared/tournament/discipline.ts';
 import {changeCompetition} from '../../../../shared/tournament/controls.ts';
 import {z} from 'zod';
 import {clubIdSchema,idSchema,versionSchema} from '../../schemas.ts';
@@ -23,7 +24,8 @@ export const controlSchema=z.discriminatedUnion('kind',[
  z.object({kind:z.literal('pause'),revision:versionSchema,reason}),
  z.object({kind:z.literal('resume'),revision:versionSchema}),
  z.object({kind:z.literal('cancel'),revision:versionSchema,reason}),
- z.object({kind:z.literal('disqualify'),revision:versionSchema,team:idSchema,reason}),
+ z.object({kind:z.literal('disqualify'),revision:versionSchema,team:idSchema,reason,policy:z.enum(['preserve-and-walkover','exclude-from-standings']).optional(),targetStatus:z.enum(['withdrawn','suspended','disqualified']).optional()}),
+ z.object({kind:z.literal('reinstate'),revision:versionSchema,team:idSchema,reason}),
  z.object({kind:z.literal('swap'),revision:versionSchema,a:idSchema,b:idSchema})
 ]);
 export const applySchema=z.object({team:clubIdSchema,players:z.array(idSchema).min(11).max(15)}).strict();
@@ -88,6 +90,14 @@ export async function transition(t:Stored,view:TournamentView,p:z.infer<typeof c
    check(JSON.stringify(current.team.players)===JSON.stringify(entry.team.players)&&current.team.name===entry.team.name&&current.team.captain===entry.team.captain&&current.team.keeper===entry.team.keeper,entry.team.name+' changed. Return the application for review.');
   }
   delete next.applications;
+ }else if(p.kind==='disqualify'){
+  try{
+   return applyDisciplineStatus(t,view,{teamId:p.team,targetStatus:p.targetStatus??'disqualified',reason:p.reason,policy:p.policy}).tournament;
+  }catch(e){throw new ApiError(409,e instanceof Error?e.message:'Invalid discipline change')}
+ }else if(p.kind==='reinstate'){
+  try{
+   return reinstateTeam(t,view,p.team,p.reason);
+  }catch(e){throw new ApiError(409,e instanceof Error?e.message:'Cannot reinstate team')}
  }else{
   try{const changed:Stored=changeCompetition(t,view,p);if(p.kind==='cancel')delete changed.applications;return changed}catch(e){throw new ApiError(409,e instanceof Error?e.message:'Invalid change')}
  }

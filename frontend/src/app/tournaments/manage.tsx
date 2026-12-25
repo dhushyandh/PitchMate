@@ -1,5 +1,7 @@
 import {getFormatLimit} from '../../../../shared/tournament/limits';
+import {previewDisciplineImpact,type LeagueDisciplinePolicy,type TeamDisciplineStatus} from '../../../../shared/tournament/discipline';
 import {useData} from '../../lib/data';
+import {applyDisciplineStatus,reinstateTeam} from '../../../../shared/tournament/discipline';
 import {changeCompetition,type Control} from '../../../../shared/tournament/controls';
 import {tournamentView} from '../../../../shared/tournament/index';
 import {useState} from 'react';
@@ -33,7 +35,13 @@ function LocalControls({id}:{id:string}){
   await commit(state=>{
    const old=state.tournaments.find(x=>x.id===id);
    if(!old||old!==t)throw new Error('Tournament changed. Review the latest details.');
-   const next=changeCompetition(old,tournamentView(old,state.matches,false),body as Control);
+   const raw=body as Record<string,unknown>;
+   const view=tournamentView(old,state.matches,false);
+   const next=raw.kind==='disqualify'
+    ?applyDisciplineStatus(old,view,{teamId:String(raw.team),targetStatus:(raw.targetStatus as Exclude<TeamDisciplineStatus,'active'>)??'disqualified',reason:String(raw.reason??''),policy:(raw.policy as LeagueDisciplinePolicy)??'preserve-and-walkover'}).tournament
+    :raw.kind==='reinstate'
+     ?reinstateTeam(old,view,String(raw.team),String(raw.reason??''))
+     :changeCompetition(old,view,body as Control);
    return {...state,tournaments:state.tournaments.map(x=>x.id===id?next:x)};
   });
  }}/>;
@@ -42,20 +50,25 @@ type PanelData=Pick<LiveTournamentDetail,'revision'|'finished'|'tournament'|'tot
 function Panel({d,errorMessage,send}:{d:PanelData;errorMessage:string;send:(body:object)=>Promise<void>}){
  const [decision,setDecision]=useState<(Decision&{revision:number})>(),[reason,setReason]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[seed,setSeed]=useState('');
  const [statusFilter,setStatusFilter]=useState<string>('all');
+ const [policy,setPolicy]=useState<LeagueDisciplinePolicy>('preserve-and-walkover');
+ const [targetStatus,setTargetStatus]=useState<Exclude<TeamDisciplineStatus,'active'>>('disqualified');
  const t=d.tournament,phase=d.finished?'completed':t.phase??'live',entries=t.entries??[];
  const limit=getFormatLimit(t.format);
  const countBy=(s:string)=>entries.filter(x=>x.status===s).length;
  const approvedCount=countBy('approved'),pendingCount=countBy('pending'),waitlistedCount=countBy('waitlisted'),rejectedCount=countBy('rejected'),changesCount=countBy('changes-requested');
  const remaining=Math.max(0,limit.maxTeams-approvedCount);
  const visibleEntries=entries.filter(x=>statusFilter==='all'||x.status===statusFilter);
- const needsReason=['pause','cancel','reject','request-changes','disqualify'].includes(decision?.kind??'');
+ const needsReason=['pause','cancel','reject','request-changes','disqualify','reinstate'].includes(decision?.kind??'');
+ const impactPreview=decision?.kind==='disqualify'&&decision.team
+  ?previewDisciplineImpact(t,{...d,fixtures:d.fixtures} as unknown as ReturnType<typeof tournamentView>,{teamId:decision.team,targetStatus,reason:reason||'preview',policy})
+  :null;
  const choose=(v:Decision)=>{setDecision({...v,revision:d.revision});setReason('');setError('')};
  async function confirm(){
   if(!decision||busy)return;
   const {kind,revision,team,a,b}=decision;
   setBusy(true);
   try{
-   await send({kind,revision,team,a,b,...(needsReason?{reason:reason.trim()}:{})});
+   await send({kind,revision,team,a,b,...(needsReason?{reason:reason.trim()}:{}),...(kind==='disqualify'?{policy,targetStatus}:{})});
    setDecision(undefined);setSeed('');setError('');
   }catch(e){setError(String(e))}finally{setBusy(false)}
  }
@@ -66,7 +79,19 @@ function Panel({d,errorMessage,send}:{d:PanelData;errorMessage:string;send:(body
   {decision?<Card>
    <Heading>{decision.label}?</Heading>
    {decision.kind==='cancel'&&<Body>Scoring will stop permanently. Existing scorecards remain available. No champion will be declared.</Body>}
-   {decision.kind==='disqualify'&&<Body>Completed results stand. Remaining opponents receive walkovers without extra NRR. This team cannot advance.</Body>}
+   {decision.kind==='disqualify'&&impactPreview&&<View style={{gap:6}}>
+    <Body>Status: {targetStatus.toUpperCase()} · Stage: {impactPreview.stage}</Body>
+    <View style={{flexDirection:'row',gap:6,flexWrap:'wrap'}}>
+     {(['withdrawn','suspended','disqualified'] as const).map(st=><Chip key={st} label={st[0].toUpperCase()+st.slice(1)} selected={targetStatus===st} onPress={()=>setTargetStatus(st)}/>)}
+    </View>
+    <View style={{flexDirection:'row',gap:6,flexWrap:'wrap'}}>
+     <Chip label="Policy A: Preserve & walkover" selected={policy==='preserve-and-walkover'} onPress={()=>setPolicy('preserve-and-walkover')}/>
+     <Chip label="Policy B: Exclude NRR" selected={policy==='exclude-from-standings'} onPress={()=>setPolicy('exclude-from-standings')}/>
+    </View>
+    <Body muted>Affected matches: {impactPreview.affectedFixtureKeys.length} · Preserved completed: {impactPreview.completedPreserved} · Future walkovers: {impactPreview.futureWalkovers}</Body>
+    {impactPreview.warnings.map((w,i)=><Body key={i} muted>{w}</Body>)}
+   </View>}
+   {decision.kind==='reinstate'&&<Body>Returns this team to active status and records a new audit entry without altering historical scorecards.</Body>}
    {decision.kind==='close'&&<Body>Pre-flight: {approvedCount} approved ({limit.minTeams}–{limit.maxTeams} required), {pendingCount} pending, {waitlistedCount} waitlisted. Closing freezes approved squad snapshots and generates fixtures.</Body>}
    {decision.kind==='request-changes'&&<Body>Explain what the team manager should fix before resubmitting.</Body>}
    {decision.kind==='waitlist'&&<Body>Moves this application to the waitlist until a slot opens or you promote it.</Body>}
@@ -120,8 +145,8 @@ function Panel({d,errorMessage,send}:{d:PanelData;errorMessage:string;send:(body
      <Body muted>Choose two teams to exchange their fixture slots.</Body>
      <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{t.teams.map(x=><Chip key={x.id} label={x.name} selected={seed===x.id} onPress={()=>!seed||seed===x.id?setSeed(seed?'':x.id):choose({kind:'swap',a:seed,b:x.id,label:'Swap '+t.teams.find(y=>y.id===seed)?.name+' and '+x.name})}/>)}</View>
     </>}
-    <Heading>Discipline</Heading>
-    {t.teams.map(x=>t.excluded?.includes(x.id)?<Body key={x.id}>{x.name} · Disqualified</Body>:<Action key={x.id} secondary label={'Disqualify '+x.name} onPress={()=>choose({kind:'disqualify',team:x.id,label:'Disqualify '+x.name})}/>)}
+    <Heading>Discipline & exceptions</Heading>
+    {t.teams.map(x=>t.excluded?.includes(x.id)?<Action key={x.id} secondary label={'Reinstate '+x.name} onPress={()=>choose({kind:'reinstate',team:x.id,label:'Reinstate '+x.name})}/>:<Action key={x.id} secondary label={'Discipline / withdraw '+x.name} onPress={()=>choose({kind:'disqualify',team:x.id,label:'Update status for '+x.name})}/>)}
    </Card>}
    {!closed&&<Action secondary label="Cancel tournament" onPress={()=>choose({kind:'cancel',label:'Permanently cancel tournament'})}/>}
    {!!t.history?.length&&<Card><Heading>Activity</Heading>{t.history.slice().reverse().map((h,i)=><View key={i}><Body>{h.action} {h.reason}</Body><Body muted>{new Date(h.at).toLocaleString()}</Body></View>)}</Card>}
