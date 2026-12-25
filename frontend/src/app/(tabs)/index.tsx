@@ -8,7 +8,7 @@ import { BrandLockup } from '../../components/Brand';
 import { CricketArt } from '../../components/CricketArt';
 import { CompactScoreCard, HomeStatStrip } from '../../components/HomeCards';
 import { SharedList } from '../../components/SharedList';
-import { Action, Badge, Body, Card, Heading, Loading, Screen, Title, s } from '../../components/ui';
+import { Action, Badge, Body, Card, Heading, IconButton, Loading, Screen, Title, s } from '../../components/ui';
 import { useCapabilities } from '../../lib/capabilities';
 import { useCloud } from '../../lib/cloud';
 import { useData } from '../../lib/data';
@@ -64,7 +64,6 @@ export default function Home() {
   const ongoing = summaries.filter((m) => m.state.phase !== 'completed');
   const recent = summaries.filter((m) => m.state.phase === 'completed').slice(0, 3);
   const resumeMatch = ongoing[0];
-  const dateLabel = new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
 
   return (
     <Screen compact>
@@ -86,27 +85,28 @@ export default function Home() {
         </Card>
       )}
 
-      {/* Header (Profile lives in the floating bottom bar — no duplicate button) */}
+      {/* Header (Settings shortcut at top right; Profile lives in the floating bottom bar) */}
       <View style={s.between}>
         <BrandLockup />
-        {showOfflineBadge ? (
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 5,
-              paddingHorizontal: 10,
-              paddingVertical: 6,
-              borderRadius: 14,
-              backgroundColor: isDark ? '#3F3019' : '#FBF0D9',
-            }}
-          >
-            <Ionicons name="cloud-offline-outline" size={14} color={isDark ? '#F5C469' : '#B26A0E'} />
-            <Text style={{ fontSize: 11, fontWeight: '800', color: isDark ? '#F5C469' : '#B26A0E' }}>Offline</Text>
-          </View>
-        ) : (
-          <Text style={{ fontSize: 12, fontWeight: '700', color: palette.sub }}>{dateLabel}</Text>
-        )}
+        <View style={s.row}>
+          {showOfflineBadge && (
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 5,
+                paddingHorizontal: 10,
+                paddingVertical: 6,
+                borderRadius: 14,
+                backgroundColor: isDark ? '#3F3019' : '#FBF0D9',
+              }}
+            >
+              <Ionicons name="cloud-offline-outline" size={14} color={isDark ? '#F5C469' : '#B26A0E'} />
+              <Text style={{ fontSize: 11, fontWeight: '800', color: isDark ? '#F5C469' : '#B26A0E' }}>Offline</Text>
+            </View>
+          )}
+          <IconButton label="Settings" icon="settings-outline" onPress={() => router.push('/settings')} />
+        </View>
       </View>
 
       {/* Personalized Greeting */}
