@@ -10,7 +10,9 @@ import { useFeedback } from '../../components/Feedback';
 import { useData } from '../../lib/data';
 import { useTheme } from '../../lib/theme';
 
-const MATCH_MINUTES = 120;
+const DEFAULT_MATCH_MINUTES = 120;
+const MIN_REST_MINUTES = 60;
+const DURATION_OPTIONS = [60, 90, 120, 150, 180] as const;
 
 export default function ManualFixtureScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -31,6 +33,7 @@ export default function ManualFixtureScreen() {
   const [openPicker, setOpenPicker] = useState<'a' | 'b' | null>(null);
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
+  const [durationMinutes, setDurationMinutes] = useState<number>(DEFAULT_MATCH_MINUTES);
   const [ground, setGround] = useState(tournament?.ground ?? '');
   const [locked, setLocked] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -57,25 +60,46 @@ export default function ManualFixtureScreen() {
     if (!validSchedule({ date: date.trim(), time: time.trim() })) return 'Enter a valid date and time.';
     const start = hhmmToMinutes(time.trim());
     if (start === null) return 'Enter a valid start time.';
-    const end = start + MATCH_MINUTES;
+    const end = start + durationMinutes;
     const g = (ground.trim() || tournament.ground).toLowerCase();
 
     for (const other of view.fixtures) {
       if (other.key === matchedFixture.key || other.status === 'bye') continue;
-      if (other.edit.date !== date.trim() || !other.edit.time) continue;
+      if (!other.edit.date || !other.edit.time) continue;
       const os = hhmmToMinutes(other.edit.time);
       if (os === null) continue;
-      if (!intervalsOverlap(start, end, os, os + MATCH_MINUTES)) continue;
+      const oe = os + DEFAULT_MATCH_MINUTES;
+
+      // Block scheduling Final before a Semifinal finishes + rest window.
+      if (
+        matchedFixture.stage === 'final' &&
+        other.stage === 'knockout' &&
+        other.roundLabel.toLowerCase().includes('semi')
+      ) {
+        if (date.trim() < other.edit.date) {
+          return `Knockout rule: Final cannot be scheduled before semifinal ${other.key} (${other.edit.date}).`;
+        }
+        if (date.trim() === other.edit.date && start < oe + MIN_REST_MINUTES) {
+          return `Knockout rule: Final must start at least ${MIN_REST_MINUTES} min after semifinal ${other.key} finishes.`;
+        }
+      }
+
+      if (other.edit.date !== date.trim()) continue;
       const og = (other.edit.ground || tournament.ground).toLowerCase();
-      if (g && og === g) {
+      if (g && og === g && intervalsOverlap(start, end, os, oe)) {
         return `Ground conflict: ${other.key} is already booked on ${other.edit.ground || tournament.ground} at ${other.edit.time}.`;
       }
       if (other.teams.some((t) => t && (t.id === teamAId || t.id === teamBId))) {
-        return `Team conflict: One of these teams already plays ${other.key} at ${other.edit.time}.`;
+        if (intervalsOverlap(start, end, os, oe)) {
+          return `Team conflict: One of these teams already plays ${other.key} at ${other.edit.time}.`;
+        }
+        if (intervalsOverlap(start, end, os - MIN_REST_MINUTES, oe + MIN_REST_MINUTES)) {
+          return `Rest violation: Teams need at least ${MIN_REST_MINUTES} min rest around ${other.key} (${other.edit.time}).`;
+        }
       }
     }
     return null;
-  }, [tournament, view, matchedFixture, date, time, ground, teamAId, teamBId]);
+  }, [tournament, view, matchedFixture, date, time, durationMinutes, ground, teamAId, teamBId]);
 
   const groundChoices = useMemo(() => {
     if (!tournament || !view) return [];
@@ -105,7 +129,7 @@ export default function ManualFixtureScreen() {
       (t) => t.id !== otherId && t.name.toLowerCase().includes(q.trim().toLowerCase())
     );
 
-  async function saveFixture() {
+  async function saveFixture(addAnother = false) {
     if (!matchedFixture || conflictMessage || saving) return;
     setSaving(true);
     try {
@@ -126,7 +150,14 @@ export default function ManualFixtureScreen() {
         title: locked ? `Fixture ${matchedFixture.key} scheduled & protected` : `Fixture ${matchedFixture.key} saved`,
         tone: 'success',
       });
-      router.back();
+      if (addAnother) {
+        setTeamAId('');
+        setTeamBId('');
+        setTime('');
+        setOpenPicker(null);
+      } else {
+        router.back();
+      }
     } catch (e) {
       notify({ title: 'Could not save fixture', detail: e instanceof Error ? e.message : String(e), tone: 'error' });
     } finally {
@@ -263,7 +294,16 @@ export default function ManualFixtureScreen() {
         </View>
 
         {excluded.size > 0 && (
-          <Body muted>{excluded.size} disqualified/withdrawn team(s) are hidden from matchup selection.</Body>
+          <View style={{ gap: 4 }}>
+            <Body muted>Unavailable teams (cannot be scheduled):</Body>
+            {tournament.teams
+              .filter((t) => excluded.has(t.id))
+              .map((t) => (
+                <Text key={t.id} style={{ fontSize: 12, color: palette.sub }}>
+                  • {t.name} — disqualified or withdrawn
+                </Text>
+              ))}
+          </View>
         )}
 
         {!!teamAId && !!teamBId && !matchedFixture && (
@@ -272,7 +312,7 @@ export default function ManualFixtureScreen() {
 
         {matchedFixture && (
           <Text style={{ fontSize: 12.5, fontWeight: '800', color: palette.accent }}>
-            Matched fixture: {matchedFixture.roundLabel} · {matchedFixture.key}
+            Stage: {matchedFixture.stage.toUpperCase()} · {matchedFixture.roundLabel} · {matchedFixture.key}
           </Text>
         )}
       </Card>
@@ -282,6 +322,14 @@ export default function ManualFixtureScreen() {
           <Heading>Date, time & ground</Heading>
           <DateField label="Match date" value={date} onChangeText={setDate} />
           <TimeField label="Start time" value={time} onChangeText={setTime} />
+          <View style={{ gap: 6 }}>
+            <Text style={{ fontSize: 12.5, fontWeight: '700', color: palette.sub }}>Duration ({durationMinutes} min · min {MIN_REST_MINUTES} min rest)</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+              {DURATION_OPTIONS.map((m) => (
+                <Chip key={m} label={`${m} min`} selected={durationMinutes === m} onPress={() => setDurationMinutes(m)} />
+              ))}
+            </ScrollView>
+          </View>
           {groundChoices.length > 0 && (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
               {groundChoices.map((g) => (
@@ -290,6 +338,7 @@ export default function ManualFixtureScreen() {
             </ScrollView>
           )}
           <Field label="Ground" value={ground} onChangeText={setGround} maxLength={150} placeholder="Ground name" />
+          <Body muted>Scorer: Assign later from the fixture match-day screen.</Body>
           <Pressable
             accessibilityRole="checkbox"
             accessibilityState={{ checked: locked }}
@@ -320,12 +369,25 @@ export default function ManualFixtureScreen() {
               </Text>
             </View>
           )}
-          <Action
-            label={saving ? 'Saving…' : 'Save fixture schedule'}
-            icon="checkmark-circle-outline"
-            disabled={saving || !!conflictMessage || !date.trim() || !time.trim()}
-            onPress={() => void saveFixture()}
-          />
+          <View style={s.row}>
+            <View style={{ flex: 1 }}>
+              <Action
+                label={saving ? 'Saving…' : 'Save fixture'}
+                icon="checkmark-circle-outline"
+                disabled={saving || !!conflictMessage || !date.trim() || !time.trim()}
+                onPress={() => void saveFixture(false)}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Action
+                secondary
+                label="Save & add another"
+                icon="add-outline"
+                disabled={saving || !!conflictMessage || !date.trim() || !time.trim()}
+                onPress={() => void saveFixture(true)}
+              />
+            </View>
+          </View>
         </Card>
       )}
     </Screen>
