@@ -133,6 +133,82 @@ export default function Home() {
         <Action label="Start local match" icon="add" onPress={() => router.push('/create-match')} />
       )}
 
+      {/* Tournaments button — prominent create/view entry right under primary actions */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Tournaments"
+        onPress={() => router.push('/tournaments')}
+      >
+        <Card style={{ padding: 14 }}>
+          <View style={s.row}>
+            <CricketArt kind="ground" size={62} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <Heading>Tournaments</Heading>
+              <Body muted>
+                {data.tournaments.length
+                  ? `${data.tournaments.length} saved · create or view fixtures`
+                  : canDiscover
+                    ? 'Create, manage & view public leagues'
+                    : 'Create fixtures and track your local league'}
+              </Body>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={palette.accent} />
+          </View>
+        </Card>
+      </Pressable>
+
+      {/* Online quick entry to discover public tournaments */}
+      {canDiscover && canManageOnline && (
+        <View style={{ flexDirection: 'row', gap: 9 }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Discover tournaments"
+            onPress={() => router.push('/tournaments/discover')}
+            style={({ pressed }) => ({
+              flex: 1,
+              backgroundColor: palette.card,
+              borderColor: palette.cardBorder,
+              borderWidth: 1,
+              borderRadius: 18,
+              paddingHorizontal: 13,
+              paddingVertical: 11,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 8,
+              opacity: pressed ? 0.8 : 1,
+            })}
+          >
+            <Ionicons name="compass-outline" size={20} color={palette.accent} />
+            <Text style={{ fontSize: 13, fontWeight: '800', color: palette.ink }} numberOfLines={1}>
+              Discover
+            </Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Watch live matches"
+            onPress={() => router.push('/live-matches')}
+            style={({ pressed }) => ({
+              flex: 1,
+              backgroundColor: palette.card,
+              borderColor: palette.cardBorder,
+              borderWidth: 1,
+              borderRadius: 18,
+              paddingHorizontal: 13,
+              paddingVertical: 11,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 8,
+              opacity: pressed ? 0.8 : 1,
+            })}
+          >
+            <Ionicons name="radio-outline" size={20} color={palette.accent} />
+            <Text style={{ fontSize: 13, fontWeight: '800', color: palette.ink }} numberOfLines={1}>
+              Live matches
+            </Text>
+          </Pressable>
+        </View>
+      )}
+
       {/* Priority: Resume Active Match */}
       {resumeMatch && (
         <View style={{ gap: 8 }}>
@@ -162,75 +238,6 @@ export default function Home() {
 
       {/* Online Shared Matches (hidden automatically for guests & offline authenticated users) */}
       {canJoinShared && <SharedList compact />}
-
-      {/* Competitions: online shows Discover + My competitions; offline/guest shows local Tournaments */}
-      {canDiscover && canManageOnline ? (
-        <View style={{ flexDirection: 'row', gap: 9 }}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Discover tournaments"
-            onPress={() => router.push('/tournaments/discover')}
-            style={({ pressed }) => ({
-              flex: 1,
-              backgroundColor: palette.card,
-              borderColor: palette.cardBorder,
-              borderWidth: 1,
-              borderRadius: 20,
-              padding: 13,
-              gap: 6,
-              opacity: pressed ? 0.8 : 1,
-            })}
-          >
-            <Ionicons name="compass-outline" size={22} color={palette.accent} />
-            <Text style={{ fontSize: 13.5, fontWeight: '800', color: palette.ink }}>Discover</Text>
-            <Text style={{ fontSize: 11.5, color: palette.sub }} numberOfLines={1}>
-              Public tournaments
-            </Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="My competitions"
-            onPress={() => router.push('/tournaments')}
-            style={({ pressed }) => ({
-              flex: 1,
-              backgroundColor: palette.card,
-              borderColor: palette.cardBorder,
-              borderWidth: 1,
-              borderRadius: 20,
-              padding: 13,
-              gap: 6,
-              opacity: pressed ? 0.8 : 1,
-            })}
-          >
-            <Ionicons name="trophy-outline" size={22} color={palette.accent} />
-            <Text style={{ fontSize: 13.5, fontWeight: '800', color: palette.ink }}>My competitions</Text>
-            <Text style={{ fontSize: 11.5, color: palette.sub }} numberOfLines={1}>
-              {data.tournaments.length} saved
-            </Text>
-          </Pressable>
-        </View>
-      ) : (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Tournaments"
-          onPress={() => router.push('/tournaments')}
-        >
-          <Card style={{ padding: 12 }}>
-            <View style={s.row}>
-              <CricketArt kind="ground" size={56} />
-              <View style={{ flex: 1, gap: 2 }}>
-                <Heading>Local tournaments</Heading>
-                <Body muted>
-                  {data.tournaments.length
-                    ? `${data.tournaments.length} saved on device`
-                    : 'Fixtures, standings & awards offline'}
-                </Body>
-              </View>
-              <Ionicons name="chevron-forward" size={19} color={palette.accent} />
-            </View>
-          </Card>
-        </Pressable>
-      )}
 
       {/* Compact Personal Stats (strictly real local data) */}
       {career && career.matches > 0 && (
