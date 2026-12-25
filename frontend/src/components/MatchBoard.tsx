@@ -167,75 +167,98 @@ export function MatchBoard({posterOrigin,match,busy,canScore,mode,onCommand,onUn
  }
  const footer=active&&i&&!i.vacancy&&i.bowler?<Card style={{padding:11,gap:8,backgroundColor:isDark?'#1D132B':'#FCF7FDE8',borderColor:palette.cardBorder,borderRadius:26}}>{wicket?(runOutMode?<><View style={s.between}><Heading>Run-out details</Heading><Text style={small}>{runOutRuns?`${runOutRuns}+W`:'W'}</Text></View><Text style={small}>Runs completed before run-out</Text><View style={{flexDirection:'row',gap:6}}>{[0,1,2,3,4,5,6].map(r=><Pressable key={r} accessibilityRole="button" onPress={()=>setRunOutRuns(r)} style={{flex:1,minHeight:42,borderRadius:14,alignItems:'center',justifyContent:'center',backgroundColor:runOutRuns===r?palette.accent:palette.chipBg}}><Text style={{fontSize:16,fontWeight:'800',color:runOutRuns===r?'white':palette.ink}}>{r}</Text></Pressable>)}</View><Text style={small}>Batter out</Text><View style={{flexDirection:'row',gap:6}}>{([i.striker,i.nonStriker].filter((n):n is string=>!!n)).map(labelName=><Pressable key={labelName} accessibilityRole="button" onPress={()=>setRunOutBatter(labelName)} style={{flex:1,minHeight:40,borderRadius:14,paddingHorizontal:8,alignItems:'center',justifyContent:'center',backgroundColor:runOutBatter===labelName?'#A52343':palette.chipBg}}><Text numberOfLines={1} style={{fontSize:13,fontWeight:'700',color:runOutBatter===labelName?'white':palette.ink}}>{labelName}</Text></Pressable>)}</View><Chip label="Crossed on unfinished run" selected={crossed} onPress={()=>setCrossed(v=>!v)}/>{extra&&<Text style={small}>Extra: {extra} · enter completed runs only</Text>}<View style={s.row}><View style={{flex:1}}><Action label="Back" secondary onPress={()=>setRunOutMode(false)}/></View><View style={{flex:1}}><Action label="Record run-out" disabled={busy||!runOutBatter} onPress={()=>void confirmRunOut()}/></View></View></>:<><Heading>Dismissal</Heading><View style={[s.row,{flexWrap:'wrap',gap:6}]}>{(['bowled','caught','lbw','run-out','stumped','hit-wicket'] as const).filter(d=>!extra||d==='run-out').map(d=><Chip key={d} label={d} selected={false} onPress={()=>void dismiss(d)}/>)}</View><Action label="Cancel wicket" secondary onPress={()=>{setWicket(false);setRunOutMode(false)}}/></>):<><View style={s.between}><Text style={small}>{extra?extra==='wide'?'Wide: additional runs':extra==='no-ball'?'No-ball: bat runs':extra==='bye'?'Bye runs':'Leg-bye runs':'Add runs'}</Text><Text style={small}>{i.striker} on strike</Text></View><View style={{flexDirection:'row',flexWrap:'wrap',gap:7}}>{[0,1,2,3,4,5,6,'W'].map(n=><Pressable key={n} accessibilityRole="button" accessibilityLabel={n==='W'?'Wicket':'Score '+n+' runs'} disabled={blocked} onPress={()=>n==='W'?setWicket(true):void delivery(n as number)} style={({pressed})=>({width:'23%',flexGrow:1,minHeight:47,backgroundColor:n==='W'?(isDark?'#4E1E31':'#F8D4DF'):n===4||n===6?'#9560C9':palette.chipBg,borderRadius:16,alignItems:'center',justifyContent:'center',opacity:blocked?0.5:pressed?0.72:1,transform:[{scale:pressed?0.96:1}]})}><Text style={{fontSize:23,fontWeight:'800',color:n==='W'?(isDark?'#FF9AB4':'#A52343'):n===4||n===6?'white':palette.ink}}>{n}</Text></Pressable>)}</View><View style={{flexDirection:'row',gap:5}}>{(['wide','no-ball','bye','leg-bye'] as const).map(e=><Pressable accessibilityRole="button" key={e} onPress={()=>{if(!blocked)setExtra(extra===e?null:e)}} style={{flex:1,paddingVertical:10,borderRadius:15,alignItems:'center',backgroundColor:extra===e?palette.accent:palette.chipBg}}><Text style={{fontSize:12,fontWeight:'700',color:extra===e?'white':palette.ink}}>{e}</Text></Pressable>)}</View></>}<View style={s.row}>{onUndo&&<View style={{flex:1}}><Action label="Undo" secondary icon="arrow-undo-outline" disabled={busy||!match.events.length} onPress={askUndo}/></View>}<View style={{flex:1}}><Action label="Swap strike" secondary disabled={blocked||wicket} onPress={()=>void onCommand({type:'swap'})}/></View></View></Card>:undefined;
  return <><Screen compact footer={footer}><Back title={cfg.teams[0].name+' vs '+cfg.teams[1].name} right={onInvite?<IconButton icon="qr-code-outline" label="Share match access" onPress={onInvite}/>:onShare?<IconButton icon="share-social-outline" label="Share scorecard image" onPress={onShare}/>:undefined}/><ScoreSummary match={match} state={state} mode={mode} compact={active} onCelebrate={state.phase==='completed'?victory.open:undefined}/>{notice&&(
-  <Card style={{padding:14,gap:11,borderRadius:22}}>
-   <View style={{flexDirection:'row',alignItems:'center',gap:11}}>
-    <View style={{width:40,height:40,borderRadius:14,backgroundColor:canScore||verified?(isDark?'#173B2A':'#DFF3E8'):palette.accentSoft,alignItems:'center',justifyContent:'center'}}>
-     <Ionicons name={canScore?'create-outline':verified?'shield-checkmark-outline':'eye-outline'} size={20} color={canScore||verified?palette.green:palette.accent}/>
+  <View
+   style={{
+    backgroundColor:palette.card,
+    borderColor:palette.cardBorder,
+    borderWidth:1,
+    borderRadius:18,
+    paddingHorizontal:12,
+    paddingVertical:10,
+    gap:7,
+   }}
+  >
+   <View style={{flexDirection:'row',alignItems:'center',gap:8}}>
+    <View
+     style={{
+      width:28,
+      height:28,
+      borderRadius:10,
+      backgroundColor:canScore||verified?(isDark?'#173B2A':'#DFF3E8'):palette.accentSoft,
+      alignItems:'center',
+      justifyContent:'center',
+      flexShrink:0,
+     }}
+    >
+     <Ionicons name={canScore?'create-outline':verified?'shield-checkmark-outline':'eye-outline'} size={15} color={canScore||verified?palette.green:palette.accent}/>
     </View>
-    <View style={{flex:1,gap:2}}>
-     <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8}}>
-      <Text style={{fontWeight:'800',color:palette.ink,fontSize:14,flexShrink:1}} numberOfLines={1}>
-       {activeScorerTeam?`${activeScorerTeam} scoring`:mode}
-      </Text>
-      <View style={{paddingHorizontal:9,paddingVertical:3,borderRadius:10,backgroundColor:canScore||verified?(isDark?'#173B2A':'#DFF3E8'):palette.chipBg,borderWidth:1,borderColor:canScore||verified?(isDark?'#276749':'#B7E4CC'):palette.cardBorder}}>
-       <Text style={{fontSize:11,fontWeight:'700',color:canScore||verified?palette.green:palette.sub}}>
-        {canScore?'Active':verified?'Verified':state.phase==='completed'?'Final':'Read-only'}
-       </Text>
-      </View>
-     </View>
-     <Text style={{...small,lineHeight:17}}>
-      {state.phase==='completed'&&notice==='You have read-only access for now.'?'Match completed · view-only scorecard.':notice}
+    <Text style={{flex:1,minWidth:0,fontWeight:'800',color:palette.ink,fontSize:13}} numberOfLines={1}>
+     {activeScorerTeam?`${activeScorerTeam} scoring`:mode}
+    </Text>
+    <View
+     style={{
+      flexShrink:0,
+      paddingHorizontal:8,
+      paddingVertical:3,
+      borderRadius:9,
+      backgroundColor:canScore||verified?(isDark?'#173B2A':'#DFF3E8'):palette.chipBg,
+      borderWidth:1,
+      borderColor:canScore||verified?(isDark?'#276749':'#B7E4CC'):palette.cardBorder,
+     }}
+    >
+     <Text style={{fontSize:10.5,fontWeight:'800',color:canScore||verified?palette.green:palette.sub}}>
+      {canScore?'Active':verified?'Verified':state.phase==='completed'?'Final':'Read-only'}
      </Text>
     </View>
    </View>
+   {notice!=='You can update the scorecard.'&&notice!=='You have read-only access for now.'&&(
+    <Text style={{fontSize:12,color:palette.sub,lineHeight:16}} numberOfLines={2}>{notice}</Text>
+   )}
    {representatives&&(
-    <View style={{flexDirection:'row',gap:8}}>
+    <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>
      {cfg.teams.map((t,n)=>{
       const joined=representatives[n];
       return (
        <View
         key={t.id}
         style={{
-         flex:1,
          flexDirection:'row',
          alignItems:'center',
-         gap:6,
-         paddingHorizontal:10,
-         paddingVertical:8,
-         borderRadius:13,
+         gap:4,
+         paddingHorizontal:8,
+         paddingVertical:4,
+         borderRadius:10,
          backgroundColor:joined?(isDark?'#152E23':'#EEF9F3'):palette.chipBg,
          borderWidth:1,
-         borderColor:joined?(isDark?'#276749':'#CBEBD9'):palette.cardBorder
+         borderColor:joined?(isDark?'#276749':'#CBEBD9'):palette.cardBorder,
+         maxWidth:'48%',
         }}
        >
         <Ionicons
          name={joined?'checkmark-circle':'time-outline'}
-         size={15}
+         size={13}
          color={joined?palette.green:palette.sub}
         />
-        <View style={{flex:1}}>
-         <Text style={{fontSize:12,fontWeight:'700',color:palette.ink}} numberOfLines={1}>{t.name}</Text>
-         <Text style={{fontSize:10.5,fontWeight:'600',color:joined?palette.green:palette.sub}}>
-          {joined?'Joined':'Waiting'}
-         </Text>
-        </View>
+        <Text style={{fontSize:11,fontWeight:'700',color:joined?palette.green:palette.sub,flexShrink:1}} numberOfLines={1}>
+         {t.name}
+        </Text>
        </View>
       );
      })}
     </View>
    )}
    {!!correctionCount&&(
-    <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',borderTopWidth:1,borderColor:palette.divider,paddingTop:8}}>
-     <View style={{flexDirection:'row',alignItems:'center',gap:6}}>
-      <Ionicons name="arrow-undo-outline" size={14} color={palette.accent}/>
-      <Text style={{fontSize:12,fontWeight:'600',color:palette.sub}}>
+    <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',borderTopWidth:1,borderColor:palette.divider,paddingTop:6}}>
+     <View style={{flexDirection:'row',alignItems:'center',gap:5}}>
+      <Ionicons name="arrow-undo-outline" size={13} color={palette.accent}/>
+      <Text style={{fontSize:11.5,fontWeight:'600',color:palette.sub}}>
        {correctionCount} {correctionCount===1?'correction':'corrections'} recorded
       </Text>
      </View>
-     <Text style={{fontSize:11,fontWeight:'700',color:palette.accent}}>Audited</Text>
+     <Text style={{fontSize:10.5,fontWeight:'700',color:palette.accent}}>Audited</Text>
     </View>
    )}
-  </Card>
+  </View>
  )}
  {state.phase==='innings-break'&&cfg.battingOnly&&<Card><Heading>Record match result</Heading><Body muted>Your batting innings is saved. Enter the opposition’s final score when the match ends.</Body><Field label="Opposition total" value={opponentTotal} onChangeText={setOpponentTotal} keyboardType="number-pad" placeholder="Enter score"/><Action label="Complete match" disabled={busy||!opponentTotal.trim()||!Number.isInteger(Number(opponentTotal))||Number(opponentTotal)<0||Number(opponentTotal)>2000} onPress={()=>void onCommand({type:'record-opponent',runs:Number(opponentTotal)}).then(ok=>{if(ok)setOpponentTotal('')})}/></Card>}
  {state.phase==='innings-break'&&!cfg.battingOnly&&<Card style={{gap:10}}><View style={s.row}><View style={{width:39,height:39,borderRadius:20,backgroundColor:palette.accentSoft,alignItems:'center',justifyContent:'center'}}><Ionicons name="swap-horizontal-outline" size={23} color={palette.accent}/></View><View style={{flex:1}}><Heading>{firstInningsConfirmed?'Second innings ready':'Innings break'}</Heading><Text style={small}>{bat.name} to chase · Target {state.target}</Text></View></View>{onConfirmInnings&&!firstInningsConfirmed&&<Text style={{fontSize:13,color:palette.sub,lineHeight:19}}>{representatives?.[state.batting]?`Confirm the first innings to give ${bat.name}'s representative scoring access.`:'The current scorer can continue if the next representative has not joined.'}</Text>}{canScore&&onConfirmInnings&&!firstInningsConfirmed&&<Action label="Confirm & hand over" disabled={busy} onPress={onConfirmInnings}/>}</Card>}
