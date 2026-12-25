@@ -1,7 +1,7 @@
 import {Bracket,CompetitionInsights} from '../../components/CompetitionInsights';
 import { usePull } from '../../components/Refresh';
-import { useMemo, useRef, useState } from 'react';
-import { FlatList, Platform, Share, Text, View, ScrollView } from 'react-native';
+import { useMemo, useState } from 'react';
+import { FlatList, Text, View, ScrollView } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {
@@ -9,12 +9,12 @@ import {
   TournamentAction,
   TournamentBanner,
 } from '../../components/TournamentLayout';
-import { api, useCloud } from '../../lib/cloud';
+import { useCloud } from '../../lib/cloud';
 import { livePath, useLiveResource } from '../../lib/live-tournament';
 import { groupStandings, slotLabel } from '../../../../shared/tournament/index';
+import { deriveTournamentStatus, getNextActionHint } from '../../../../shared/tournament/lifecycle';
 import { oversText } from '../../../../shared/scoring-engine/index';
 import type { LiveFixture, LiveTournamentDetail } from '../../../../shared/live-tournament/types';
-import { useFeedback } from '../../components/Feedback';
 import {
   Action,
   Back,
@@ -72,14 +72,10 @@ function Detail({ id, token }: { id: string; token: string }) {
   const { palette } = useTheme();
   const resource = useLiveResource<LiveTournamentDetail>(livePath(id), token, 8000, same),
     d = resource.value,
-    { notify } = useFeedback(),
     studio = useShareStudio();
   const [tab, setTab] = useState<'Overview' | 'Fixtures' | 'Table' | 'Teams' | 'Leaders' | 'More'>('Overview'),
     [filter, setFilter] = useState<'All' | 'My fixtures' | 'Live' | 'Results' | 'Playoffs'>('All'),
-    [stat, setStat] = useState<'Runs' | 'Wickets'>('Runs'),
-    [confirm, setConfirm] = useState(false),
-    [busy, setBusy] = useState(false);
-  const lock = useRef(false);
+    [stat, setStat] = useState<'Runs' | 'Wickets'>('Runs');
   const fixtures = useMemo(
     () =>
       d?.fixtures.filter((f) =>
@@ -106,39 +102,6 @@ function Detail({ id, token }: { id: string; token: string }) {
         ) ?? [],
     [d, stat]
   );
-  async function toggle() {
-    if (!d || lock.current) return;
-    lock.current = true;
-    setBusy(true);
-    try {
-      resource.apply(
-        await api<LiveTournamentDetail>(livePath(id) + '/visibility', {
-          method: 'POST',
-          token,
-          body: { revision: d.revision, published: !d.public },
-        })
-      );
-      setConfirm(false);
-      notify({ title: d.public ? 'Public link hidden' : 'Public link enabled', tone: 'success' });
-    } catch (e) {
-      notify({ title: 'Could not change visibility', detail: String(e), tone: 'error' });
-      void resource.refresh();
-    } finally {
-      lock.current = false;
-      setBusy(false);
-    }
-  }
-  async function share() {
-    try {
-      const msg = `${d?.tournament.name ?? 'PitchMate tournament'}\nOpen PitchMate → Discover → search "${d?.tournament.name ?? ''}" to follow live scores and standings.`;
-      if (Platform.OS === 'web' && navigator.clipboard) {
-        await navigator.clipboard.writeText(msg);
-        notify({ title: 'Tournament details copied', tone: 'success' });
-      } else await Share.share({ message: msg });
-    } catch (e) {
-      notify({ title: 'Could not share tournament', detail: String(e), tone: 'error' });
-    }
-  }
   if (!d)
     return resource.error ? (
       <Screen>
@@ -166,9 +129,40 @@ function Detail({ id, token }: { id: string; token: string }) {
       leaders: d.leaders,
       origin: 'online',
     });
+  const liveStatus = deriveTournamentStatus(t, { finished: d.finished, completed: d.completed, total: d.total });
+  const pendingEntries = t.entries?.filter((e) => e.status === 'pending').length ?? 0;
+  const unscheduledCount = d.fixtures.filter((f) => f.status !== 'bye' && !f.edit.date).length;
+  const nextHint = getNextActionHint(liveStatus, {
+    teamCount: t.teams.length,
+    completed: d.completed,
+    total: d.total,
+    pendingApplications: pendingEntries,
+    unscheduledCount,
+    needsTieBreak: d.fixtures.some((f) => f.status === 'tie-break'),
+  });
+  const handleNextAction = () => {
+    if (nextHint.target === 'manage') router.push({ pathname: '/tournaments/manage', params: { id } });
+    else if (nextHint.target === 'fixtures') setTab('Fixtures');
+    else if (nextHint.target === 'table') setTab('Table');
+    else if (nextHint.target === 'awards') router.push({ pathname: '/tournaments/awards', params: { id } });
+    else if (nextHint.target === 'edit') router.push({ pathname: '/tournaments/settings-v3', params: { id } });
+  };
   const header = (
     <View style={{ gap: 10 }}>
       <TournamentBanner event={t} summary={d} role={d.role === 'owner' ? 'Organizer' : 'Scorer'} />
+      {d.role === 'owner' && (
+        <Card style={{ gap: 8, padding: 13 }}>
+          <View style={s.between}>
+            <Text style={{ fontSize: 11, fontWeight: '800', color: palette.accent, letterSpacing: 0.6 }}>NEXT STEP</Text>
+            <Text style={{ fontSize: 11, fontWeight: '700', color: palette.sub }}>Public tournament</Text>
+          </View>
+          <Heading>{nextHint.title}</Heading>
+          <Body muted>{nextHint.detail}</Body>
+          {nextHint.target !== 'none' && (
+            <Action label={nextHint.actionLabel} icon="arrow-forward-outline" onPress={handleNextAction} />
+          )}
+        </Card>
+      )}
       {d.role==="owner"&&<Action secondary label="Updates, members and venues" onPress={()=>router.push({pathname:"/tournaments/community",params:{id,name:t.name}})}/>}
       {resource.error && (
         <Card style={{ padding: 10 }}>
@@ -178,52 +172,21 @@ function Detail({ id, token }: { id: string; token: string }) {
       <View style={{ flexDirection: 'row', gap: 7 }}>
         {d.role === 'owner' && (
           <TournamentAction
-            label={
-              t.phase === 'registration'
-                ? 'Review (' + (t.entries?.filter((e) => e.status === 'pending').length ?? 0) + ')'
-                : 'Manage'
-            }
+            label={t.phase === 'registration' ? 'Review (' + pendingEntries + ')' : 'Manage'}
             icon="options-outline"
             onPress={() => router.push({ pathname: '/tournaments/manage', params: { id } })}
           />
         )}
         <TournamentAction label="Posters" icon="image-outline" onPress={posters} />
         <TournamentAction
-          label={d.public ? 'Share link' : 'Hidden'}
+          label="Watch live"
           primary
-          icon="share-social-outline"
-          disabled={!d.public}
-          onPress={() => void share()}
+          icon="radio-outline"
+          onPress={() =>
+            router.push({ pathname: '/live-matches', params: { tournamentId: id, name: d.tournament.name } })
+          }
         />
       </View>
-      <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-        {d.public && (
-          <Chip
-            label="Watch live"
-            selected={false}
-            onPress={() =>
-              router.push({ pathname: '/live-matches', params: { tournamentId: id, name: d.tournament.name } })
-            }
-          />
-        )}
-      </View>
-      {confirm && (
-        <Card>
-          <Body>
-            {d.public
-              ? 'Hide the public page? Scorers keep their access.'
-              : 'Make scores, recorded player names and standings public again, including any Discover listing?'}
-          </Body>
-          <View style={s.row}>
-            <View style={{ flex: 1 }}>
-              <Action label="Confirm" disabled={busy} onPress={() => void toggle()} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Action label="Cancel" secondary onPress={() => setConfirm(false)} />
-            </View>
-          </View>
-        </Card>
-      )}
       {t.phase !== 'registration' && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
           {tabs.map((item) => (
