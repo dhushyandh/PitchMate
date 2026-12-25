@@ -55,3 +55,14 @@ test('preview enables Sentry native source maps without embedding a token',()=>{
   assert.deepEqual(configure({config}).plugins,config.plugins);
  }finally{process.env=original}
 });
+
+test('production selects its own channel and Sentry project without any embedded secret',()=>{
+ const prod=profiles.production;
+ assert.equal(prod.environment,'production');
+ assert.equal(prod.channel,'production');
+ assert.equal(profiles.preview.environment,'preview');
+ assert.equal(prod.env.SENTRY_ORG,'dhushyandh');
+ assert.equal(prod.env.SENTRY_PROJECT,'react-native');
+ assert.equal(prod.env.EXPO_PUBLIC_SENTRY_DSN,profiles.preview.env.EXPO_PUBLIC_SENTRY_DSN);
+ assert.ok(prod.env.EXPO_PUBLIC_SENTRY_DSN.startsWith('https://'));
+});

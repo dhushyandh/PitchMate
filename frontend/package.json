@@ -44,6 +44,7 @@
     "typescript": "~6.0.3"
   },
   "scripts": {
+    "ota:android": "node scripts/ota-android.mjs",
     "start": "expo start",
     "android": "expo start --android",
     "ios": "expo start --ios",

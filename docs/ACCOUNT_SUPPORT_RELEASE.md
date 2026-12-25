@@ -43,3 +43,9 @@ The native SDK requires a fresh build. Do not publish it to 0.21.1 or 0.21.2. Go
 ### Shared tournament deletion guard (0021)
 
 Before operator fulfillment, review tournaments owned by the requester with other members or assigned scorers. Migration 0021 blocks the deletion transaction for another member even when nobody else is scoring. The request stays pending. Agree on a successor, review the destination account's tournament limits, source IDs, roles, invitations and access, and complete an authorized transfer before retrying. Do not remove other members to bypass review. The guard does not inspect free text or embedded registrations. Review these separately.
+
+### Android source maps and updates
+
+Preview and production use separate EAS environments and channels, sharing the PitchMate Sentry project. Configure SENTRY_AUTH_TOKEN as a secret in each EAS build environment. For OTA publishing, supply the token separately in the secure environment of the publishing process. Never put it in EXPO_PUBLIC variables. A remote build secret is not a local credential.
+
+From frontend, run `npm run ota:android -- preview --check PATH_TO_EXPORT` for offline map checks only. For an authorized release, use `npm run ota:android -- preview --publish "Release message"` or replace preview with production. This wrapper exports once with the selected profile's public settings, checks debug IDs, uploads the maps to Sentry and only then calls EAS Update with the same artifacts. Plain eas update bypasses these checks. Confirm runtime compatibility before publishing. Verify a new event in Sentry afterward.
