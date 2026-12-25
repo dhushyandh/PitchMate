@@ -349,6 +349,7 @@ function Detail({ id, token }: { id: string; token: string }) {
             {d.role === 'owner' && (
               <>
                 <Action secondary icon="people-outline" label="Registrations & discipline" onPress={() => router.push({ pathname: '/tournaments/manage', params: { id } })} />
+                <Action secondary icon="settings-outline" label="Tournament settings" onPress={() => router.push({ pathname: '/tournaments/settings-v3', params: { id } })} />
                 <Action secondary icon="megaphone-outline" label="Grounds, officials & updates" onPress={() => router.push({ pathname: '/tournaments/community', params: { id, name: t.name } })} />
                 <Action secondary icon="trophy-outline" label="Awards & honors" onPress={() => router.push({ pathname: '/tournaments/awards', params: { id } })} />
               </>
