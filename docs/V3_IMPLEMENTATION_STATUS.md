@@ -1,0 +1,26 @@
+# PitchMate Cricket Workflow V3 — Implementation Status (19 Phases)
+
+Branch: `feat/tournament-workflow-v3`  
+Base Commit: `4db2607`
+
+| Phase | Title | Status | Dependencies | Notes |
+| --- | --- | --- | --- | --- |
+| 1 | Repository audit & V3 baseline docs | **Done** | None | Docs written; baseline tests green (68/68 shared, 64/64 backend + 1 skipped). |
+| 2 | Centralized account capability & connectivity layer | **In progress** | Phase 1 | `shared/auth/capabilities.ts`, `frontend/src/lib/capabilities.tsx`, cache isolation & tests. |
+| 3 | Unified navigation & route guards | Pending | Phase 2 | Hide irrelevant online actions for guests; protect direct links. |
+| 4 | Remove in-app browser cricket viewer/URL sharing | Pending | Phase 3 | Retain legal/support/account-deletion webpages. |
+| 5 | Unified local & online match creation UX | Pending | Phase 2–3 | Single clean flow obeying capabilities. |
+| 6 | Shared match sync & conflict recovery hardening | Pending | Phase 5 | Outbox replay & stale version guards. |
+| 7 | Registered vs local team identity unification | Pending | Phase 2 | Clear source separation & player linking. |
+| 8 | Player career profile & verified stats isolation | Pending | Phase 7 | Prevent cross-account cache bleed. |
+| 9 | Unified Tournament Home & Discover (in-app) | Pending | Phase 3–4 | Signed-in discovery, following, no browser links. |
+| 10 | Tournament creation wizard V3 | Pending | Phase 9 | Draft save/restore & executable formats. |
+| 11 | Registration, approval & squad lock UX | Pending | Phase 10 | Transactional approval & duplicate checks. |
+| 12 | Venue management & fixture scheduling V3 | Pending | Phase 10 | Persistent venues & interval conflict UI. |
+| 13 | Match-day scoring integration & smart prompts | Pending | Phase 6, 12 | Preserve existing scoring accuracy & speed. |
+| 14 | Standings, NRR, group tables & knockout bracket | Pending | Phase 13 | Interactive bracket & NRR precision. |
+| 15 | Tournament analytics & player comparison | Pending | Phase 14 | Memoized SVG charts from real scorecards. |
+| 16 | Awards confirmation, overrides & completion | Pending | Phase 14 | Persistent awards & trophy celebration. |
+| 17 | Announcements, RBAC members & activity logs UI | Pending | Phase 11 | Full UI for `0016` backend tables. |
+| 18 | Performance, accessibility & responsive QA | Pending | Phase 4–17 | 320–430px, light/dark, reduced motion, font scaling. |
+| 19 | Release readiness & final audit | Pending | Phase 18 | Final tests, exports & merge proposal (no auto-merge/OTA). |
