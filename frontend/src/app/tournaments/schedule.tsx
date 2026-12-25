@@ -59,6 +59,7 @@ export default function TournamentSchedule() {
   const [rest, setRest] = useState('60');
   const [perDay, setPerDay] = useState('1');
   const [preview, setPreview] = useState<ReturnType<typeof planSchedule> | null>(null);
+  const [viewMode, setViewMode] = useState<'list' | 'calendar' | 'round'>('list');
   const [saving, setSaving] = useState(false);
 
   if (!ready) return <Loading />;
@@ -299,7 +300,43 @@ export default function TournamentSchedule() {
               <Text style={{ fontSize: 12, color: palette.sub }}>{c.message}</Text>
             </View>
           ))}
-          {preview.assignments.slice(0, 20).map((slot) => (
+          <View style={{ flexDirection: 'row', gap: 6 }}>
+            {(['list', 'calendar', 'round'] as const).map((m) => (
+              <Chip
+                key={m}
+                label={m === 'list' ? 'List' : m === 'calendar' ? 'Calendar' : 'Round'}
+                selected={viewMode === m}
+                onPress={() => setViewMode(m)}
+              />
+            ))}
+          </View>
+          {viewMode === 'calendar'
+            ? [...new Set(preview.assignments.map((a) => a.date))].map((day) => (
+                <View key={day} style={{ gap: 4, borderTopWidth: 1, borderTopColor: palette.divider, paddingTop: 6 }}>
+                  <Text style={{ fontSize: 12.5, fontWeight: '800', color: palette.accent }}>{day}</Text>
+                  {preview.assignments
+                    .filter((a) => a.date === day)
+                    .map((slot) => (
+                      <Text key={slot.fixtureKey} style={{ fontSize: 12, color: palette.ink }}>
+                        {slot.time} · {slot.fixtureKey} · {slot.venueName}
+                      </Text>
+                    ))}
+                </View>
+              ))
+            : viewMode === 'round'
+              ? [...new Set(preview.assignments.map((a) => a.fixtureKey.split('-')[0]))].map((grp) => (
+                  <View key={grp} style={{ gap: 4, borderTopWidth: 1, borderTopColor: palette.divider, paddingTop: 6 }}>
+                    <Text style={{ fontSize: 12.5, fontWeight: '800', color: palette.accent }}>Round {grp}</Text>
+                    {preview.assignments
+                      .filter((a) => a.fixtureKey.split('-')[0] === grp)
+                      .map((slot) => (
+                        <Text key={slot.fixtureKey} style={{ fontSize: 12, color: palette.ink }}>
+                          {slot.fixtureKey}: {slot.date} {slot.time} · {slot.venueName}
+                        </Text>
+                      ))}
+                  </View>
+                ))
+              : preview.assignments.slice(0, 20).map((slot) => (
             <View
               key={slot.fixtureKey}
               style={{
