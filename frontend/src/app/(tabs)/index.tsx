@@ -20,7 +20,7 @@ export default function Home() {
   const { recoveryCount, data, ready, error } = useData();
   const { palette, isDark } = useTheme();
   const { session, loading } = useCloud();
-  const { state: accountState, can } = useCapabilities();
+  const { state: accountState, can, checkConnectivity } = useCapabilities();
   const offerShown = useRef(false);
 
   const canJoinShared = can('shared_matches');
@@ -90,8 +90,11 @@ export default function Home() {
         <BrandLockup />
         <View style={s.row}>
           {showOfflineBadge && (
-            <View
-              style={{
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Retry connection"
+              onPress={() => void checkConnectivity()}
+              style={({ pressed }) => ({
                 flexDirection: 'row',
                 alignItems: 'center',
                 gap: 5,
@@ -99,11 +102,12 @@ export default function Home() {
                 paddingVertical: 6,
                 borderRadius: 14,
                 backgroundColor: isDark ? '#3F3019' : '#FBF0D9',
-              }}
+                opacity: pressed ? 0.75 : 1,
+              })}
             >
               <Ionicons name="cloud-offline-outline" size={14} color={isDark ? '#F5C469' : '#B26A0E'} />
-              <Text style={{ fontSize: 11, fontWeight: '800', color: isDark ? '#F5C469' : '#B26A0E' }}>Offline</Text>
-            </View>
+              <Text style={{ fontSize: 11, fontWeight: '800', color: isDark ? '#F5C469' : '#B26A0E' }}>Offline · Retry</Text>
+            </Pressable>
           )}
           <IconButton label="Profile" icon="person-outline" onPress={() => router.push('/(tabs)/profile')} />
         </View>

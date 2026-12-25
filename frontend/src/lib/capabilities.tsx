@@ -25,13 +25,13 @@ interface CapabilityContextValue {
 
 const Context = createContext<CapabilityContextValue | null>(null);
 
-async function probeHealth(): Promise<boolean> {
+async function probeHealth(timeoutMs = 12000): Promise<boolean> {
   if (!apiURL) return true;
   if (Platform.OS === 'web' && typeof navigator !== 'undefined' && !navigator.onLine) {
     return false;
   }
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5000);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(`${apiURL}/health`, { method: 'GET', signal: controller.signal });
     return res.ok;
@@ -66,20 +66,48 @@ export function CapabilityProvider({ children }: { children: ReactNode }) {
   }
   const accountEpoch = accountState.epoch;
 
+  const failCountRef = React.useRef(0);
+  const probingRef = React.useRef(false);
+
   const checkConnectivity = useCallback(async () => {
-    const ok = await probeHealth();
-    setIsConnected(ok);
-    return ok;
-  }, []);
+    if (probingRef.current) return isConnected;
+    probingRef.current = true;
+    try {
+      const ok = await probeHealth(12000);
+      if (ok) {
+        failCountRef.current = 0;
+        setIsConnected(true);
+        return true;
+      }
+      // On web, if browser reports offline, flip immediately.
+      if (Platform.OS === 'web' && typeof navigator !== 'undefined' && !navigator.onLine) {
+        failCountRef.current = 2;
+        setIsConnected(false);
+        return false;
+      }
+      // Avoid getting stuck in "Offline" from a single slow server cold-start.
+      failCountRef.current += 1;
+      if (failCountRef.current >= 2) {
+        setIsConnected(false);
+      }
+      return false;
+    } finally {
+      probingRef.current = false;
+    }
+  }, [isConnected]);
 
   // Browser online/offline listeners on web.
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined') return;
     const goOnline = () => {
+      failCountRef.current = 0;
       setIsConnected(true);
       void checkConnectivity();
     };
-    const goOffline = () => setIsConnected(false);
+    const goOffline = () => {
+      failCountRef.current = 2;
+      setIsConnected(false);
+    };
     window.addEventListener('online', goOnline);
     window.addEventListener('offline', goOffline);
     return () => {
@@ -97,7 +125,17 @@ export function CapabilityProvider({ children }: { children: ReactNode }) {
     return () => sub.remove();
   }, [checkConnectivity]);
 
+  // Automatically retry while offline so users recover seamlessly once internet / server responds.
+  useEffect(() => {
+    if (isConnected) return;
+    const id = setInterval(() => {
+      void checkConnectivity();
+    }, 10000);
+    return () => clearInterval(id);
+  }, [isConnected, checkConnectivity]);
+
   const reportConnectivity = useCallback((reachable: boolean) => {
+    if (reachable) failCountRef.current = 0;
     setIsConnected((prev) => (prev === reachable ? prev : reachable));
   }, []);
 
