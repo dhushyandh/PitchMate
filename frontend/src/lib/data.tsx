@@ -1,3 +1,4 @@
+import {captureFailure} from './monitoring';
 import {recoveryBuild} from './build-mode';
 import { recover, withOriginals } from './recovery';
 import React, {
@@ -56,6 +57,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
           setReady(true);
         }
       } catch (e) {
+        if(active)captureFailure(e,"storage");
         if (active) setError(e instanceof Error ? e.message : 'Unable to open saved matches');
       }
     })();

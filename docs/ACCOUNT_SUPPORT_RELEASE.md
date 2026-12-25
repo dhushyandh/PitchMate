@@ -1,0 +1,40 @@
+# PitchMate 0.21.3 release checklist
+
+## Database and deletion
+
+The service checks in 0013 predate Tournament V2. Stage migration 0018 after 0016 and 0017. Check actual objects if the Supabase migration ledger is empty. Never replay existing DDL based only on an empty ledger. Use a disposable staging project and a backup before approving the production migration.
+
+- Run the backend migration tests and call `select public.pitchmate_ready()` as service_role. The check includes RLS, grants, fixture function signatures and capacity markers, foreign keys and a cleanup trigger. A marker check is a smoke test. Verify both maximum draws on staging.
+- Foreign keys are installed NOT VALID to avoid a full scan during rollout. They enforce new references and account deletions. Audit historical unmatched IDs before validating the constraints. Do not blindly remove existing records. Review the six constraints below in staging and resolve orphan records before running each ALTER.
+- Test an ordinary participant, an owner needing transfer, and a user who has backup data. Check that deleting the participant removes membership and follows, clears inviter, author, confirmer, activity actor and target IDs, and preserves unrelated scores. Check free text, historical awards, shared rosters and public links separately. Purge or invalidate cached public views and verify a previously issued token no longer grants access.
+- Reverting the app does not recreate removed identifiers. Preserve the database constraints on application rollback. Pause operator processing if the cleanup verification fails.
+
+```sql
+alter table public.tournament_members validate constraint pm_member_account;
+alter table public.tournament_members validate constraint pm_member_inviter;
+alter table public.tournament_followers validate constraint pm_follower_account;
+alter table public.tournament_awards validate constraint pm_award_confirmer;
+alter table public.tournament_announcements validate constraint pm_announcement_author;
+alter table public.tournament_activity_logs validate constraint pm_activity_actor;
+```
+
+## Service and public links
+
+After deploying the backend, check /privacy, /terms, /account-deletion and /delete-account on the public API origin in a signed-out mobile browser. The default deletion page offers a direct email request from outside the app. An existing HTTPS ACCOUNT_PORTAL_URL redirects to a separate hosted deletion portal. Do not point it back to the same API. If using Expo web, allow its callback in Supabase and its origin in WEB_ORIGINS. Confirm the support inbox is monitored. Review the actual retention practices, policy dates, contact and Play Data safety form before publication.
+
+The authenticated app creates an idempotent request for the current user. It displays the request ID and does not erase the phone. Sign-in does not trigger deletion. Check the queue regularly using the operator-only command from backend with protected service credentials.
+
+```sh
+node --env-file=.env src/modules/account/admin.ts --list
+```
+
+Verify emailed requests through the linked account or another secure ownership check. An email draft is not an authenticated queue entry. For a verified email request without app access, an authorized operator can create the matching request in account_deletion_requests using the verified Auth UUID, preserving an existing request. Never request passwords or OTPs. Review shared records, resolve ownership transfers, revoke sessions, handle owned storage objects and verify that removal is authorized before following the existing admin confirmation procedure. Confirm cleanup and respond to the requester. Keep private identifiers out of issue trackers.
+
+## Sentry and mobile releases
+
+The native SDK requires a fresh build. Do not publish it to 0.21.1 or 0.21.2. Google authentication configuration is inherited unchanged from 97f8f8b.
+
+1. Create a React Native Sentry project and enable server-side data scrubbing. In the matching EAS environment configure EXPO_PUBLIC_SENTRY_DSN, SENTRY_ORG and SENTRY_PROJECT. Store SENTRY_AUTH_TOKEN only as a build secret for source map uploads. Keep it out of public config and source control.
+2. Build a preview with the standard preview profile. Recovery builds and development mode skip Sentry initialization. Without the DSN the About screen should show Off. JavaScript events strip free text and identifying fields. Native reports have separate handling and require a privacy check in Sentry.
+3. On a disposable test installation, verify a controlled JS error and a native crash, stack symbolication, correct runtime and update attribution, and absence of personal information. Check source maps separately for every OTA. Do not ship a test crash control.
+4. Test Settings → Help & support, About us and Delete account in both themes. Cancel before submitting. Use only staging identities for submission, refresh and operator fulfillment tests.

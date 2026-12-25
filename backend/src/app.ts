@@ -1,3 +1,4 @@
+import {accountPages} from './modules/account/pages.ts';
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
@@ -128,12 +129,7 @@ export function buildApp(options?: Options,runtime:RuntimeOptions={}) {
     '/docs',
     createDocsRouter({enableDocs: config.enableDocs, docsToken: config.docsToken, version: API_VERSION})
   );
-  app.get('/account-deletion',(_req,res)=>{
-    res.set('Cache-Control','no-store');
-    const raw=(options?.env??process.env).ACCOUNT_PORTAL_URL;
-    if(raw){const url=new URL(raw);if(url.protocol==='https:'||(!config.isProduction&&url.protocol==='http:')){res.redirect(302,url.href);return}}
-    res.status(503).type('html').send('<!doctype html><meta charset="utf-8"><title>Pitchmate account deletion</title><h1>Delete your Pitchmate account</h1><p>Open Pitchmate, choose Settings → Delete account, sign in and confirm your request. The external web request portal has not been configured yet.</p>');
-  });
+  accountPages(app,(options?.env??process.env).ACCOUNT_PORTAL_URL);
   app.use('/watch', watchRouter());
   app.use('/tournament', tournamentWatchRouter());
   app.use('/api/v1/public/tournaments', createPublicTournamentsRouter(live, appCache, realtimeBus));

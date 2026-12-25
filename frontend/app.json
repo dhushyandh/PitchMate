@@ -2,7 +2,7 @@
   "expo": {
     "name": "Pitchmate",
     "slug": "pitchmate",
-    "version": "0.21.2",
+    "version": "0.21.3",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "ios": {

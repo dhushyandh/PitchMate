@@ -30,6 +30,7 @@ module.exports = ({ config }) => {
   const recovery = profile === 'recovery';
   return {
     ...config,
+    plugins: !recovery && process.env.SENTRY_ORG && process.env.SENTRY_PROJECT ? [...config.plugins, ['@sentry/react-native/expo',{organization:process.env.SENTRY_ORG,project:process.env.SENTRY_PROJECT}]] : config.plugins,
     extra: { ...config.extra, recovery, cloud: recovery ? null : publicCloud(profile) },
     ...(recovery ? {
       name: 'PitchMate Recovery',

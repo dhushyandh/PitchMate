@@ -34,14 +34,14 @@ export interface AwardRow {
   value_label: string;
   is_override: boolean;
   reason: string;
-  confirmed_by: string;
+  confirmed_by: string | null;
   confirmed_at: string;
 }
 
 export interface AnnouncementRow {
   id: string;
   tournament_id: string;
-  author_id: string;
+  author_id: string | null;
   title: string;
   body: string;
   visibility: 'public' | 'participants' | 'organizers';

@@ -1,3 +1,4 @@
+import {captureFailure} from './monitoring';
 import {createContext,useCallback,useContext,useEffect,useRef,useState,type ReactNode} from 'react';
 import {AppState} from 'react-native';
 import {api,useCloud} from './cloud';
@@ -47,7 +48,7 @@ export function BackupProvider({children}:{children:ReactNode}){
     await commitBackup(d=>active()?{...d,backup:{...d.backup,lastSyncedAt:new Date().toISOString()}}:d);
     if(active())setStatus('synced');
    }
-  }catch(e){if(active()){setStatus('unavailable');setMessage(e instanceof Error&&'status' in e&&e.status===404?'The backup service is not available yet. Update the API.':'Could not connect to backup service. Your local records are safe on this phone.')}}finally{lock.current=false}
+  }catch(e){if(active()){if(e instanceof Error&&'status' in e&&Number(e.status)>=500)captureFailure(e,'sync');setStatus('unavailable');setMessage(e instanceof Error&&'status' in e&&e.status===404?'The backup service is not available yet. Update the API.':'Could not connect to backup service. Your local records are safe on this phone.')}}finally{lock.current=false}
  },[ready,getCurrent,commitBackup]);
  useEffect(()=>{
   cursor.current=null;

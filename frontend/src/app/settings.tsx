@@ -399,13 +399,13 @@ export default function Settings() {
       </Card>
       <Heading>Help & information</Heading>
       <Card style={{ gap: 7 }}>
-        <LinkRow icon="chatbubbles-outline" label="Support" onPress={() => router.push('/support')} />
+        <LinkRow icon="chatbubbles-outline" label="Help & support" onPress={() => router.push('/support')} />
         <Line />
         <LinkRow icon="book-outline" label="Getting started" onPress={() => router.push('/onboarding')} />
         <Line />
         <LinkRow icon="help-circle-outline" label="Scoring guide" onPress={() => router.push('/help')} />
         <Line />
-        <LinkRow icon="information-circle-outline" label="About Pitchmate" onPress={() => router.push('/about')} />
+        <LinkRow icon="information-circle-outline" label="About us" onPress={() => router.push('/about')} />
         <Line />
         <LinkRow
           icon="cloud-download-outline"

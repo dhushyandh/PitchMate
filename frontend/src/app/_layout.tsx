@@ -1,3 +1,4 @@
+import '../lib/monitoring';
 import {recoveryBuild} from '../lib/build-mode';
 import {useState} from 'react';
 import {RescueStart} from '../components/RescueStart';
