@@ -287,23 +287,36 @@ function Page({ offset, move, token }: { offset: number; move: (n: number) => vo
 }
 
 function Entry({ token, id }: { token: string; id: string }) {
-  const clubs = useClubTeams(),
-    owned = clubs.teams.filter((t) => t.isOwner);
-  const entries = useLiveResource<{ team: string; status: string; reason?: string }[]>(
-    livePath(id) + '/applications',
-    token
-  );
-  const [team, setTeam] = useState<ClubTeamDetail>(),
-    [ids, select] = useState<string[]>([]),
-    [error, setError] = useState(''),
-    [busy, setBusy] = useState(false);
+  const { palette, isDark } = useTheme();
+  const clubs = useClubTeams();
+  const owned = clubs.teams.filter((t) => t.isOwner);
+  const entries = useLiveResource<
+    { teamId: string; team: string; status: string; reason?: string; snapshotVersion?: number; playerCount?: number }[]
+  >(livePath(id) + '/applications', token);
+  const [team, setTeam] = useState<ClubTeamDetail>();
+  const [ids, select] = useState<string[]>([]);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
 
-  async function act(teamId?: string) {
+  const badgeColors = (status: string) => {
+    if (status === 'approved') return { bg: isDark ? '#1A3A28' : '#E7F6EC', fg: isDark ? '#7CE0A3' : '#1E824C' };
+    if (status === 'rejected' || status === 'disqualified') return { bg: isDark ? '#3F1F2E' : '#FBE7EC', fg: isDark ? '#F6A4B7' : '#A52343' };
+    if (status === 'changes-requested' || status === 'waitlisted') return { bg: isDark ? '#3F3019' : '#FBF0D9', fg: isDark ? '#F5C469' : '#B26A0E' };
+    return { bg: palette.accentSoft, fg: palette.accent };
+  };
+
+  const captainSelected = !!team?.captain && ids.slice(0, 11).some((mid) => team.members?.find((m) => m.id === mid)?.scoreName === team.captain);
+  const keeperSelected = !!team?.keeper && ids.slice(0, 11).some((mid) => team.members?.find((m) => m.id === mid)?.scoreName === team.keeper);
+
+  async function act(teamId?: string, withdrawTeamId?: string) {
     if (busy) return;
     setBusy(true);
     setError('');
     try {
-      if (teamId) {
+      if (withdrawTeamId) {
+        await api(livePath(id) + '/applications/withdraw', { token, method: 'POST', body: { team: withdrawTeamId } });
+        await entries.refresh();
+      } else if (teamId) {
         const next = await api<ClubTeamDetail>('/cricket/teams/' + encodeURIComponent(teamId), { token });
         setTeam(next);
         select([]);
@@ -313,7 +326,7 @@ function Entry({ token, id }: { token: string; id: string }) {
         await entries.refresh();
       }
     } catch (e) {
-      setError(String(e));
+      setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
@@ -321,19 +334,45 @@ function Entry({ token, id }: { token: string; id: string }) {
 
   return (
     <View style={{ gap: 10 }}>
-      {entries.value?.map((x, i) => (
-        <Body key={i}>
-          {x.team} · {x.status} {x.reason}
-        </Body>
-      ))}
+      {entries.value?.map((x) => {
+        const col = badgeColors(x.status);
+        const canWithdraw = ['pending', 'changes-requested', 'waitlisted'].includes(x.status);
+        const canEdit = ['pending', 'changes-requested', 'rejected', 'withdrawn'].includes(x.status);
+        return (
+          <Card key={x.teamId || x.team} style={{ gap: 6, padding: 12 }}>
+            <View style={s.between}>
+              <Text style={{ fontSize: 13.5, fontWeight: '800', color: palette.ink }}>{x.team}</Text>
+              <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, backgroundColor: col.bg }}>
+                <Text style={{ fontSize: 10.5, fontWeight: '800', color: col.fg }}>
+                  {x.status.replace('-', ' ').toUpperCase()}{x.snapshotVersion ? ` · v${x.snapshotVersion}` : ''}
+                </Text>
+              </View>
+            </View>
+            {!!x.reason && <Body muted>{x.reason}</Body>}
+            <View style={s.row}>
+              {canEdit && (
+                <View style={{ flex: 1 }}>
+                  <Action secondary label={x.status === 'changes-requested' ? 'Resubmit squad' : 'Update squad'} disabled={busy} onPress={() => void act(x.teamId)} />
+                </View>
+              )}
+              {canWithdraw && (
+                <View style={{ flex: 1 }}>
+                  <Action secondary label="Withdraw" disabled={busy} onPress={() => void act(undefined, x.teamId)} />
+                </View>
+              )}
+            </View>
+          </Card>
+        );
+      })}
       {!clubs.loading && !owned.length && <Body>Create or manage a registered team from Teams first.</Body>}
       {owned.map((t) => (
-        <Action secondary key={t.id} label={t.name} disabled={busy} onPress={() => void act(t.id)} />
+        <Action secondary key={t.id} label={`Select ${t.name}`} disabled={busy} onPress={() => void act(t.id)} />
       ))}
       {team && (
-        <>
-          <Body>
-            Choose 11 starters, including captain and keeper, then up to 4 reserves. Selected {ids.length}/15
+        <Card style={{ gap: 8 }}>
+          <Heading>{team.name} · {ids.length}/15</Heading>
+          <Body muted>
+            Choose 11 starters (include Captain &amp; Wicketkeeper), then up to 4 reserves.
           </Body>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7 }}>
             {team.members?.map((m) => {
@@ -358,10 +397,19 @@ function Entry({ token, id }: { token: string; id: string }) {
               );
             })}
           </View>
-          <Action label="Submit for approval" disabled={busy || ids.length < 11} onPress={() => void act()} />
-        </>
+          {ids.length >= 11 && (!captainSelected || !keeperSelected) && (
+            <Body muted>Include both registered captain and wicketkeeper in the first 11 players.</Body>
+          )}
+          <Action
+            label="Submit for approval"
+            disabled={busy || ids.length < 11 || !captainSelected || !keeperSelected}
+            onPress={() => void act()}
+          />
+        </Card>
       )}
-      {!!(error || clubs.error || entries.error) && <Body>{error || clubs.error || entries.error}</Body>}
+      {!!(error || clubs.error || entries.error) && (
+        <ErrorBanner message={error || clubs.error || entries.error} />
+      )}
     </View>
   );
 }

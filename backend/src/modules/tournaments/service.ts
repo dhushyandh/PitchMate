@@ -97,17 +97,29 @@ export class LiveTournaments{
   const b=await this.bundle(id),t:Stored=b.meta.tournament;
   assert(b.meta.published&&t.phase==='registration'&&this.cricket,409,'Registration unavailable.');
   check(!t.registrationDeadline||Date.now()<Date.parse(t.registrationDeadline),'Registration deadline has passed.');
-  const entry=await snapshot(this.cricket,user,p.team,p.players);
   const entries=t.applications??[],prior=entries.find(e=>e.team.id===p.team);
-  check(!prior||prior.status==='rejected','Already registered or pending.');
+  const editable=!prior||['changes-requested','rejected','withdrawn'].includes(prior.status);
+  check(editable,'Already registered or pending.');
+  const nextVersion=(prior?.snapshotVersion??0)+1;
+  const entry=await snapshot(this.cricket,user,p.team,p.players,nextVersion);
   check(prior||entries.length<64,'Application limit reached.');
   const next:Stored={...t,applications:[...entries.filter(e=>e!==prior),entry]};
   await this.change(b,undefined,true,next);
-  return {status:'pending'};
+  return {status:'pending',snapshotVersion:nextVersion};
+ }
+ async withdraw(id:string,user:string,teamId:string){
+  const b=await this.bundle(id),t:Stored=b.meta.tournament;
+  assert(t.phase==='registration',409,'Cannot withdraw after registration has closed.');
+  const entries=t.applications??[],prior=entries.find(e=>e.team.id===teamId&&e.owner===user);
+  assert(prior,404,'Application not found.');
+  check(prior.status!=='approved'&&prior.status!=='disqualified','Contact the organizer to withdraw an approved team.');
+  const next:Stored={...t,applications:entries.map(e=>e===prior?{...e,status:'withdrawn',reason:'Withdrawn by team owner',updatedAt:new Date().toISOString()}:e)};
+  await this.change(b,undefined,true,next);
+  return {status:'withdrawn'};
  }
  async applications(id:string,user:string){
   const t:Stored=(await this.bundle(id)).meta.tournament;
-  return (t.applications??[]).filter(e=>e.owner===user).map(({team,status,reason})=>({team:team.name,status,reason}));
+  return (t.applications??[]).filter(e=>e.owner===user).map(({team,status,reason,snapshotVersion,updatedAt})=>({teamId:team.id,team:team.name,status,reason,snapshotVersion:snapshotVersion??1,playerCount:team.players.length,captain:team.captain,keeper:team.keeper,updatedAt}));
  }
  async manage(id:string,user:string,p:z.infer<typeof controlSchema>){
   const b=await this.bundle(id);this.owner(b,user);

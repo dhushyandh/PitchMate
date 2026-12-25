@@ -1,4 +1,4 @@
-import {openSchema,applySchema,controlSchema} from './control.ts';
+import {openSchema,applySchema,controlSchema,withdrawSchema} from './control.ts';
 import express, {type RequestHandler, type Router} from 'express';
 import {z} from 'zod';
 import {
@@ -62,6 +62,11 @@ export function createTournamentsRouter(
   router.post('/:id/apply',invitesLimiter,async(req,res)=>{
     const id=parse(uuidSchema,req.params.id);
     const result=await lt().apply(id,res.locals.userId,parse(applySchema,req.body));
+    await invalidate(id);res.json(result);
+  });
+  router.post('/:id/applications/withdraw',async(req,res)=>{
+    const id=parse(uuidSchema,req.params.id);
+    const result=await lt().withdraw(id,res.locals.userId,parse(withdrawSchema,req.body).team);
     await invalidate(id);res.json(result);
   });
   router.post('/:id/manage',async(req,res)=>{
