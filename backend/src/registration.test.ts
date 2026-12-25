@@ -157,10 +157,20 @@ test('registration supports changes-requested resubmission, waitlist, withdraw, 
     .set(auth('owner2'))
     .send({ team: t2.clubId, players: t2.members });
   assert.equal(b1.status, 200);
+  // Withdraw team 2 cleanly
   const wd = await request(app)
     .post(`/api/v1/live-tournaments/${id}/applications/withdraw`)
     .set(auth('owner2'))
     .send({ team: t2.clubId });
   assert.equal(wd.status, 200);
   assert.equal(wd.body.status, 'withdrawn');
+
+  // Privacy regression: public tournament response must NEVER expose applicationHistory, applicant IDs or reasons
+  const pub = await request(app).get(`/api/v1/public/tournaments/${id}`);
+  assert.equal(pub.status, 200);
+  const serialized = JSON.stringify(pub.body);
+  assert.ok(!serialized.includes('applicationHistory'));
+  assert.ok(!serialized.includes('applications'));
+  assert.ok(!serialized.includes('Verify reserve order'));
+  assert.ok(!serialized.includes('Withdrawn by team owner'));
 });

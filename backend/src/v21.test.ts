@@ -10,7 +10,7 @@ const a='00000000-0000-4000-8000-000000000001',b='00000000-0000-4000-8000-000000
 test('all migrations: career backfill, fixture CAS/undo, account cleanup and grants',async t=>{
  const db=new PGlite();t.after(()=>db.close());
  await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;
- CREATE SCHEMA auth; CREATE TABLE auth.users(id uuid PRIMARY KEY); CREATE TABLE realtime.messages(id bigint,topic text,extension text); CREATE SCHEMA IF NOT EXISTS storage;
+ CREATE SCHEMA auth; CREATE TABLE auth.users(id uuid PRIMARY KEY); CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT null::uuid $$; CREATE TABLE realtime.messages(id bigint,topic text,extension text); CREATE SCHEMA IF NOT EXISTS storage;
  INSERT INTO auth.users VALUES ('${a}'),('${b}');`.replace('CREATE TABLE realtime.messages','CREATE SCHEMA realtime; CREATE TABLE realtime.messages'));
  const dir=new URL('../../supabase/migrations/',import.meta.url);
  // Supabase Realtime is mocked; the remaining application migrations run verbatim.

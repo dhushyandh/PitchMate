@@ -10,7 +10,18 @@ import type {Tournament,TournamentView} from '../../../../shared/tournament/inde
 import {validateTournament} from '../../../../shared/tournament/index.ts';
 import type {Cricket} from '../players/service.ts';
 
-export const openSchema=tournamentSchema.pick({name:true,format:true,overs:true,ground:true,registrationDeadline:true}).strict()
+export const openSchema=tournamentSchema.pick({name:true,format:true,overs:true,ground:true,registrationDeadline:true}).extend({
+ organizer:z.string().trim().max(70).optional(),
+ description:z.string().trim().max(240).optional(),
+ startDate:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+ endDate:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+ timeZone:z.string().trim().max(64).optional(),
+ maxTeams:z.number().int().min(2).max(64).optional(),
+ squadSize:z.number().int().min(11).max(15).optional(),
+ regStartDate:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+ tiePolicy:z.enum(['tie-break','share']).optional(),
+ rainPolicy:z.enum(['no-result','reschedule']).optional(),
+}).strict()
 .refine(t=>!t.registrationDeadline||Date.parse(t.registrationDeadline)>Date.now(),'Choose a future registration deadline.');
 const review={revision:versionSchema,team:clubIdSchema};
 const reason=z.string().trim().min(3).max(200);
@@ -49,8 +60,8 @@ export async function snapshot(cricket:Pick<Cricket,'team'>,user:string,teamId:s
  return {owner:user,ids,team:{id:club.id,name:club.name,players,captain:club.captain,keeper:club.keeper,roles},status:'pending',snapshotVersion,submittedAt:ts,updatedAt:ts};
 }
 export function visibleTournament(t:Stored,owner:boolean){
- const {applications,history,...base}=t;
- return owner?{...base,history,entries:applications?.map(({team,status,reason})=>({team,status,reason}))}:base;
+ const {applications,applicationHistory,history,...base}=t;
+ return owner?{...base,history,entries:applications?.map(({team,status,reason,snapshotVersion})=>({team,status,reason,snapshotVersion})),applicationHistory:applicationHistory?.map(({team,status,reason,snapshotVersion})=>({team,status,reason,snapshotVersion}))}:base;
 }
 export async function transition(t:Stored,view:TournamentView,p:z.infer<typeof controlSchema>,cricket?:Pick<Cricket,'team'>):Promise<Stored>{
  const phase=t.phase??'live';

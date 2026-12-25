@@ -98,7 +98,18 @@ function TournamentForm({old}:{old?:Tournament}){
    if(open){
     if(!session)throw new Error('Sign in to open registration.');
     const registrationDeadline=deadline?new Date(deadline+'T23:59:59').toISOString():undefined;
-    const result=await api<{id:string}>('/live-tournaments/open',{token:session.access_token,method:'POST',body:{registrationDeadline,name:name.trim(),format,ground:ground.trim(),overs:Number(overs)}});
+    const result=await api<{id:string}>('/live-tournaments/open',{token:session.access_token,method:'POST',body:{
+     registrationDeadline,name:name.trim(),format,ground:ground.trim(),overs:Number(overs),
+     ...(organizer.trim()?{organizer:organizer.trim()}:{}),
+     ...(description.trim()?{description:description.trim()}:{}),
+     ...(startDate?{startDate}:{}),
+     ...(endDate?{endDate}:{}),
+     ...(timeZone?{timeZone}:{}),
+     ...(maxCap&&/^\d+$/.test(maxCap)?{maxTeams:Number(maxCap)}:{}),
+     ...(squadSize&&/^\d+$/.test(squadSize)?{squadSize:Number(squadSize)}:{}),
+     ...(regStartDate?{regStartDate}:{}),
+     tiePolicy,rainPolicy,
+    }});
     finished.current=true;
     await commit(d=>({...d,tournamentDraft:undefined})).catch(()=>notify({title:'Published. Remove the local draft manually.',tone:'warning'}));
     router.replace({pathname:'/tournaments/online',params:{id:result.id}});
