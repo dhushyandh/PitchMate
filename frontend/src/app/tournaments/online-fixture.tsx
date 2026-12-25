@@ -46,9 +46,26 @@ function FixtureForm({d,f,token,error,apply,refresh}:{d:LiveTournamentDetail;f:L
  {d.public&&f.started&&<Action secondary label="Watch live in app" icon="radio-outline" onPress={()=>router.push({pathname:'/live-match',params:{tournamentId:d.id,fixtureKey:f.key}})}/>}
  {f.started&&(owner||f.canScore)&&<Action label={f.canScore&&f.status!=='completed'?'Continue scoring':'View scorecard'} icon="clipboard-outline" onPress={open}/>}
  {!f.started&&f.status==='ready'&&f.canScore&&<Card>{d.tournament.rules&&<PlayingXI teams={f.teams} value={lineups} onChange={setLineups}/>}<Heading>Who bats first?</Heading>{([0,1] as const).map(n=><Chip key={n} label={f.teams[n]?.name??'Team '+(n+1)} selected={batting===n} onPress={()=>setBatting(n)}/>)}<Action label="Start scoring" icon="play-outline" disabled={busy||!!error} onPress={()=>void action<LiveMatch>('/start',{version:f.version,battingFirst:batting,lineups},open)}/></Card>}
- {owner&&<Card><Heading>Scoring permissions</Heading><Body muted>One authenticated scorer per fixture. The organizer scores by default. A new accepted invitation replaces the previous scorer; revoke to take control back.</Body>{canInvite&&<Action label={invite?'Generate replacement code':'Invite fixture scorer'} icon="qr-code-outline" disabled={busy||!!error} onPress={()=>void action<FixtureInvite>('/invite',undefined,value=>{setInvite(value);void refresh()})}/>}
- {invite&&<View style={{alignItems:'center',gap:8}}><View style={{backgroundColor:'white',padding:12,borderRadius:17}}><QRCode value={joinLink} size={156} color={colors.ink}/></View><Text selectable style={{fontWeight:'800',fontSize:20,color:palette.ink}}>{invite.code}</Text><Body muted>One use · expires in 24 hours</Body><Text selectable style={{fontSize:12,color:palette.sub,textAlign:'center'}}>{shareMessage}</Text><Action label="Share scorer invitation" icon="share-social-outline" onPress={()=>void share()}/></View>}
- {(f.assigned||f.pendingInvite||invite)&&<Action label={f.assigned?'Emergency handover / assign myself':'Revoke scorer invite'} secondary disabled={busy||!!error} onPress={()=>setConfirm('revoke')}/>}</Card>}
+ {owner&&<Card style={{gap:10}}>
+  <Heading>Officials & Scorers</Heading>
+  <Body muted>Scoped to this fixture only. Invitations expire after 24 hours and invalidate immediately after redemption or revocation.</Body>
+  <Text style={{fontSize:12.5,fontWeight:'700',color:palette.accent}}>
+   Status: {f.canScore?'You are scoring this fixture':f.assigned?'Assigned fixture scorer active':f.pendingInvite?'Invitation pending redemption':'Organizer controls scoring'}
+  </Text>
+  {canInvite&&<Action label={invite?'Regenerate PIN':'Generate scorer PIN & QR'} icon="qr-code-outline" disabled={busy||!!error} onPress={()=>void action<FixtureInvite>('/invite',undefined,value=>{setInvite(value);void refresh()})}/>}
+  {invite&&<View style={{alignItems:'center',gap:8,paddingTop:4}}>
+   <Text style={{fontSize:13,fontWeight:'800',color:palette.ink}}>{d.tournament.name} — {f.key}</Text>
+   <Text selectable style={{fontSize:12.5,fontWeight:'700',color:palette.sub}}>Match ID · {invite.id} ({invite.fixture})</Text>
+   <Text selectable style={{fontWeight:'800',fontSize:26,letterSpacing:3,color:palette.ink,fontVariant:['tabular-nums']}}>{invite.code}</Text>
+   <View style={{backgroundColor:'white',padding:12,borderRadius:17}}><QRCode value={joinLink} size={156} color={colors.ink}/></View>
+   <Body muted>One use · expires in 24 hours</Body>
+   <Action label="Share scorer invitation" icon="share-social-outline" onPress={()=>void share()}/>
+  </View>}
+  {(f.assigned||f.pendingInvite||invite)&&<View style={s.row}>
+   {canInvite&&<View style={{flex:1}}><Action label="Regenerate PIN" secondary disabled={busy||!!error} onPress={()=>void action<FixtureInvite>('/invite',undefined,value=>{setInvite(value);void refresh()})}/></View>}
+   <View style={{flex:1}}><Action label={f.assigned?'Assign myself / revoke':'Revoke access'} secondary disabled={busy||!!error} onPress={()=>setConfirm('revoke')}/></View>
+  </View>}
+ </Card>}
  {editable&&<Card><Heading>Fixture schedule</Heading><Venues token={token} id={d.id} select={setGround}/><DateField label="Date" value={date} onChangeText={setDate}/><TimeField label="Start time" value={time} onChangeText={setTime}/><Field label="Venue" value={ground} onChangeText={setGround} maxLength={150}/><Action label="Save schedule" secondary disabled={busy||!!error} onPress={()=>configure({kind:'schedule',date:date.trim(),time:time.trim(),ground:ground.trim()})}/></Card>}
  {playing&&f.stage==='league'&&['ready','live'].includes(f.status)&&<Action label="Mark no result" secondary disabled={busy||!!error} onPress={()=>setConfirm('no-result')}/>}
  {playing&&!!f.edit.noResult&&<Action label="Clear no-result marker" secondary disabled={busy||!!error} onPress={()=>setConfirm('clear-result')}/>}
