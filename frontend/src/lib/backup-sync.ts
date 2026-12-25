@@ -1,4 +1,4 @@
-import {sameBackup,type BackupHead,type BackupItem,type BackupPage,type BackupRecord} from '../../../shared/backup/types.ts';
+import {validBackupKey,sameBackup,type BackupHead,type BackupItem,type BackupPage,type BackupRecord} from '../../../shared/backup/types.ts';
 import {acknowledge,importRemote,permitted,recordAt,records,sameReference,type Marker} from './backup-state.ts';
 import {checkedItem,InvalidRestore} from './recovery.ts';
 import type {Data} from './local-data.ts';
@@ -14,12 +14,21 @@ export async function syncBackups(owner:string,transport:BackupTransport,access:
  const apply=async(fn:(d:Data)=>Data)=>{if(canRun())await access.commit(d=>canRun()?fn(d):d)};
  if(!canRun())return report;
  const heads=new Map<string,BackupHead>();
+ const visited=new Set<string>();
  let cursor:string|undefined;
  do{
   const page=await transport.list(cursor);
   if(!canRun())return report;
-  for(const head of page.items)heads.set(head.key,head);
-  if(page.next!==null&&page.next===cursor)throw new Error('Invalid backup cursor');
+  if(!Array.isArray(page.items)||page.items.length>50)throw new Error('Invalid backup page');
+  for(const head of page.items){
+   if(!head||typeof head.key!=='string'||!validBackupKey(head.key)||heads.has(head.key)||
+      !Number.isSafeInteger(head.version)||head.version<1)throw new Error('Invalid backup manifest');
+   heads.set(head.key,head);
+  }
+  if(page.next!==null){
+   if(!page.next||visited.has(page.next)||page.next!==page.items.at(-1)?.key)throw new Error('Invalid backup cursor');
+   visited.add(page.next);
+  }
   cursor=page.next??undefined;
   if(heads.size>2000)throw new Error('Unexpected backup size');
  }while(cursor);
@@ -38,6 +47,8 @@ export async function syncBackups(owner:string,transport:BackupTransport,access:
    if(head&&(!local||head.version!==(marker?.version??0)||!marker)){
     const remote=checkedItem(key,await transport.read(key));
     if(!canRun())return report;
+    // A restored server snapshot or lagging replica must not roll back local scores.
+    if(remote.version<head.version||remote.version<(marker?.version??0))throw new InvalidRestore();
     const latest=access.get(),observed=recordAt(latest,key),base=latest.backup.markers[key];
     if(observed&&sameBackup(observed,remote.record)){
      await apply(d=>acknowledge(d,owner,remote,observed));
@@ -45,7 +56,8 @@ export async function syncBackups(owner:string,transport:BackupTransport,access:
      report.conflicts.push({key,cloud:remote,local:observed});
     }else await apply(d=>importRemote(d,owner,remote,observed,base));
    }else if(local){
-    const saved=await transport.put(key,local,marker?.version??0);
+    const saved=checkedItem(key,await transport.put(key,local,marker?.version??0));
+    if(saved.version<=(marker?.version??0)||!sameBackup(saved.record,local))throw new InvalidRestore();
     await apply(d=>acknowledge(d,owner,saved,local));
    }
   }catch(e){
@@ -54,6 +66,8 @@ export async function syncBackups(owner:string,transport:BackupTransport,access:
    // Another device changed this record after the manifest was read.
    if(status===409&&canRun()){
     try{const remote=checkedItem(key,await transport.read(key)),current=recordAt(access.get(),key);
+     if(!canRun())return report;
+     if(remote.version<(marker?.version??0))throw new InvalidRestore();
      if(current&&sameBackup(current,remote.record))await apply(d=>acknowledge(d,owner,remote,current));
      else if(current)report.conflicts.push({key,cloud:remote,local:current});
     }catch{report.errors.push(key)}
@@ -69,7 +83,7 @@ export async function resolveBackup(owner:string,conflict:BackupConflict,choice:
  const data=access.get(),record=recordAt(data,conflict.key),marker:Marker|undefined=data.backup.markers[conflict.key];
  if(!access.active()||!permitted(data,owner)||!record||!sameReference(record,conflict.local))throw new Error('Record changed. Sync again before choosing a version.');
  const remote=checkedItem(conflict.key,await transport.read(conflict.key));
- if(remote.version!==conflict.cloud.version)throw new Error('Cloud record changed. Sync again to review it.');
+ if(remote.version!==conflict.cloud.version||remote.version<(marker?.version??0)||!sameBackup(remote.record,conflict.cloud.record))throw new Error('Cloud record changed. Sync again to review it.');
  if(!access.active())return;
  if(choice==='cloud')await access.commit(d=>{
   if(!access.active())return d;
@@ -77,7 +91,9 @@ export async function resolveBackup(owner:string,conflict:BackupConflict,choice:
   return importRemote(d,owner,remote,record,marker,true)
  });
  else{
-  const saved=await transport.put(conflict.key,record,remote.version);
+  if(!sameReference(recordAt(access.get(),conflict.key),record))throw new Error('Local record changed. Sync again.');
+  const saved=checkedItem(conflict.key,await transport.put(conflict.key,record,remote.version));
+  if(saved.version<=remote.version||!sameBackup(saved.record,record))throw new InvalidRestore();
   if(access.active())await access.commit(d=>access.active()?acknowledge(d,owner,saved,record):d);
  }
 }

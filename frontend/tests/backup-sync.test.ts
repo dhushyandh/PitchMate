@@ -120,3 +120,62 @@ test('an incompatible cloud history is isolated before import and later matches 
  assert.deepEqual(phone.get().matches,[started]);
  assert.equal(c.items.size,2);
 });
+
+test('an older cloud snapshot cannot roll back a confirmed boundary',async()=>{
+ const c=cloud(),phone=store(enableBackup(normalizeData({matches:[started]}),owner));
+ await syncBackups(owner,c.transport,phone.access);
+ const old=c.items.get('match:m')!;
+ phone.edit(d=>({...d,matches:[append(started,{type:'delivery',runs:4},'b','2026-12-21')]}));
+ await syncBackups(owner,c.transport,phone.access);
+ c.items.set(old.key,old);
+ const report=await syncBackups(owner,c.transport,phone.access);
+ assert.deepEqual(report.errors,['match:m']);
+ assert.equal(phone.get().backup.markers['match:m'].version,2);
+ assert.equal(derive(phone.get().matches[0]).innings[0].runs,4);
+});
+
+test('cyclic manifests abort before transfers and allow retry',async()=>{
+ const c=cloud(),phone=store(enableBackup(normalizeData({matches:[started]}),owner));
+ let pages=0;
+ const list=async()=>{
+  if(++pages>3)throw Error('loop');
+  const key=pages%2?'match:a':'match:b';
+  return {items:[{key,version:1,updatedAt:'today'}],next:key};
+ };
+ await assert.rejects(syncBackups(owner,{...c.transport,list},phone.access),/Invalid backup/);
+ assert.equal(c.items.size,0);
+ await syncBackups(owner,c.transport,phone.access);
+ assert.equal(pendingCount(phone.get()),0);
+});
+
+test('lost or mismatched write responses keep edits pending until verified',async()=>{
+ for(const lost of [true,false]){
+  const c=cloud(),phone=store(enableBackup(normalizeData({matches:[started]}),owner));
+  const put:BackupTransport['put']=async(...args)=>{
+   const saved=await c.transport.put(...args);
+   if(lost)throw Error('network disconnected');
+   return {...saved,key:'match:wrong'};
+  };
+  const attempt=syncBackups(owner,{...c.transport,put},phone.access);
+  if(lost)await assert.rejects(attempt,/disconnected/);
+  else assert.deepEqual((await attempt).errors,['match:m']);
+  assert.equal(pendingCount(phone.get()),1);
+  await syncBackups(owner,c.transport,phone.access);
+  assert.equal(pendingCount(phone.get()),0);
+  assert.equal(c.items.get('match:m')?.version,1);
+ }
+});
+
+test('conflict resolution stops when local scoring continues during the review',async()=>{
+ const c=cloud(),phone=store(enableBackup(normalizeData({matches:[started]}),owner));
+ const local=recordAt(phone.get(),'match:m')!;
+ const remote=await c.transport.put('match:m',{kind:'match',match:base},0);
+ const read=async()=>{
+  phone.edit(d=>({...d,matches:[append(started,{type:'delivery',runs:6},'six','2026-12-21')]}));
+  return remote;
+ };
+ await assert.rejects(resolveBackup(owner,{key:remote.key,local,cloud:remote},'local',{...c.transport,read},phone.access),/Local record changed/);
+ assert.equal(c.items.get('match:m')!.version,1);
+ assert.equal(derive(phone.get().matches[0]).innings[0].runs,6);
+ assert.equal(pendingCount(phone.get()),1);
+});

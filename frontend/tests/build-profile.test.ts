@@ -42,3 +42,16 @@ test('exports without injected env keep the four mobile values and never combine
     assert.equal(configure({config}).extra.cloud,null);
   } finally { process.env = original; }
 });
+
+test('preview enables Sentry native source maps without embedding a token',()=>{
+ const original=process.env;
+ try{
+  process.env={...profiles.preview.env,EAS_BUILD_PROFILE:'preview',SENTRY_AUTH_TOKEN:'fake-secret-for-test'};
+  const preview=configure({config});
+  assert.deepEqual(preview.plugins.at(-1),['@sentry/react-native/expo',{organization:'dhushyandh',project:'react-native'}]);
+  assert.ok(!JSON.stringify(preview).includes('fake-secret-for-test'));
+  assert.ok(!JSON.stringify(profiles).includes('SENTRY_AUTH_TOKEN'));
+  process.env.EAS_BUILD_PROFILE='recovery';
+  assert.deepEqual(configure({config}).plugins,config.plugins);
+ }finally{process.env=original}
+});
