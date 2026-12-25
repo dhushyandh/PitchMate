@@ -1,3 +1,4 @@
+import {captureFailure} from '../lib/monitoring';
 import { Component, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useData } from '../lib/data';
@@ -5,6 +6,7 @@ import { useData } from '../lib/data';
 // This screen must work even when the themed navigation stack cannot render.
 class Guard extends Component<{ children: ReactNode; pause: () => Promise<void> }> {
   state = { failed: false, message: '', busy: false };
+  componentDidCatch(error:Error){captureFailure(error,"render")}
   static getDerivedStateFromError() {
     return { failed: true, busy: false };
   }

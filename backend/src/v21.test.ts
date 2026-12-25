@@ -53,7 +53,23 @@ test('all migrations: career backfill, fixture CAS/undo, account cleanup and gra
  await assert.rejects(db.query('SELECT * FROM public.account_deletion_requests'),{code:'42501'});
  await assert.rejects(db.query('SELECT public.pitchmate_account_active($1)',[a]),{code:'42501'});
  await db.exec('RESET ROLE');
+ await db.exec(`
+ INSERT INTO public.live_tournaments(id,owner_id,source_id,tournament) VALUES ('${b}','${b}','surviving','{}');
+ INSERT INTO public.tournament_members(tournament_id,user_id,role) VALUES ('${b}','${a}','PLAYER');
+ INSERT INTO public.tournament_followers VALUES ('${b}','${a}',now());
+ INSERT INTO public.tournament_announcements(tournament_id,author_id,title,body) VALUES ('${b}','${a}','Final','Tomorrow');
+ INSERT INTO public.tournament_awards(tournament_id,award_id,title,player_key,player_name,team_name,value_label,confirmed_by)
+ VALUES ('${b}','runs','Runs','p','Player','XI','10 runs','${a}');
+ INSERT INTO public.tournament_activity_logs(tournament_id,actor_id,action,metadata) VALUES ('${b}','${a}','member_removed','{"targetUserId":"${a}","other":1}');
+ REVOKE SELECT ON public.tournament_members FROM service_role;
+ `);
+ assert.equal((await db.query<{ok:boolean}>('SELECT public.pitchmate_ready() AS ok')).rows[0].ok,false);
+ await db.exec('GRANT SELECT ON public.tournament_members TO service_role');
  await db.query('DELETE FROM auth.users WHERE id=$1',[a]);
+ for(const table of ['members','followers'])assert.equal((await db.query('SELECT * FROM public.tournament_'+table+' WHERE user_id=$1',[a])).rows.length,0);
+ assert.deepEqual((await db.query('SELECT actor_id,metadata FROM public.tournament_activity_logs')).rows,[{actor_id:null,metadata:{other:1}}]);
+ assert.deepEqual((await db.query('SELECT author_id FROM public.tournament_announcements')).rows,[{author_id:null}]);
+ assert.deepEqual((await db.query('SELECT confirmed_by FROM public.tournament_awards')).rows,[{confirmed_by:null}]);
  assert.deepEqual((await db.query('SELECT owner_id,representative_a_id,representative_b_id,verified_at IS NOT NULL AS verified FROM public.matches')).rows,[{owner_id:b,representative_a_id:null,representative_b_id:b,verified:true}]);
  assert.equal((await db.query('SELECT * FROM public.account_deletion_requests')).rows.length,0);
  assert.equal((await career(b)).matches,1);
@@ -79,4 +95,14 @@ test('Redis multi-instance cache and fanout',{skip:!process.env.TEST_REDIS_URL},
  const result=new Promise(resolve=>y.realtimeBus.subscribe('integration',event=>resolve(event.data)));
  x.realtimeBus.publish('integration','update',{version:3});
  assert.deepEqual(await Promise.race([result,new Promise((_,reject)=>setTimeout(()=>reject(new Error('Realtime timeout')),3000))]),{version:3});
+});
+test('public policy pages offer deletion outside the app without a portal or a session',async()=>{
+ const deps={repo:{get:async()=>null,list:async()=>[],create:async()=>false,save:async()=>false},authenticate:async()=>null,pepper:'x'.repeat(32)};
+ const app=buildApp({...deps,env:{NODE_ENV:'test'}});
+ for(const path of ['/privacy','/terms','/account-deletion','/delete-account']){
+  const res=await request(app).get(path).expect(200);
+  assert.match(res.text,/mailto:/);
+  if(path.includes('account'))assert.match(res.text,/Delete%20my%20PitchMate%20account/);
+ }
+ await request(buildApp({...deps,env:{NODE_ENV:'test',ACCOUNT_PORTAL_URL:'https://example.org/delete-account'}})).get('/account-deletion').expect(302);
 });
