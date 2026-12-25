@@ -5,9 +5,10 @@ import {applyDisciplineStatus,reinstateTeam} from '../../../../shared/tournament
 import {changeCompetition,type Control} from '../../../../shared/tournament/controls';
 import {tournamentView} from '../../../../shared/tournament/index';
 import {useState} from 'react';
-import {View} from 'react-native';
+import {View,Text} from 'react-native';
 import {useLocalSearchParams} from 'expo-router';
 import {Action,Back,Body,Card,Chip,Field,Heading,Screen} from '../../components/ui';
+import {useTheme} from '../../lib/theme';
 import {api,useCloud} from '../../lib/cloud';
 import {livePath,useLiveResource} from '../../lib/live-tournament';
 import type {LiveTournamentDetail} from '../../../../shared/live-tournament/types';
@@ -48,6 +49,7 @@ function LocalControls({id}:{id:string}){
 }
 type PanelData=Pick<LiveTournamentDetail,'revision'|'finished'|'tournament'|'total'|'completed'>&{fixtures:Pick<LiveTournamentDetail['fixtures'][number],'started'|'edit'>[]};
 function Panel({d,errorMessage,send}:{d:PanelData;errorMessage:string;send:(body:object)=>Promise<void>}){
+ const {palette}=useTheme();
  const [decision,setDecision]=useState<(Decision&{revision:number})>(),[reason,setReason]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[seed,setSeed]=useState('');
  const [statusFilter,setStatusFilter]=useState<string>('all');
  const [policy,setPolicy]=useState<LeagueDisciplinePolicy>('preserve-and-walkover');
@@ -102,17 +104,17 @@ function Panel({d,errorMessage,send}:{d:PanelData;errorMessage:string;send:(body
    <Action secondary label="Go back" disabled={busy} onPress={()=>setDecision(undefined)}/>
   </Card>:<>
    {phase==='registration'&&<>
-    <Card style={{gap:8}}>
+    <Card style={{gap:10}}>
      <Heading>Registration dashboard</Heading>
-     <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>
-      <Body>Total: {entries.length}</Body>
-      <Body>Pending: {pendingCount}</Body>
-      <Body>Approved: {approvedCount}</Body>
-      <Body>Waitlisted: {waitlistedCount}</Body>
-      <Body>Changes: {changesCount}</Body>
-      <Body>Rejected: {rejectedCount}</Body>
+     <View style={{flexDirection:'row',borderWidth:1,borderColor:palette.cardBorder,borderRadius:16,overflow:'hidden',backgroundColor:palette.chipBg}}>
+      {([['Pending',pendingCount],['Approved',approvedCount],['Waitlisted',waitlistedCount],['Rejected',rejectedCount]] as const).map(([label,count],idx)=>(
+       <View key={label} style={{flex:1,alignItems:'center',paddingVertical:10,borderLeftWidth:idx===0?0:1,borderLeftColor:palette.divider,gap:2}}>
+        <Text style={{fontSize:20,fontWeight:'800',color:palette.ink,fontVariant:['tabular-nums']}}>{count}</Text>
+        <Text style={{fontSize:10.5,fontWeight:'700',color:palette.sub}}>{label}</Text>
+       </View>
+      ))}
      </View>
-     <Body muted>Capacity remaining: {remaining} of {limit.maxTeams} (min {limit.minTeams} to start)</Body>
+     <Body muted>Total: {entries.length} · Changes requested: {changesCount} · Capacity remaining: {remaining} of {limit.maxTeams} (min {limit.minTeams})</Body>
      {t.registrationDeadline&&<Body muted>Deadline: {new Date(t.registrationDeadline).toLocaleDateString()}</Body>}
      <Action label="Close registration & build fixtures" disabled={pendingCount>0||approvedCount<limit.minTeams} onPress={()=>choose({kind:'close',label:'Close registration'})}/>
      {pendingCount>0&&<Body muted>Resolve all {pendingCount} pending applications before closing registration.</Body>}
@@ -124,17 +126,26 @@ function Panel({d,errorMessage,send}:{d:PanelData;errorMessage:string;send:(body
      ))}
     </View>
     {visibleEntries.length===0&&<Card><Body muted>No applications in this status.</Body></Card>}
-    {visibleEntries.map(({team,status,reason})=><Card key={team.id} style={{gap:6}}>
-     <Heading>{team.name} · {status.replace('-',' ').toUpperCase()}</Heading>
-     <Body>XI ({team.players.slice(0,11).length}) · {team.players.slice(0,11).join(', ')}</Body>
-     <Body muted>C · {team.captain||'Not set'}   WK · {team.keeper||'Not set'}</Body>
-     {team.players.length>11&&<Body muted>Reserves · {team.players.slice(11).join(', ')}</Body>}
-     {!!reason&&<Body muted>Note: {reason}</Body>}
-     {(status==='pending'||status==='waitlisted')&&<Action label={status==='waitlisted'?'Promote & approve':'Approve'} disabled={approvedCount>=limit.maxTeams} onPress={()=>choose({kind:'approve',team:team.id,label:'Approve '+team.name})}/>}
-     {status==='pending'&&<Action secondary label="Request changes" onPress={()=>choose({kind:'request-changes',team:team.id,label:'Request changes from '+team.name})}/>}
-     {status==='pending'&&<Action secondary label="Move to waitlist" onPress={()=>choose({kind:'waitlist',team:team.id,label:'Waitlist '+team.name})}/>}
-     {(status==='pending'||status==='waitlisted'||status==='changes-requested'||status==='approved')&&<Action secondary label={status==='approved'?'Remove approved team':'Reject with reason'} onPress={()=>choose({kind:'reject',team:team.id,label:(status==='approved'?'Remove ':'Reject ')+team.name})}/>}
-    </Card>)}
+    {visibleEntries.map(({team,status,reason})=>{
+     const warnings:string[]=[];
+     if(team.players.length<11)warnings.push('Fewer than 11 players in squad');
+     if(!team.captain)warnings.push('No captain designated');
+     if(!team.keeper)warnings.push('No wicketkeeper designated');
+     const roleSummary=team.roles?Object.entries(team.roles).filter(([name])=>team.players.includes(name)).map(([name,role])=>`${name} (${role})`).join(', '):'';
+     return <Card key={team.id} style={{gap:6}}>
+      <Heading>{team.name} · {status.replace('-',' ').toUpperCase()}</Heading>
+      <Body>XI ({team.players.slice(0,11).length}) · {team.players.slice(0,11).join(', ')}</Body>
+      <Body muted>C · {team.captain||'Not set'}   WK · {team.keeper||'Not set'}</Body>
+      {!!roleSummary&&<Body muted>Roles · {roleSummary}</Body>}
+      {team.players.length>11&&<Body muted>Reserves · {team.players.slice(11).join(', ')}</Body>}
+      {warnings.map((w,i)=><Body key={i}>⚠ {w}</Body>)}
+      {!!reason&&<Body muted>Note: {reason}</Body>}
+      {(status==='pending'||status==='waitlisted')&&<Action label={status==='waitlisted'?'Promote & approve':'Approve'} disabled={approvedCount>=limit.maxTeams} onPress={()=>choose({kind:'approve',team:team.id,label:'Approve '+team.name})}/>}
+      {status==='pending'&&<Action secondary label="Request changes" onPress={()=>choose({kind:'request-changes',team:team.id,label:'Request changes from '+team.name})}/>}
+      {status==='pending'&&<Action secondary label="Move to waitlist" onPress={()=>choose({kind:'waitlist',team:team.id,label:'Waitlist '+team.name})}/>}
+      {(status==='pending'||status==='waitlisted'||status==='changes-requested'||status==='approved')&&<Action secondary label={status==='approved'?'Remove approved team':'Reject with reason'} onPress={()=>choose({kind:'reject',team:team.id,label:(status==='approved'?'Remove ':'Reject ')+team.name})}/>}
+     </Card>;
+    })}
    </>}
    {!closed&&phase!=='registration'&&<Card>
     <Heading>Competition controls</Heading>
