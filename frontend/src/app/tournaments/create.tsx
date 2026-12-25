@@ -32,12 +32,19 @@ function TournamentForm({old}:{old?:Tournament}){
  const [description,setDescription]=useState(draft?.description??'');
  const [startDate,setStartDate]=useState(draft?.startDate??'');
  const [endDate,setEndDate]=useState(draft?.endDate??'');
+ const [groundDetails,setGroundDetails]=useState(draft?.groundDetails??'');
  const [timeZone]=useState(()=>draft?.timeZone||Intl.DateTimeFormat().resolvedOptions().timeZone||'Asia/Kolkata');
  const [regStartDate,setRegStartDate]=useState(draft?.regStartDate??'');
  const [maxCap,setMaxCap]=useState(draft?.maxTeams??'');
  const [squadSize,setSquadSize]=useState(draft?.squadSize??'15');
- const [tiePolicy,setTiePolicy]=useState<'tie-break'|'share'>(draft?.tiePolicy??'tie-break');
+ const [maxBowlerOvers,setMaxBowlerOvers]=useState(draft?.maxBowlerOvers??'');
+ const [powerplay,setPowerplay]=useState<'standard'|'off'>(draft?.powerplay??'standard');
+ const [freeHits,setFreeHits]=useState<boolean>(draft?.freeHits??true);
+ const [tiePolicy,setTiePolicy]=useState<'super-over'|'tie-break'|'share'>(draft?.tiePolicy??'super-over');
  const [rainPolicy,setRainPolicy]=useState<'no-result'|'reschedule'>(draft?.rainPolicy??'no-result');
+ const [eligibility,setEligibility]=useState(draft?.eligibility??'');
+ const [instructions,setInstructions]=useState(draft?.instructions??'');
+ const [replacementRule,setReplacementRule]=useState<'before-lock'|'approval'>(draft?.replacementRule??'before-lock');
  const [draftError,setDraftError]=useState(false);
  const [pickFrom,setPickFrom]=useState<Team>(),[squad,setSquad]=useState<string[]>([]);
  const [roster,setRoster]=useState(draft?.roster??'');
@@ -46,7 +53,7 @@ function TournamentForm({old}:{old?:Tournament}){
  const [open,setOpen]=useState(draft?.open??false);
  const [name,setName]=useState(old?.name??draft?.name??''),[format,setFormat]=useState<Format>(old?.format??draft?.format??'league'),[overs,setOvers]=useState(String(old?.overs??draft?.overs??6)),[players,setPlayers]=useState(String(old?.playersPerSide??11)),[ground,setGround]=useState(old?.ground??draft?.ground??'');
  const [selected,setSelected]=useState<Team[]>(old?.teams??draft?.selected??[]),[search,setSearch]=useState(''),[quick,setQuick]=useState(draft?.quick??''),[busy,setBusy]=useState(false);
- const currentDraft=useMemo(()=>({step,name,ground,format,overs,selected,roster,quick,open,manual,deadline,organizer,description,startDate,endDate,timeZone,maxTeams:maxCap,squadSize,regStartDate,tiePolicy,rainPolicy}),[step,name,ground,format,overs,selected,roster,quick,open,manual,deadline,organizer,description,startDate,endDate,timeZone,maxCap,squadSize,regStartDate,tiePolicy,rainPolicy]);
+ const currentDraft=useMemo(()=>({step,name,ground,groundDetails,format,overs,selected,roster,quick,open,manual,deadline,organizer,description,startDate,endDate,timeZone,maxTeams:maxCap,squadSize,regStartDate,maxBowlerOvers,powerplay,freeHits,tiePolicy,rainPolicy,eligibility,instructions,replacementRule}),[step,name,ground,groundDetails,format,overs,selected,roster,quick,open,manual,deadline,organizer,description,startDate,endDate,timeZone,maxCap,squadSize,regStartDate,maxBowlerOvers,powerplay,freeHits,tiePolicy,rainPolicy,eligibility,instructions,replacementRule]);
  useEffect(()=>{
   if(old||finished.current||!name.trim()&&!draft&&!ground&&!quick&&!selected.length)return;
   const timer=setTimeout(()=>{if(!finished.current)void commit(d=>finished.current?d:{...d,tournamentDraft:currentDraft}).then(()=>setDraftError(false),()=>setDraftError(true))},250);
@@ -108,7 +115,7 @@ function TournamentForm({old}:{old?:Tournament}){
      ...(maxCap&&/^\d+$/.test(maxCap)?{maxTeams:Number(maxCap)}:{}),
      ...(squadSize&&/^\d+$/.test(squadSize)?{squadSize:Number(squadSize)}:{}),
      ...(regStartDate?{regStartDate}:{}),
-     tiePolicy,rainPolicy,
+     tiePolicy:tiePolicy==='share'?'share':'tie-break',rainPolicy,
     }});
     finished.current=true;
     await commit(d=>({...d,tournamentDraft:undefined})).catch(()=>notify({title:'Published. Remove the local draft manually.',tone:'warning'}));
@@ -138,7 +145,10 @@ function TournamentForm({old}:{old?:Tournament}){
  const validDates=(!startDate||validSchedule({date:startDate}))&&(!endDate||validSchedule({date:endDate}))&&(!startDate||!endDate||endDate>=startDate);
  const canContinue=!!name.trim()&&validDates&&(locked||step<2||validOvers&&(step<3||(open?validDeadline&&(step===3||!!session):count>=minimum&&count<=maxTeams&&!pickFrom)));
 
- const submit=open?'Publish public tournament':old?'Save changes':'Create tournament';
+ const submit=open?'Publish & open registration':old?'Save changes':'Create tournament';
+ const defaultBowlerCap=Math.max(1,Math.ceil((Number(overs)||6)/5));
+ const bowlerCapLabel=maxBowlerOvers.trim()||String(defaultBowlerCap);
+ const powerplayOvers=Math.max(1,Math.round((Number(overs)||6)*0.3));
  const formats=FORMAT_SPECS.filter(f=>f.supportedInCurrentEngine).map(f=>[f.id,f.icon,f.description] as const);
  return <Screen key={step} compact footer={
   <View style={{gap:8,paddingTop:8,paddingBottom:2,borderTopWidth:1,borderTopColor:palette.divider}}>
@@ -256,6 +266,7 @@ function TournamentForm({old}:{old?:Tournament}){
     <Heading>Tournament details</Heading>
     <Field label="Tournament name" value={name} placeholder="e.g. Vellore Premier League" maxLength={70} onChangeText={setName}/>
     <Field label="Location / venue (optional)" value={ground} placeholder="Ground or city" maxLength={150} onChangeText={setGround}/>
+    <Field label="Ground details (optional)" value={groundDetails} placeholder="e.g. Main Ground (turf), Ground B (matting)" maxLength={200} onChangeText={setGroundDetails}/>
     <Field label="Organizer (optional)" value={organizer} placeholder="Club or organizer name" maxLength={70} onChangeText={setOrganizer}/>
     <Field label="Description (optional)" value={description} placeholder="Short competition summary" maxLength={240} multiline style={{minHeight:72,textAlignVertical:'top'}} onChangeText={setDescription}/>
     <DateField label="Start date (optional)" value={startDate} onChangeText={setStartDate}/>
@@ -269,11 +280,14 @@ function TournamentForm({old}:{old?:Tournament}){
    <Card style={{gap:8,padding:14}}><Heading>Competition format</Heading>
    {formats.map(([f,icon,description])=>{
     const spec=FORMAT_SPECS.find(x=>x.id===f);
-    const est=spec?spec.estimateMatches(Math.max(count,spec.minTeams)):0;
+    const sampleTeams=Math.max(count,spec?.minTeams??2);
+    const est=spec?spec.estimateMatches(sampleTeams):0;
+    const reqGrounds=Math.max(1,Math.min(4,Math.ceil(est/6)));
+    const approxDays=Math.max(1,Math.ceil(est/(reqGrounds*2)));
     return <Pressable key={f} accessibilityRole="radio" accessibilityLabel={formatLabel(f)} accessibilityState={{checked:f===format}} onPress={()=>setFormat(f)} style={[s.row,{padding:10,borderRadius:15,borderWidth:1,borderColor:f===format?palette.accent:palette.cardBorder,backgroundColor:f===format?palette.accentSoft:palette.chipBg}]}>
      <Ionicons name={icon} size={21} color={palette.accent}/><View style={{flex:1,gap:2}}><Text style={[s.label,{color:palette.ink}]}>{formatLabel(f)}</Text>
      <Text style={{color:palette.sub,fontSize:12}}>{description}</Text>
-     {spec&&<Text style={{color:palette.accent,fontSize:11,fontWeight:'700'}}>{spec.minTeams}–{spec.maxTeams} teams · ~{est} matches at {Math.max(count,spec.minTeams)} teams</Text>}</View>
+     {spec&&<Text style={{color:palette.accent,fontSize:11,fontWeight:'700'}}>{spec.minTeams}–{spec.maxTeams} teams · ~{est} matches · {reqGrounds} {reqGrounds===1?'ground':'grounds'} · ~{approxDays} {approxDays===1?'day':'days'}</Text>}</View>
      {f===format&&<Ionicons name="checkmark-circle" size={21} color={palette.accent}/>}
     </Pressable>;
    })}
@@ -286,9 +300,20 @@ function TournamentForm({old}:{old?:Tournament}){
     <Field label="Custom overs (1–100)" value={overs} keyboardType="number-pad" onChangeText={setOvers}/>
     {!validOvers&&<Body>Enter a whole number from 1 to 100.</Body>}
     {!old||old.rules?<Body muted>Playing XI: 11 starters and up to 4 reserves per squad.</Body>:<Field label="Players per side" value={players} keyboardType="number-pad" onChangeText={setPlayers}/>}
-    <View style={{borderTopWidth:1,borderTopColor:palette.divider,paddingTop:10,gap:6}}>
-     <Heading>Tie & rain policy</Heading>
+    <Field label="Max overs per bowler" value={maxBowlerOvers} placeholder={String(defaultBowlerCap)} keyboardType="number-pad" onChangeText={setMaxBowlerOvers}/>
+    <View style={{borderTopWidth:1,borderTopColor:palette.divider,paddingTop:10,gap:8}}>
+     <Heading>Powerplay & extras</Heading>
      <View style={{flexDirection:'row',gap:6,flexWrap:'wrap'}}>
+      <Chip label={`Powerplay (${powerplayOvers} ov)`} selected={powerplay==='standard'} onPress={()=>setPowerplay('standard')}/>
+      <Chip label="No powerplay" selected={powerplay==='off'} onPress={()=>setPowerplay('off')}/>
+      <Chip label={freeHits?'Free hits: On':'Free hits: Off'} selected={freeHits} onPress={()=>setFreeHits(v=>!v)}/>
+     </View>
+     <Body muted>Wide & no-ball add 1 extra run and re-bowl; consecutive overs by the same bowler are blocked.</Body>
+    </View>
+    <View style={{borderTopWidth:1,borderTopColor:palette.divider,paddingTop:10,gap:8}}>
+     <Heading>Tie-break & rain policy</Heading>
+     <View style={{flexDirection:'row',gap:6,flexWrap:'wrap'}}>
+      <Chip label="Super over" selected={tiePolicy==='super-over'} onPress={()=>setTiePolicy('super-over')}/>
       <Chip label="On-field tie-break" selected={tiePolicy==='tie-break'} onPress={()=>setTiePolicy('tie-break')}/>
       <Chip label="Shared points" selected={tiePolicy==='share'} onPress={()=>setTiePolicy('share')}/>
      </View>
@@ -296,7 +321,6 @@ function TournamentForm({old}:{old?:Tournament}){
       <Chip label="No result (rain)" selected={rainPolicy==='no-result'} onPress={()=>setRainPolicy('no-result')}/>
       <Chip label="Reschedule fixture" selected={rainPolicy==='reschedule'} onPress={()=>setRainPolicy('reschedule')}/>
      </View>
-     <Body muted>Scoring engine defaults: wide & no-ball add 1 extra run and re-bowl; consecutive overs by the same bowler are blocked.</Body>
     </View>
    </Card>
   </>}
@@ -312,12 +336,22 @@ function TournamentForm({old}:{old?:Tournament}){
 </>}
   {step===3&&open&&<Card style={{gap:10}}><Heading>Registration settings</Heading>
    <Field label={`Max teams (${minimum}–${maxTeams})`} value={maxCap} placeholder={String(maxTeams)} keyboardType="number-pad" onChangeText={setMaxCap}/>
-   <Field label="Max squad size (11–15)" value={squadSize} keyboardType="number-pad" onChangeText={setSquadSize}/>
-   <DateField label="Registration opens (optional)" value={regStartDate} onChangeText={setRegStartDate}/>
-   <DateField label="Deadline (optional)" value={deadline} onChangeText={setDeadline}/>
+   <Body muted>Minimum squad size: 11 players</Body>
+   <Field label="Maximum squad size (11–15)" value={squadSize} keyboardType="number-pad" onChangeText={setSquadSize}/>
+   <DateField label="Registration opening date (optional)" value={regStartDate} onChangeText={setRegStartDate}/>
+   <DateField label="Registration closing date (optional)" value={deadline} onChangeText={setDeadline}/>
+   <Field label="Team eligibility requirements (optional)" value={eligibility} placeholder="e.g. Local clubs only, ID check at ground" maxLength={160} onChangeText={setEligibility}/>
+   <Field label="Organizer instructions (optional)" value={instructions} placeholder="Check-in time, kit rules, entry notes" maxLength={240} multiline style={{minHeight:68,textAlignVertical:'top'}} onChangeText={setInstructions}/>
+   <View style={{gap:6}}>
+    <Text style={{fontSize:12.5,fontWeight:'700',color:palette.sub}}>Squad replacement rules</Text>
+    <View style={{flexDirection:'row',gap:6,flexWrap:'wrap'}}>
+     <Chip label="Before lock only" selected={replacementRule==='before-lock'} onPress={()=>setReplacementRule('before-lock')}/>
+     <Chip label="Organizer approval" selected={replacementRule==='approval'} onPress={()=>setReplacementRule('approval')}/>
+    </View>
+   </View>
    <Body muted>{validDeadline?`Closes at 11:59 pm (${timeZone}), or close manually.`:'Choose a valid date today or later.'}</Body>
    <Body muted>Points: Win 2 · Tie / No result 1 · Loss 0 · Ranked by NRR.</Body>
-   <Body muted>All published tournaments are public in Discover. Approve applications before generating fixtures.</Body>
+   <Body muted>Once published, the tournament becomes discoverable to all signed-in users.</Body>
    {!session&&<Action secondary label="Sign in from Profile" onPress={()=>router.push('/(tabs)/profile')}/>}
   </Card>}
    {step===3&&!open&&<Card><View style={s.between}><Heading>Squads</Heading><Text style={{fontSize:12,fontWeight:'800',color:palette.accent}}>{count}/{maxTeams} selected</Text></View>
@@ -342,10 +376,12 @@ function TournamentForm({old}:{old?:Tournament}){
    </Card>}
   {step===4&&<>
    <Card><Heading>Ready to {open?'publish':'create'}?</Heading>
-    {[[0,'Details',name.trim()+' · '+(ground.trim()||'Venue to be confirmed')],[1,'Competition',formatLabel(format)],[2,'Match rules',overs+' overs · '+(old&&!old.rules?players:11)+' per side'],[3,'Team entry',open?'Public · '+(deadline||'Manual close'):count+' squads · '+fixtureCount+' matches']].map(([n,title,value])=>
+    {[[0,'Details',name.trim()+' · '+(ground.trim()||'Venue TBD')+(groundDetails.trim()?' · '+groundDetails.trim():'')],[1,'Competition',formatLabel(format)],[2,'Match rules',overs+' ov · Max '+bowlerCapLabel+' ov/bowler · '+(powerplay==='standard'?'Powerplay '+powerplayOvers+' ov':'No PP')+' · Free hit '+(freeHits?'On':'Off')+' · '+(tiePolicy==='super-over'?'Super over':tiePolicy==='share'?'Shared points':'Tie-break')],[3,'Registration / Teams',open?'Public · Squad 11–'+(squadSize||'15')+' · '+(deadline||'Manual close')+(eligibility.trim()?' · '+eligibility.trim():''):count+' squads · '+fixtureCount+' matches']].map(([n,title,value])=>
       <Pressable key={n} accessibilityRole="button" disabled={busy} onPress={()=>setStep(Number(n))} style={[s.row,{borderTopColor:palette.divider,borderTopWidth:1,paddingTop:10}]}>
        <View style={{flex:1,gap:4}}><Text style={{color:palette.sub,fontSize:12}}>{title}</Text><Text style={[s.label,{color:palette.ink}]}>{value}</Text></View><Ionicons name="pencil-outline" color={palette.accent} size={18}/>
       </Pressable>)}
+    {open&&<Body muted>Once published, the tournament becomes discoverable and registration opens.</Body>}
+    {!old&&<Action label="Save draft" secondary icon="bookmark-outline" disabled={busy} onPress={()=>void saveDraft()}/>}
     {open&&!session&&<Action label="Sign in from Profile" secondary onPress={()=>router.push('/(tabs)/profile')}/>}
    </Card>
    {!open&&format==='group-knockout'&&<Body>{defaultGroupCount(count)} groups · Top two from each group qualify</Body>}
