@@ -15,6 +15,18 @@ test('all migrations: career backfill, fixture CAS/undo, account cleanup and gra
  const dir=new URL('../../supabase/migrations/',import.meta.url);
  // Supabase Realtime is mocked; the remaining application migrations run verbatim.
  for(const f of (await readdir(dir)).filter(f=>f.endsWith('.sql')&&!f.startsWith('0003')).sort())await db.exec(await readFile(new URL(f,dir),'utf8'));
+ const validated=await db.query(`select conname from pg_constraint where convalidated
+   and confrelid='auth.users'::regclass and conname in ('pm_member_account','pm_member_inviter',
+   'pm_follower_account','pm_award_confirmer','pm_announcement_author','pm_activity_actor')`);
+ assert.equal(validated.rows.length,6);
+ const covered=await db.query(`select distinct c.conname from pg_constraint c
+   join pg_index i on i.indrelid=c.conrelid and i.indisvalid and i.indpred is null
+     and i.indkey[0]=c.conkey[1]
+   where c.contype='f' and c.connamespace='public'::regnamespace and c.conname in (
+    'matches_active_scorer_id_fkey','matches_previous_scorer_id_fkey','cricket_teams_owner_id_fkey',
+    'match_events_actor_id_fkey','match_events_revoked_by_fkey','live_fixture_events_actor_id_fkey',
+    'live_fixture_events_revoked_by_fkey','player_match_performances_match_id_fkey')`);
+ assert.equal(covered.rows.length,8);
  await db.exec(`GRANT SELECT ON auth.users TO service_role; INSERT INTO public.cricket_profiles(user_id,display_name,role,batting_hand,bowling_style,location) VALUES
  ('${a}','A','Batter','Not set','',''),('${b}','B','Bowler','Not set','','');`);
  const cfg={teams:[{name:'A'},{name:'B'}]},card={phase:'completed',result:'A won',innings:[{batting:0,runs:10,batters:[{name:'A',runs:10,balls:5,fours:2,sixes:0}],bowlers:[{name:'B',runs:10,balls:6,wickets:1}]},{batting:1,runs:5,batters:[],bowlers:[]}]};

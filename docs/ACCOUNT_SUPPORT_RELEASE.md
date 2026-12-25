@@ -5,18 +5,19 @@
 The service checks in 0013 predate Tournament V2. Stage migration 0018 after 0016 and 0017. Check actual objects if the Supabase migration ledger is empty. Never replay existing DDL based only on an empty ledger. Use a disposable staging project and a backup before approving the production migration.
 
 - Run the backend migration tests and call `select public.pitchmate_ready()` as service_role. The check includes RLS, grants, fixture function signatures and capacity markers, foreign keys and a cleanup trigger. A marker check is a smoke test. Verify both maximum draws on staging.
-- Foreign keys are installed NOT VALID to avoid a full scan during rollout. They enforce new references and account deletions. Audit historical unmatched IDs before validating the constraints. Do not blindly remove existing records. Review the six constraints below in staging and resolve orphan records before running each ALTER.
+- Foreign keys are installed NOT VALID to avoid a full scan during rollout. They enforce new references and account deletions. Audit historical unmatched IDs before validating the constraints. Do not blindly remove existing records. Review the six constraints in 0019 in staging and resolve orphan records before running each ALTER.
 - Test an ordinary participant, an owner needing transfer, and a user who has backup data. Check that deleting the participant removes membership and follows, clears inviter, author, confirmer, activity actor and target IDs, and preserves unrelated scores. Check free text, historical awards, shared rosters and public links separately. Purge or invalidate cached public views and verify a previously issued token no longer grants access.
 - Reverting the app does not recreate removed identifiers. Preserve the database constraints on application rollback. Pause operator processing if the cleanup verification fails.
 
-```sql
-alter table public.tournament_members validate constraint pm_member_account;
-alter table public.tournament_members validate constraint pm_member_inviter;
-alter table public.tournament_followers validate constraint pm_follower_account;
-alter table public.tournament_awards validate constraint pm_award_confirmer;
-alter table public.tournament_announcements validate constraint pm_announcement_author;
-alter table public.tournament_activity_logs validate constraint pm_activity_actor;
-```
+### Migration history and maintenance
+
+Run `node supabase/check-history.mjs` from the repository root with psql installed and PGHOST, PGDATABASE, PGUSER and a protected password file configured for the intended database. It reads version numbers only. A difference or inaccessible ledger exits nonzero. Matching versions alone do not verify the schema.
+
+On an existing installation with an empty ledger, stop automatic pushes. Restore a backup into isolation, replay the repository through the candidate baseline on a separate fresh Supabase environment and compare schema, functions, policies, triggers, grants and data backfills. Record discrepancies before proceeding. Only mark individually verified versions applied using migration repair on the correct linked project after approval. Never mark 0019 or 0020 based on 0018 readiness. Rerun the history check and inspect a dry run before rollout.
+
+Use 0019 to validate the six references after reviewing orphan counts. If validation fails, investigate the affected relationships before retrying. Do not delete users or scores to pass validation.
+
+0020 uses ordinary index builds that can block writes. For busy installations, prebuild its indexes one at a time with CREATE INDEX CONCURRENTLY outside transactions before applying 0020. Verify definitions and pg_index.indisvalid first, since IF NOT EXISTS skips even an invalid same-name index. Keep the existing partial scorer indexes. The two squad references already narrow the team lookup to one row via its primary key.
 
 ## Service and public links
 
