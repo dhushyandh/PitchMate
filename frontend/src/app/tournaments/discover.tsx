@@ -1,35 +1,104 @@
-import { useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, TextInput, View } from 'react-native';
+import { useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Action, Back, Body, Card, Chip, Empty, ErrorBanner, Heading, Screen } from '../../components/ui';
+import { Action, Back, Body, Card, Chip, Empty, ErrorBanner, Heading, Screen, s } from '../../components/ui';
+import { useCapabilities } from '../../lib/capabilities';
 import { api, useCloud } from '../../lib/cloud';
 import { useClubTeams } from '../../lib/cricket';
 import { livePath, useLiveResource } from '../../lib/live-tournament';
 import { formatLabel } from '../../../../shared/tournament/index';
-import type { Listing } from '../../../../shared/live-tournament/types';
+import type { Listing, LiveListItem } from '../../../../shared/live-tournament/types';
 import type { ClubTeamDetail } from '../../../../shared/cricket/types';
 import { useTheme } from '../../lib/theme';
 
+type HubTab = 'Discover' | 'Following' | 'My tournaments' | 'Registrations';
+type StatusFilter = 'All' | 'Open entry' | 'Upcoming' | 'Live' | 'Completed';
+type FormatFilter = 'All' | 'League' | 'Knockout';
+type OversFilter = 'All' | '≤10' | '11–20' | '20+';
+
 export default function Discover() {
   const [offset, setOffset] = useState(0);
-  const { session } = useCloud();
-  return <Page key={offset + ':' + session?.user.id} token={session?.access_token} offset={offset} move={setOffset} />;
+  const { session, loading } = useCloud();
+  const { can } = useCapabilities();
+
+  if (loading) {
+    return (
+      <Screen>
+        <Back title="Tournaments" />
+        <View style={{ paddingVertical: 48, alignItems: 'center' }}>
+          <ActivityIndicator size="large" />
+        </View>
+      </Screen>
+    );
+  }
+
+  if (!can('tournament_discovery') || !session) {
+    return (
+      <Screen>
+        <Back title="Discover tournaments" />
+        <Card style={{ gap: 10 }}>
+          <Heading>Sign in to discover</Heading>
+          <Body muted>Tournament discovery, following, and online registrations are available for Google-authenticated users.</Body>
+          <Action label="Sign in from Profile" onPress={() => router.push('/(tabs)/profile')} />
+        </Card>
+      </Screen>
+    );
+  }
+
+  return <Page key={offset + ':' + session.user.id} token={session.access_token} offset={offset} move={setOffset} />;
 }
 
-function Page({ offset, move, token }: { offset: number; move: (n: number) => void; token?: string }) {
+function Page({ offset, move, token }: { offset: number; move: (n: number) => void; token: string }) {
   const { palette } = useTheme();
-  const list = useLiveResource<Listing[]>('/public/tournaments?offset=' + offset, '', 20000);
+  const [hubTab, setHubTab] = useState<HubTab>('Discover');
+  const list = useLiveResource<Listing[]>('/public/tournaments?offset=' + offset, token, 20000);
+  const follows = useLiveResource<{ tournamentIds: string[] }>('/tournaments/following', token, 60000);
+  const mine = useLiveResource<LiveListItem[]>('/live-tournaments?offset=0', token, 30000);
   const [picked, pick] = useState('');
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<'All' | 'Open entry' | 'Knockout' | 'League'>('All');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('All');
+  const [formatFilter, setFormatFilter] = useState<FormatFilter>('All');
+  const [oversFilter, setOversFilter] = useState<OversFilter>('All');
+  const followLock = useRef(false);
+
+  const followedIds = useMemo(() => follows.value?.tournamentIds ?? [], [follows.value]);
+
+  async function toggleFollow(id: string) {
+    if (followLock.current) return;
+    followLock.current = true;
+    const isFollowing = followedIds.includes(id);
+    try {
+      await api('/tournaments/' + encodeURIComponent(id) + '/follow', {
+        method: isFollowing ? 'DELETE' : 'POST',
+        token,
+      });
+      if (follows.value) {
+        follows.apply({
+          tournamentIds: [...followedIds.filter((x) => x !== id), ...(isFollowing ? [] : [id])],
+        });
+      }
+    } catch {
+      // Next poll reconciles.
+    } finally {
+      followLock.current = false;
+    }
+  }
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (list.value ?? []).filter((t) => {
-      if (filter === 'Open entry' && t.phase !== 'registration') return false;
-      if (filter === 'Knockout' && t.format !== 'knockout' && t.format !== 'group-knockout') return false;
-      if (filter === 'League' && (t.format === 'knockout' || t.format === 'group-knockout')) return false;
+      if (hubTab === 'Following' && !followedIds.includes(t.id)) return false;
+      const p = t.phase.toLowerCase();
+      if (statusFilter === 'Open entry' && p !== 'registration') return false;
+      if (statusFilter === 'Upcoming' && !['registration', 'scheduled', 'draft'].includes(p)) return false;
+      if (statusFilter === 'Live' && !['live', 'published'].includes(p)) return false;
+      if (statusFilter === 'Completed' && p !== 'completed') return false;
+      if (formatFilter === 'Knockout' && t.format !== 'knockout' && t.format !== 'group-knockout') return false;
+      if (formatFilter === 'League' && (t.format === 'knockout' || t.format === 'group-knockout')) return false;
+      if (oversFilter === '≤10' && t.overs > 10) return false;
+      if (oversFilter === '11–20' && (t.overs <= 10 || t.overs > 20)) return false;
+      if (oversFilter === '20+' && t.overs <= 20) return false;
       if (!q) return true;
       return (
         t.name.toLowerCase().includes(q) ||
@@ -37,98 +106,182 @@ function Page({ offset, move, token }: { offset: number; move: (n: number) => vo
         formatLabel(t.format).toLowerCase().includes(q)
       );
     });
-  }, [list.value, query, filter]);
+  }, [list.value, hubTab, followedIds, query, statusFilter, formatFilter, oversFilter]);
 
   return (
     <Screen>
-      <Back title="Discover tournaments" />
-      <Body muted>Watch without signing in. Registered team owners can enter an open competition.</Body>
+      <Back title="Tournament hub" />
 
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 8,
-          backgroundColor: palette.fieldBg,
-          borderColor: palette.fieldBorder,
-          borderWidth: 1,
-          borderRadius: 16,
-          paddingHorizontal: 14,
-          minHeight: 46,
-        }}
-      >
-        <Ionicons name="search" size={18} color={palette.sub} />
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Search name, ground, or format…"
-          placeholderTextColor={palette.placeholder}
-          style={{ flex: 1, color: palette.ink, fontSize: 14.5, paddingVertical: 8 }}
-        />
-        {query.length > 0 && (
-          <Pressable onPress={() => setQuery('')} hitSlop={8}>
-            <Ionicons name="close-circle" size={18} color={palette.sub} />
-          </Pressable>
-        )}
-      </View>
-
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-        {(['All', 'Open entry', 'League', 'Knockout'] as const).map((f) => (
-          <Chip key={f} label={f} selected={filter === f} onPress={() => setFilter(f)} />
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+        {(['Discover', 'Following', 'My tournaments', 'Registrations'] as const).map((t) => (
+          <Chip key={t} label={t} selected={hubTab === t} onPress={() => setHubTab(t)} />
         ))}
-      </View>
+      </ScrollView>
 
-      {list.error ? (
-        <ErrorBanner
-          title="Could not load tournaments"
-          message={list.error}
-          onRetry={() => void list.refresh()}
-          retryLabel="Retry"
-        />
-      ) : null}
-      {list.loading && (
-        <View style={{ paddingVertical: 48, alignItems: 'center', justifyContent: 'center' }}>
-          <ActivityIndicator size="large" color={palette.accent} />
+      {hubTab === 'My tournaments' ? (
+        <View style={{ gap: 10 }}>
+          {(mine.value ?? []).map((t) => (
+            <Pressable
+              key={t.id}
+              onPress={() => router.push({ pathname: '/tournaments/online', params: { id: t.id } })}
+            >
+              <Card style={{ gap: 4 }}>
+                <View style={s.between}>
+                  <Heading>{t.name}</Heading>
+                  <Ionicons name="chevron-forward" size={18} color={palette.sub} />
+                </View>
+                <Body muted>
+                  {formatLabel(t.format)} · {t.squadCount} squads · {t.role === 'owner' ? 'Organizer' : 'Scorer'}
+                </Body>
+              </Card>
+            </Pressable>
+          ))}
+          {!mine.loading && !(mine.value?.length) && (
+            <Empty title="No online tournaments" detail="Create and publish a tournament to manage it here." />
+          )}
         </View>
-      )}
-      {!list.loading && filtered.length === 0 && (
-        <Empty
-          title="No matching tournaments"
-          detail={query.trim() || filter !== 'All' ? 'Adjust your search or filter to see more events.' : 'No public tournaments here yet.'}
-        />
-      )}
-      {filtered.map((t) => (
-        <Card key={t.id} style={{ gap: 10 }}>
-          <Body muted>
-            {t.phase.toUpperCase()} · {t.count} teams
-          </Body>
-          <Heading>{t.name}</Heading>
-          <Body>
-            {formatLabel(t.format)} · {t.overs} overs{t.ground ? ' · ' + t.ground : ''}
-          </Body>
-          <Action
-            secondary
-            label="Watch live matches"
-            onPress={() => router.push({ pathname: '/live-matches', params: { tournamentId: t.id, name: t.name } })}
-          />
-          {t.phase === 'registration' && (
-            <Action
-              label={
-                picked === t.id
-                  ? 'Close entry'
-                  : token
-                    ? 'Register team / check entry'
-                    : 'Sign in to register'
+      ) : hubTab === 'Registrations' ? (
+        <View style={{ gap: 10 }}>
+          {(list.value ?? []).filter((t) => t.phase.toLowerCase() === 'registration').map((t) => (
+            <Card key={t.id} style={{ gap: 8 }}>
+              <Heading>{t.name}</Heading>
+              <Body muted>{formatLabel(t.format)} · {t.overs} overs · {t.ground || 'Venue TBC'}</Body>
+              <Action
+                label={picked === t.id ? 'Close entry' : 'Check / submit team entry'}
+                onPress={() => pick(picked === t.id ? '' : t.id)}
+              />
+              {picked === t.id && <Entry token={token} id={t.id} />}
+            </Card>
+          ))}
+          {!(list.value ?? []).some((t) => t.phase.toLowerCase() === 'registration') && (
+            <Empty title="No open registrations" detail="Open competitions appear here when accepting applications." />
+          )}
+        </View>
+      ) : (
+        <>
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 8,
+              backgroundColor: palette.fieldBg,
+              borderColor: palette.fieldBorder,
+              borderWidth: 1,
+              borderRadius: 16,
+              paddingHorizontal: 14,
+              minHeight: 46,
+            }}
+          >
+            <Ionicons name="search" size={18} color={palette.sub} />
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder="Search name, location, or format…"
+              placeholderTextColor={palette.placeholder}
+              style={{ flex: 1, color: palette.ink, fontSize: 14.5, paddingVertical: 8 }}
+            />
+            {query.length > 0 && (
+              <Pressable onPress={() => setQuery('')} hitSlop={8}>
+                <Ionicons name="close-circle" size={18} color={palette.sub} />
+              </Pressable>
+            )}
+          </View>
+
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+            {(['All', 'Open entry', 'Upcoming', 'Live', 'Completed'] as const).map((f) => (
+              <Chip key={f} label={f} selected={statusFilter === f} onPress={() => setStatusFilter(f)} />
+            ))}
+          </ScrollView>
+
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+            {(['All', 'League', 'Knockout'] as const).map((f) => (
+              <Chip key={f} label={f} selected={formatFilter === f} onPress={() => setFormatFilter(f)} />
+            ))}
+            {(['≤10', '11–20', '20+'] as const).map((f) => (
+              <Chip key={f} label={f + ' ov'} selected={oversFilter === f} onPress={() => setOversFilter(oversFilter === f ? 'All' : f)} />
+            ))}
+          </ScrollView>
+
+          {list.error ? (
+            <ErrorBanner
+              title="Could not load tournaments"
+              message={list.error}
+              onRetry={() => void list.refresh()}
+              retryLabel="Retry"
+            />
+          ) : null}
+          {list.loading && (
+            <View style={{ paddingVertical: 48, alignItems: 'center', justifyContent: 'center' }}>
+              <ActivityIndicator size="large" color={palette.accent} />
+            </View>
+          )}
+          {!list.loading && filtered.length === 0 && (
+            <Empty
+              title={hubTab === 'Following' ? 'No followed tournaments' : 'No matching tournaments'}
+              detail={
+                hubTab === 'Following'
+                  ? 'Tap Follow on any tournament to track it across devices.'
+                  : 'Adjust your search or filters to see more competitions.'
               }
-              onPress={() => (token ? pick(picked === t.id ? '' : t.id) : router.push('/(tabs)/profile'))}
             />
           )}
-          {token&&<Action secondary label="Follow and view updates" onPress={()=>router.push({pathname:"/tournaments/community",params:{id:t.id,name:t.name}})}/>}
-          {token && picked === t.id && t.phase === 'registration' && <Entry token={token} id={t.id} />}
-        </Card>
-      ))}
-      {offset > 0 && <Action secondary label="Previous page" onPress={() => move(offset - 25)} />}
-      {list.value?.length === 25 && <Action secondary label="More tournaments" onPress={() => move(offset + 25)} />}
+          {filtered.map((t) => {
+            const isFollowing = followedIds.includes(t.id);
+            return (
+              <Card key={t.id} style={{ gap: 10 }}>
+                <View style={s.between}>
+                  <Body muted>
+                    {t.phase.toUpperCase()} · {t.count} teams
+                  </Body>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => void toggleFollow(t.id)}
+                    style={{
+                      paddingHorizontal: 10,
+                      paddingVertical: 5,
+                      borderRadius: 12,
+                      backgroundColor: isFollowing ? palette.accentSoft : palette.chipBg,
+                    }}
+                  >
+                    <Text style={{ fontSize: 11.5, fontWeight: '800', color: palette.accent }}>
+                      {isFollowing ? 'Following' : 'Follow'}
+                    </Text>
+                  </Pressable>
+                </View>
+                <Heading>{t.name}</Heading>
+                <Body>
+                  {formatLabel(t.format)} · {t.overs} overs{t.ground ? ' · ' + t.ground : ''}
+                </Body>
+                <View style={s.row}>
+                  <View style={{ flex: 1 }}>
+                    <Action
+                      label="Open details"
+                      onPress={() => router.push({ pathname: '/tournaments/public', params: { id: t.id } })}
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Action
+                      secondary
+                      label="Watch live"
+                      onPress={() => router.push({ pathname: '/live-matches', params: { tournamentId: t.id, name: t.name } })}
+                    />
+                  </View>
+                </View>
+                {t.phase === 'registration' && (
+                  <Action
+                    secondary
+                    label={picked === t.id ? 'Close entry' : 'Register team / check entry'}
+                    onPress={() => pick(picked === t.id ? '' : t.id)}
+                  />
+                )}
+                {picked === t.id && t.phase === 'registration' && <Entry token={token} id={t.id} />}
+              </Card>
+            );
+          })}
+          {offset > 0 && <Action secondary label="Previous page" onPress={() => move(offset - 25)} />}
+          {list.value?.length === 25 && <Action secondary label="More tournaments" onPress={() => move(offset + 25)} />}
+        </>
+      )}
     </Screen>
   );
 }

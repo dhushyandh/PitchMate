@@ -8,6 +8,7 @@ import { TournamentAction, TournamentTabs } from '../../components/TournamentLay
 import { StatusBadge } from '../../components/TournamentV2Cards';
 import { formatLabel, tournamentView } from '../../../../shared/tournament/index';
 import { deriveTournamentStatus, getNextActionHint } from '../../../../shared/tournament/lifecycle';
+import { useCapabilities } from '../../lib/capabilities';
 import { useData } from '../../lib/data';
 import { Back, Badge, Body, Card, Empty, Heading, Loading, Screen, s } from '../../components/ui';
 import { useTheme } from '../../lib/theme';
@@ -16,6 +17,8 @@ export default function Tournaments() {
   const pull = usePull();
   const { palette } = useTheme();
   const { data, ready, error } = useData();
+  const { can } = useCapabilities();
+  const canOnline = can('tournament_discovery');
   const [filter, setFilter] = useState<'Active' | 'Completed' | 'Archived'>('Active');
   const [query, setQuery] = useState('');
   const [showSearch, setShowSearch] = useState(false);
@@ -159,18 +162,20 @@ export default function Tournaments() {
                 </Text>
               </Pressable>
             </Panel>
-            <View style={s.row}>
-              <TournamentAction
-                icon="compass-outline"
-                label="Discover"
-                onPress={() => router.push('/tournaments/discover')}
-              />
-              <TournamentAction
-                icon="radio-outline"
-                label="Live events"
-                onPress={() => router.push('/tournaments/live')}
-              />
-            </View>
+            {canOnline && (
+              <View style={s.row}>
+                <TournamentAction
+                  icon="compass-outline"
+                  label="Discover"
+                  onPress={() => router.push('/tournaments/discover')}
+                />
+                <TournamentAction
+                  icon="radio-outline"
+                  label="Live events"
+                  onPress={() => router.push('/tournaments/live')}
+                />
+              </View>
+            )}
             <TournamentTabs
               items={['Active', 'Completed', 'Archived'] as const}
               selected={filter}
