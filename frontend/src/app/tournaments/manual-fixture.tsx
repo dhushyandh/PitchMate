@@ -266,7 +266,7 @@ export default function ManualFixtureScreen() {
           <Body muted>{excluded.size} disqualified/withdrawn team(s) are hidden from matchup selection.</Body>
         )}
 
-        {teamAId && teamBId && !matchedFixture && (
+        {!!teamAId && !!teamBId && !matchedFixture && (
           <Body muted>No pending fixture exists between these two teams in the current format.</Body>
         )}
 
