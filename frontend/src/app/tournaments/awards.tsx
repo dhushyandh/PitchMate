@@ -71,9 +71,21 @@ export default function TournamentAwards() {
       <Card style={{ gap: 6, padding: 13 }}>
         <Heading>Automatic award suggestions</Heading>
         <Body muted>
-          Calculated strictly from completed recorded scorecards. Minimum eligibility rules apply to Strike Rate and Economy.
+          Calculated strictly from completed recorded scorecards. Minimum qualification thresholds: 12 balls for Best Strike Rate, 2 overs for Best Economy. Player of the Tournament MVP = 1 pt/run + 20 pts/wicket + 1 pt/4 + 2 pts/6.
         </Body>
       </Card>
+
+      {view.finished && view.champion && (
+        <Card style={{ gap: 6 }}>
+          <Heading>Champion & Runner-up</Heading>
+          <Body>🏆 Champion: {view.champion.name}</Body>
+          {view.table.length > 1 && (
+            <Body muted>
+              Runner-up: {view.table.find((r) => r.team.id !== view.champion!.id)?.team.name ?? '—'}
+            </Body>
+          )}
+        </Card>
+      )}
 
       {awards.map((award) => (
         <AwardCard key={award.id} award={award} />
