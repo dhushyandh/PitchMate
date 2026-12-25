@@ -96,6 +96,41 @@ export const createInviteSchema = z
   })
   .strict();
 
+export const revokeInviteSchema = z
+  .object({
+    kind: z.enum(['representative', 'viewer']),
+    expectedVersion: versionSchema,
+    reason: z.string().trim().max(200).optional()
+  })
+  .strict();
+
+export const authorityReasonSchema = changeSchema
+  .extend({
+    reason: z.string().trim().min(1).max(200).default('Handover requested')
+  })
+  .strict();
+
+export const transferRespondSchema = changeSchema
+  .extend({
+    accept: z.boolean(),
+    reason: z.string().trim().max(200).optional()
+  })
+  .strict();
+
+export const emergencyTakeoverSchema = changeSchema
+  .extend({
+    reason: z.string().trim().min(1).max(200),
+    acknowledged: z.literal(true)
+  })
+  .strict();
+
+export const replaceRepSchema = changeSchema
+  .extend({
+    side: sideSchema,
+    reason: z.string().trim().min(1).max(200).default('Representative replaced')
+  })
+  .strict();
+
 export const joinMatchSchema = z.object({credential: credentialSchema}).strict();
 export const confirmResultSchema = z.object({expectedVersion: versionSchema}).strict();
 

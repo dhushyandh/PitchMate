@@ -3,7 +3,17 @@ import type {Collaboration} from '../matches/service.ts';
 import type {AppCache} from '../../core/cache.ts';
 import type {RealtimeBus} from '../../core/realtime.ts';
 import {ApiError, parse} from '../../core/errors.ts';
-import {changeSchema, idSchema, submissionSchema, undoSchema} from '../../schemas.ts';
+import {
+  authorityReasonSchema,
+  changeSchema,
+  emergencyTakeoverSchema,
+  idSchema,
+  replaceRepSchema,
+  revokeInviteSchema,
+  submissionSchema,
+  transferRespondSchema,
+  undoSchema
+} from '../../schemas.ts';
 
 export function createScoringRouter(
   collab: Collaboration | null,
@@ -57,6 +67,62 @@ export function createScoringRouter(
     const p = parse(changeSchema, req.body);
     const result = await c().fallback(id, res.locals.userId, p.expectedVersion, p.scoringEpoch);
     await notifyMatch(id, 'fallback-scorer', result.version);
+    res.json(result);
+  });
+
+  router.post('/:id/invitations/revoke', async (req, res) => {
+    const id = parse(idSchema, req.params.id);
+    const p = parse(revokeInviteSchema, req.body);
+    const result = await c().revokeInvite(id, res.locals.userId, p.kind, p.expectedVersion, p.reason);
+    await notifyMatch(id, 'invite-revoked', result.version);
+    res.json(result);
+  });
+
+  router.post('/:id/authority/request', async (req, res) => {
+    const id = parse(idSchema, req.params.id);
+    const p = parse(authorityReasonSchema, req.body);
+    const result = await c().requestAccess(id, res.locals.userId, p.expectedVersion, p.scoringEpoch, p.reason);
+    await notifyMatch(id, 'access-requested', result.version);
+    res.json(result);
+  });
+
+  router.post('/:id/authority/transfer', async (req, res) => {
+    const id = parse(idSchema, req.params.id);
+    const p = parse(authorityReasonSchema, req.body);
+    const result = await c().requestTransfer(id, res.locals.userId, p.expectedVersion, p.scoringEpoch, p.reason);
+    await notifyMatch(id, 'transfer-request', result.version);
+    res.json(result);
+  });
+
+  router.post('/:id/authority/respond', async (req, res) => {
+    const id = parse(idSchema, req.params.id);
+    const p = parse(transferRespondSchema, req.body);
+    const result = await c().respondTransfer(id, res.locals.userId, p.expectedVersion, p.scoringEpoch, p.accept, p.reason);
+    await notifyMatch(id, p.accept ? 'transfer-accepted' : 'transfer-declined', result.version);
+    res.json(result);
+  });
+
+  router.post('/:id/authority/takeover', async (req, res) => {
+    const id = parse(idSchema, req.params.id);
+    const p = parse(emergencyTakeoverSchema, req.body);
+    const result = await c().emergencyTakeover(id, res.locals.userId, p.expectedVersion, p.scoringEpoch, p.reason, p.acknowledged);
+    await notifyMatch(id, 'emergency-takeover', result.version);
+    res.json(result);
+  });
+
+  router.post('/:id/authority/leave', async (req, res) => {
+    const id = parse(idSchema, req.params.id);
+    const p = parse(authorityReasonSchema, req.body);
+    const result = await c().leaveMatch(id, res.locals.userId, p.expectedVersion, p.scoringEpoch, p.reason);
+    await notifyMatch(id, 'leave', result.version);
+    res.json(result);
+  });
+
+  router.post('/:id/authority/replace', async (req, res) => {
+    const id = parse(idSchema, req.params.id);
+    const p = parse(replaceRepSchema, req.body);
+    const result = await c().replaceRepresentative(id, res.locals.userId, p.side, p.expectedVersion, p.scoringEpoch, p.reason);
+    await notifyMatch(id, 'representative-replaced', result.version);
     res.json(result);
   });
 

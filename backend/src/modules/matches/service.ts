@@ -5,8 +5,11 @@ import type {MatchFilter,SharedMatchSummary,SharedMatchPage} from '../../../../s
 import type {PlayerLink} from '../../../../shared/cricket/types.ts';
 export type Invite={kind:'representative'|'viewer';side?:Side;tokenHash:string;pinHash:string;expiresAt:string};
 export type Correction={id:string;actorId:string;event:Event;at:string;version:number};
+export type HandoverAction='transfer-request'|'transfer-accepted'|'transfer-declined'|'emergency-takeover'|'leave'|'invite-revoked'|'representative-replaced'|'access-requested';
+export type HandoverLogEntry={id:string;action:HandoverAction;actorId:string;targetId?:string;reason:string;at:string;epoch:number;version:number};
+export type TransferRequest={id:string;fromUserId:string;toUserId:string;reason:string;at:string;kind:'transfer'|'request'};
 export type ScoringDelta = {event:Event; correction?:never} | {correction:Correction; event?:never};
-export type Row={verified_at?:string|null;scoring_version?:number|null;id:string;owner_id:string;active_scorer_id:string;representative_a_id:string|null;representative_b_id:string|null;config:MatchConfig;events:Match['events'];scorecard:ReturnType<typeof derive>;version:number;scoring_epoch:number;first_innings_confirmed:boolean;previous_scorer_id:string|null;representative_invite:Invite|null;viewer_invite:Invite|null;confirmations:string[];updated_at:string;player_links?:PlayerLink[];corrections?:Correction[]};
+export type Row={verified_at?:string|null;scoring_version?:number|null;id:string;owner_id:string;active_scorer_id:string;representative_a_id:string|null;representative_b_id:string|null;config:MatchConfig;events:Match['events'];scorecard:ReturnType<typeof derive>;version:number;scoring_epoch:number;first_innings_confirmed:boolean;previous_scorer_id:string|null;representative_invite:Invite|null;viewer_invite:Invite|null;confirmations:string[];updated_at:string;player_links?:PlayerLink[];corrections?:Correction[];handover_log?:HandoverLogEntry[];pending_transfer?:TransferRequest|null};
 export type MatchListRow=Pick<Row,'id'|'config'|'scorecard'|'active_scorer_id'|'representative_a_id'|'representative_b_id'|'confirmations'|'updated_at'|'verified_at'>;
 export type ViewerRow=Pick<Row,'id'|'config'|'scorecard'|'version'|'representative_a_id'|'representative_b_id'|'confirmations'|'viewer_invite'|'verified_at'>;
 export interface MatchRepository {
@@ -40,14 +43,25 @@ function hash(secret:string,value:string){return createHmac('sha256',secret).upd
 function equal(a:string,b:string){const x=Buffer.from(a),y=Buffer.from(b);return x.length===y.length&&timingSafeEqual(x,y)}
 export function snapshot(r:Row,user?:string){
  const representative=!!user&&member(r,user);
+ const isOwner=!!user&&r.owner_id===user;
+ const otherRep=representative?(r.representative_a_id===user?r.representative_b_id:r.representative_a_id):null;
+ const active=representative&&r.active_scorer_id===user&&r.scorecard.phase!=='completed';
  return {matchId:r.id,config:r.config,events:r.events,scorecard:derive({config:r.config,events:r.events}),version:r.version,scoringEpoch:r.scoring_epoch,
- access:{role:representative?(r.active_scorer_id===user&&r.scorecard.phase!=='completed'?'active-scorer':'representative'):'viewer',
+ access:{role:representative?(active?'active-scorer':'representative'):'viewer',
    side:representative?(r.representative_a_id===user?0:1):null,
    activeSide:r.scorecard.phase==='completed'?null:r.representative_a_id===r.active_scorer_id?0:1,
    canFallback:representative&&r.previous_scorer_id===user&&r.active_scorer_id!==user&&r.scorecard.phase==='innings-break'&&r.first_innings_confirmed,
    representativeAConnected:!!r.representative_a_id,representativeBConnected:!!r.representative_b_id,
-   firstInningsConfirmed:r.first_innings_confirmed,canConfirmInnings:representative&&r.active_scorer_id===user&&r.scorecard.phase==='innings-break'&&!r.first_innings_confirmed,
-   canUndo:representative&&canUndo(r,user!),correctionCount:(r.corrections??[]).length,confirmed:representative&&r.confirmations.includes(user!),verified:verified(r)}};
+   firstInningsConfirmed:r.first_innings_confirmed,canConfirmInnings:active&&r.scorecard.phase==='innings-break'&&!r.first_innings_confirmed,
+   canUndo:representative&&canUndo(r,user!),correctionCount:(r.corrections??[]).length,confirmed:representative&&r.confirmations.includes(user!),verified:verified(r),
+   isOwner,
+   canRequestAccess:representative&&!active&&r.scorecard.phase!=='completed'&&!r.pending_transfer,
+   canEmergencyTakeover:representative&&!active&&r.scorecard.phase!=='completed'&&(isOwner||!!otherRep),
+   canLeave:representative&&!(isOwner&&!otherRep),
+   hasPendingRepInvite:!!r.representative_invite&&Date.parse(r.representative_invite.expiresAt)>Date.now(),
+   hasPendingViewerInvite:!!r.viewer_invite&&Date.parse(r.viewer_invite.expiresAt)>Date.now(),
+   pendingTransfer:representative?(r.pending_transfer??null):null,
+   handoverLog:representative?(r.handover_log??[]).slice(-20):[]}};
 }
 export function spectatorSnapshot(r:ViewerRow){
  // Do not expose account IDs, credentials, saved rosters or event identifiers to spectators.
@@ -143,5 +157,82 @@ export class Collaboration {
   const r=await this.row(id);requireMember(r,user);expectVersion(r,expectedVersion);requireCondition(r.scorecard.phase==='completed',409,'Match not completed');
   if(r.confirmations.includes(user))return snapshot(r,user);
   const next=await this.change(r,{...r,confirmations:[...r.confirmations,user]});return snapshot(next,user)
+ }
+ private logEntry(r:Row,action:HandoverAction,actorId:string,reason:string,targetId?:string,nextEpoch?:number):HandoverLogEntry[]{
+  const entry:HandoverLogEntry={id:randomBytes(8).toString('hex'),action,actorId,...(targetId?{targetId}:{}),reason:reason.trim()||action,at:now(),epoch:nextEpoch??r.scoring_epoch,version:r.version+1};
+  return [...(r.handover_log??[]),entry].slice(-50);
+ }
+ private otherMember(r:Row,user:string){return r.representative_a_id===user?r.representative_b_id:r.representative_a_id}
+ async revokeInvite(id:string,user:string,kind:'representative'|'viewer',expectedVersion:number,reason='Invitation revoked'){
+  const r=await this.row(id);requireMember(r,user);expectVersion(r,expectedVersion);
+  const patch=kind==='representative'?{representative_invite:null}:{viewer_invite:null};
+  const next=await this.change(r,{...r,...patch,handover_log:this.logEntry(r,'invite-revoked',user,`${kind}: ${reason}`)});
+  return snapshot(next,user);
+ }
+ async requestAccess(id:string,user:string,expectedVersion:number,epoch:number,reason='Requesting scoring control'){
+  const r=await this.row(id);requireMember(r,user);expectVersion(r,expectedVersion);expectEpoch(r,epoch);
+  requireCondition(r.scorecard.phase!=='completed',409,'Match already completed');
+  requireCondition(r.active_scorer_id!==user,409,'You already hold scoring access');
+  const req:TransferRequest={id:randomBytes(8).toString('hex'),fromUserId:user,toUserId:r.active_scorer_id,reason,at:now(),kind:'request'};
+  const next=await this.change(r,{...r,pending_transfer:req,handover_log:this.logEntry(r,'access-requested',user,reason,r.active_scorer_id)});
+  return snapshot(next,user);
+ }
+ async requestTransfer(id:string,user:string,expectedVersion:number,epoch:number,reason='Transferring scoring control'){
+  const r=await this.row(id);requireScorer(r,user);expectVersion(r,expectedVersion);expectEpoch(r,epoch);
+  const target=this.otherMember(r,user);
+  requireCondition(target,409,'No other representative is connected');
+  const req:TransferRequest={id:randomBytes(8).toString('hex'),fromUserId:user,toUserId:target,reason,at:now(),kind:'transfer'};
+  const next=await this.change(r,{...r,pending_transfer:req,handover_log:this.logEntry(r,'transfer-request',user,reason,target)});
+  return snapshot(next,user);
+ }
+ async respondTransfer(id:string,user:string,expectedVersion:number,epoch:number,accept:boolean,reason?:string){
+  const r=await this.row(id);requireMember(r,user);expectVersion(r,expectedVersion);expectEpoch(r,epoch);
+  const pending=r.pending_transfer;
+  requireCondition(pending,409,'No pending scoring handover request');
+  requireCondition(pending.toUserId===user,403,'Only the recipient can respond to this request');
+  if(!accept){
+   const next=await this.change(r,{...r,pending_transfer:null,handover_log:this.logEntry(r,'transfer-declined',user,reason??'Handover declined',pending.fromUserId)});
+   return snapshot(next,user);
+  }
+  const newScorer=pending.kind==='request'?pending.fromUserId:pending.toUserId;
+  const newEpoch=r.scoring_epoch+1;
+  const next=await this.change(r,{...r,previous_scorer_id:r.active_scorer_id,active_scorer_id:newScorer,scoring_epoch:newEpoch,pending_transfer:null,handover_log:this.logEntry(r,'transfer-accepted',user,reason??pending.reason,newScorer,newEpoch)});
+  return snapshot(next,user);
+ }
+ async emergencyTakeover(id:string,user:string,expectedVersion:number,epoch:number,reason:string,acknowledged:boolean){
+  requireCondition(acknowledged,400,'You must acknowledge possible unsynchronized deliveries before takeover');
+  const r=await this.row(id);requireMember(r,user);expectVersion(r,expectedVersion);expectEpoch(r,epoch);
+  requireCondition(r.scorecard.phase!=='completed',409,'Match already completed');
+  requireCondition(r.active_scorer_id!==user,409,'You already hold scoring access');
+  const isOwner=r.owner_id===user;
+  const other=this.otherMember(r,user);
+  requireCondition(isOwner||!!other,403,'Only the organizer or a connected representative can perform emergency takeover');
+  const oldScorer=r.active_scorer_id;
+  const newEpoch=r.scoring_epoch+1;
+  const next=await this.change(r,{...r,previous_scorer_id:oldScorer,active_scorer_id:user,scoring_epoch:newEpoch,pending_transfer:null,handover_log:this.logEntry(r,'emergency-takeover',user,reason,oldScorer,newEpoch)});
+  return snapshot(next,user);
+ }
+ async leaveMatch(id:string,user:string,expectedVersion:number,epoch:number,reason='Left match'){
+  const r=await this.row(id);requireMember(r,user);expectVersion(r,expectedVersion);expectEpoch(r,epoch);
+  const other=this.otherMember(r,user);
+  requireCondition(!(r.owner_id===user&&!other),409,'Organizer cannot leave while being the only representative');
+  const sideA=r.representative_a_id===user?null:r.representative_a_id;
+  const sideB=r.representative_b_id===user?null:r.representative_b_id;
+  const wasActive=r.active_scorer_id===user;
+  const nextActive=wasActive&&other?other:r.active_scorer_id;
+  const newEpoch=wasActive?r.scoring_epoch+1:r.scoring_epoch;
+  const next=await this.change(r,{...r,representative_a_id:sideA,representative_b_id:sideB,previous_scorer_id:wasActive?user:r.previous_scorer_id,active_scorer_id:nextActive,scoring_epoch:newEpoch,pending_transfer:null,handover_log:this.logEntry(r,'leave',user,reason,other??undefined,newEpoch)});
+  return {left:true,matchId:next.id,version:next.version,scoringEpoch:next.scoring_epoch};
+ }
+ async replaceRepresentative(id:string,user:string,side:Side,expectedVersion:number,epoch:number,reason='Representative replaced'){
+  const r=await this.row(id);requireMember(r,user);expectVersion(r,expectedVersion);expectEpoch(r,epoch);
+  requireCondition(r.owner_id===user,403,'Only the match organizer can replace a representative');
+  const removed=rep(r,side);
+  requireCondition(removed&&removed!==user,409,'Cannot replace yourself or an empty representative slot');
+  const wasActive=r.active_scorer_id===removed;
+  const newEpoch=wasActive?r.scoring_epoch+1:r.scoring_epoch;
+  const patch=side===0?{representative_a_id:null}:{representative_b_id:null};
+  const next=await this.change(r,{...r,...patch,active_scorer_id:wasActive?user:r.active_scorer_id,previous_scorer_id:wasActive?removed:r.previous_scorer_id,scoring_epoch:newEpoch,representative_invite:null,pending_transfer:null,handover_log:this.logEntry(r,'representative-replaced',user,reason,removed,newEpoch)});
+  return snapshot(next,user);
  }
 }
