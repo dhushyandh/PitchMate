@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Image, StyleSheet, Pressable, ScrollView, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { derive } from '../../../../shared/scoring-engine/index';
@@ -85,57 +86,78 @@ export default function Home() {
         </Card>
       )}
 
-      {/* Header (Profile shortcut at top right as before) */}
-      <View style={s.between}>
-        <BrandLockup />
-        <View style={s.row}>
-          {showOfflineBadge && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Retry connection"
-              onPress={() => void checkConnectivity()}
-              style={({ pressed }) => ({
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 5,
-                paddingHorizontal: 10,
-                paddingVertical: 6,
-                borderRadius: 14,
-                backgroundColor: isDark ? '#3F3019' : '#FBF0D9',
-                opacity: pressed ? 0.75 : 1,
-              })}
-            >
-              <Ionicons name="cloud-offline-outline" size={14} color={isDark ? '#F5C469' : '#B26A0E'} />
-              <Text style={{ fontSize: 11, fontWeight: '800', color: isDark ? '#F5C469' : '#B26A0E' }}>Offline · Retry</Text>
-            </Pressable>
-          )}
-          <IconButton label="Profile" icon="person-outline" onPress={() => router.push('/(tabs)/profile')} />
+      <View style={{ marginHorizontal: -14, marginTop: -14, paddingHorizontal: 14, paddingTop: 14, gap: 12 }}>
+        <View pointerEvents="none" accessible={false} style={[StyleSheet.absoluteFill, { bottom: -12 }]}>
+          <Image
+            source={require('../../../assets/cricket/home-stadium.jpg')}
+            accessible={false}
+            resizeMode="stretch"
+            style={{ width: '100%', height: '100%' }}
+          />
+          <LinearGradient
+            colors={isDark ? ['#181024FF', '#211432F5', '#21143255'] : ['#FCF6FACC', '#F3EBFF99', '#F3EBFF00']}
+            locations={[0, 0.49, 0.84]}
+            start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+            style={StyleSheet.absoluteFill}
+          />
+          <LinearGradient
+            colors={isDark ? ['#181024', '#18102400', '#18102400', '#201331'] : ['#F6EDFC', '#F6EDFC00', '#F6EDFC00', '#EEE3FA']}
+            locations={[0, 0.22, 0.63, 1]}
+            style={StyleSheet.absoluteFill}
+          />
         </View>
-      </View>
-
-      {/* Personalized Greeting */}
-      <View style={{ gap: 2 }}>
-        <Title>{data.name ? `Hey, ${data.name}!` : 'Ready to play?'}</Title>
-        <Text style={{ fontSize: 13, color: palette.sub, fontWeight: '600' }}>
-          {ongoing.length
-            ? `${ongoing.length} ${ongoing.length === 1 ? 'match' : 'matches'} waiting to resume`
-            : 'Every ball. Every story.'}
-        </Text>
-      </View>
-
-      {/* Primary Actions — strictly capability-driven (no disabled login spam for guests) */}
-      {canJoinShared ? (
-        <View style={s.row}>
-          <View style={{ flex: 1 }}>
-            <Action label="Start match" icon="add" onPress={() => router.push('/create-match')} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Action label="Join match" icon="qr-code-outline" secondary onPress={() => router.push('/join')} />
+        {/* Header (Profile shortcut at top right as before) */}
+        <View style={s.between}>
+          <BrandLockup />
+          <View style={s.row}>
+            {showOfflineBadge && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Retry connection"
+                onPress={() => void checkConnectivity()}
+                style={({ pressed }) => ({
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 5,
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  borderRadius: 14,
+                  backgroundColor: isDark ? '#3F3019' : '#FBF0D9',
+                  opacity: pressed ? 0.75 : 1,
+                })}
+              >
+                <Ionicons name="cloud-offline-outline" size={14} color={isDark ? '#F5C469' : '#B26A0E'} />
+                <Text style={{ fontSize: 11, fontWeight: '800', color: isDark ? '#F5C469' : '#B26A0E' }}>Offline · Retry</Text>
+              </Pressable>
+            )}
+            <IconButton label="Profile" icon="person-outline" onPress={() => router.push('/(tabs)/profile')} />
           </View>
         </View>
-      ) : (
-        <Action label="Start local match" icon="add" onPress={() => router.push('/create-match')} />
-      )}
+
+        {/* Personalized Greeting */}
+        <View style={{ gap: 2 }}>
+          <Title>{data.name ? `Hey, ${data.name}!` : 'Ready to play?'}</Title>
+          <Text style={{ fontSize: 13, color: palette.sub, fontWeight: '600' }}>
+            {ongoing.length
+              ? `${ongoing.length} ${ongoing.length === 1 ? 'match' : 'matches'} waiting to resume`
+              : 'Every ball. Every story.'}
+          </Text>
+        </View>
+
+        {/* Primary Actions — strictly capability-driven (no disabled login spam for guests) */}
+        {canJoinShared ? (
+          <View style={s.row}>
+            <View style={{ flex: 1 }}>
+              <Action label="Start match" icon="add" onPress={() => router.push('/create-match')} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Action label="Join match" icon="qr-code-outline" secondary onPress={() => router.push('/join')} />
+            </View>
+          </View>
+        ) : (
+          <Action label="Start local match" icon="add" onPress={() => router.push('/create-match')} />
+        )}
+      </View>
 
       {/* Tournaments button — prominent create/view entry right under primary actions */}
       <Pressable
