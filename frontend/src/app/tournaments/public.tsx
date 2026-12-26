@@ -215,6 +215,86 @@ function DetailBody({ id, token }: { id: string; token: string }) {
               {d.completed} of {d.total} fixtures completed
             </Body>
           </Card>}
+          <Card style={{ gap: 12, padding: 14 }}>
+            <View style={s.between}>
+              <Heading>Tournament setup</Heading>
+              <Text style={{ fontSize: 11, fontWeight: '700', color: palette.accent }}>Details</Text>
+            </View>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {([
+                ['trophy-outline', 'Format', formatLabel(d.format)],
+                ['timer-outline', 'Overs', `${d.overs} per innings`],
+                ['people-outline', 'Squad size', `11–${d.registration?.squadSize ?? 15} players`],
+                ['shield-checkmark-outline', 'Teams', `${d.squadCount} teams`],
+              ] as const).map(([icon, label, value]) => (
+                <View
+                  key={label}
+                  style={{
+                    width: '48%',
+                    flexGrow: 1,
+                    backgroundColor: palette.chipBg,
+                    borderRadius: 14,
+                    padding: 10,
+                    gap: 3,
+                  }}
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                    <Ionicons name={icon} size={14} color={palette.accent} />
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: palette.sub }}>{label}</Text>
+                  </View>
+                  <Text style={{ fontSize: 13.5, fontWeight: '800', color: palette.ink }} numberOfLines={1}>
+                    {value}
+                  </Text>
+                </View>
+              ))}
+            </View>
+            <View style={{ gap: 8, borderTopWidth: 1, borderTopColor: palette.divider, paddingTop: 10 }}>
+              {!!d.registration?.regStartDate && (
+                <View style={{ gap: 2 }}>
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: palette.sub }}>Registration opens</Text>
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: palette.ink }}>{d.registration.regStartDate}</Text>
+                </View>
+              )}
+              {!!d.registration?.registrationDeadline && (
+                <View style={{ gap: 2 }}>
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: palette.sub }}>Registration closes</Text>
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: palette.ink }}>
+                    {new Date(d.registration.registrationDeadline).toLocaleDateString()}
+                  </Text>
+                </View>
+              )}
+              {!!d.registration?.timeZone && (
+                <View style={{ gap: 2 }}>
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: palette.sub }}>Time zone</Text>
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: palette.ink }}>{d.registration.timeZone}</Text>
+                </View>
+              )}
+              {!!d.registration?.eligibility && (
+                <View style={{ gap: 2 }}>
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: palette.sub }}>Eligibility</Text>
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: palette.ink }}>{d.registration.eligibility}</Text>
+                </View>
+              )}
+              {!!d.registration?.instructions && (
+                <View style={{ gap: 2 }}>
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: palette.sub }}>Instructions</Text>
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: palette.ink }}>{d.registration.instructions}</Text>
+                </View>
+              )}
+              <View style={{ gap: 2 }}>
+                <Text style={{ fontSize: 11, fontWeight: '700', color: palette.sub }}>Points system</Text>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: palette.ink }}>
+                  Win 2 · Tie / NR 1 · Loss 0 · Ranked by NRR
+                </Text>
+              </View>
+              <View style={{ gap: 2 }}>
+                <Text style={{ fontSize: 11, fontWeight: '700', color: palette.sub }}>Visibility</Text>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: palette.ink }}>
+                  Public (discoverable by signed-in users)
+                </Text>
+              </View>
+            </View>
+          </Card>
         </View>
       )}
 
