@@ -16,7 +16,35 @@ const labelBase={fontSize:14,fontWeight:'700' as const};
 
 export function MatchTabs({tabs,selected,onChange}:{tabs:MatchTab[];selected:MatchTab;onChange:(tab:MatchTab)=>void}){
  const {palette}=useTheme();
- return <View style={{flexDirection:'row',backgroundColor:palette.card,borderColor:palette.cardBorder,borderWidth:1,padding:4,borderRadius:24,gap:4}}>{tabs.map(t=><Pressable key={t} accessibilityRole="button" accessibilityState={{selected:selected===t}} onPress={()=>onChange(t)} style={{flex:1,borderRadius:21,backgroundColor:selected===t?palette.accent:'transparent',alignItems:'center',justifyContent:'center',minHeight:39,paddingHorizontal:4}}><Text style={{fontSize:13,fontWeight:'700',color:selected===t?'white':palette.ink}}>{t}</Text></Pressable>)}</View>;
+ const scrollable=tabs.length>3;
+ const content=tabs.map(t=>(
+  <Pressable
+   key={t}
+   accessibilityRole="button"
+   accessibilityState={{selected:selected===t}}
+   onPress={()=>onChange(t)}
+   style={{
+    ...(scrollable?{paddingHorizontal:14}:{flex:1,paddingHorizontal:6}),
+    borderRadius:21,
+    backgroundColor:selected===t?palette.accent:'transparent',
+    alignItems:'center',
+    justifyContent:'center',
+    minHeight:39,
+   }}
+  >
+   <Text numberOfLines={1} style={{fontSize:13,fontWeight:'700',color:selected===t?'white':palette.ink}}>{t}</Text>
+  </Pressable>
+ ));
+ if(scrollable){
+  return (
+   <View style={{backgroundColor:palette.card,borderColor:palette.cardBorder,borderWidth:1,borderRadius:24,overflow:'hidden'}}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{padding:4,gap:6,flexGrow:1}}>
+     {content}
+    </ScrollView>
+   </View>
+  );
+ }
+ return <View style={{flexDirection:'row',backgroundColor:palette.card,borderColor:palette.cardBorder,borderWidth:1,padding:4,borderRadius:24,gap:4}}>{content}</View>;
 }
 
 export function InningsPicker({state,config,selected,onChange}:{state:ScoreState;config:MatchConfig;selected:number;onChange:(index:number)=>void}){
