@@ -268,7 +268,7 @@ export default function TournamentSchedule() {
           </View>
         </View>
         <Action
-          label="Schedule match by team dropdown"
+          label="Select a game manually"
           icon="swap-horizontal-outline"
           secondary
           onPress={() => router.push({ pathname: '/tournaments/manual-fixture', params: { id: tournament.id } })}

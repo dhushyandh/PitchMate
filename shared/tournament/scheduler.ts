@@ -17,7 +17,7 @@ export interface VenueConfig {
 
 export interface ScheduleRequest {
   fixtures: Pick<FixtureView, 'key' | 'round' | 'teams' | 'status'>[];
-  reserved?: { round: number; date: string; time: string; ground: string; teamIds: string[] }[];
+  reserved?: { durationMinutes?:number; round: number; date: string; time: string; ground: string; teamIds: string[] }[];
   venues: VenueConfig[];
   startDate: string; // YYYY-MM-DD
   matchDurationMinutes: number;
@@ -139,7 +139,7 @@ export function autoScheduleFixtures(req: ScheduleRequest): ScheduleResult {
   for (const r of req.reserved ?? []) {
     const start = hhmmToMinutes(r.time);
     if (start === null) continue;
-    const slot = { date: r.date, start, end: start + req.matchDurationMinutes };
+    const slot = { date: r.date, start, end: start + (r.durationMinutes??req.matchDurationMinutes) };
     lastEnd(r.round, day(r.date) + slot.end);
     const venue = req.venues.find((v) => v.name.trim().toLowerCase() === r.ground.trim().toLowerCase());
     if (venue) venueIntervals.set(venue.id, [...(venueIntervals.get(venue.id) ?? []), slot]);
@@ -315,6 +315,7 @@ export function planSchedule(t: Tournament, matches: Games, options: PlanOptions
     if (f.status === 'bye' || f.status === 'no-result') return false;
     if (f.edit.date && f.edit.time) {
       reserved.push({
+        durationMinutes:f.edit.durationMinutes,
         date: f.edit.date,
         time: f.edit.time,
         ground: f.edit.ground || t.ground,
@@ -352,6 +353,7 @@ export function applyPlan(
   for (const slot of current.assignments)
     edits[slot.fixtureKey] = {
       ...edits[slot.fixtureKey],
+      durationMinutes:options.matchDurationMinutes,
       date: slot.date,
       time: slot.time,
       ground: slot.venueName,

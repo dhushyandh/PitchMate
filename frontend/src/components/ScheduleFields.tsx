@@ -115,7 +115,7 @@ export function DateField({
           placeholderTextColor={palette.placeholder}
           keyboardType="number-pad"
           maxLength={10}
-          style={{flex:1,color:palette.ink,fontSize:15,paddingVertical:11}}
+          style={{flex:1,minWidth:0,width:0,color:palette.ink,fontSize:15,paddingVertical:11}}
         />
         {value.length>0&&(
           <Pressable
@@ -379,7 +379,7 @@ export function TimeField({
           placeholderTextColor={palette.placeholder}
           keyboardType="number-pad"
           maxLength={5}
-          style={{flex:1,color:palette.ink,fontSize:15,paddingVertical:11}}
+          style={{flex:1,minWidth:0,width:0,color:palette.ink,fontSize:15,paddingVertical:11}}
         />
         <View style={{flexDirection:'row',backgroundColor:palette.chipBg,borderRadius:10,padding:2,borderWidth:1,borderColor:palette.cardBorder}}>
           {(['AM','PM'] as const).map(p=>(

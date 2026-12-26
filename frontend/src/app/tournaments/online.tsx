@@ -178,7 +178,7 @@ function Detail({ id, token }: { id: string; token: string }) {
             onPress={() => router.push({ pathname: '/tournaments/manage', params: { id } })}
           />
         )}
-        <TournamentAction label="Posters" icon="image-outline" onPress={posters} />
+        {d.role==='owner'&&<TournamentAction label="Posters" icon="image-outline" onPress={posters} />}
         <TournamentAction
           label="Watch live"
           primary
@@ -272,7 +272,7 @@ function Detail({ id, token }: { id: string; token: string }) {
             </Card>
           )}
           {d.role === 'owner' && (
-            <Action label="Open Management Hub" icon="grid-outline" onPress={() => setTab('More')} />
+            <Action label="Organizer dashboard" icon="grid-outline" onPress={() => router.push({pathname:'/tournaments/manage',params:{id}})} />
           )}
         </ScrollView>
       ) : tab === 'Teams' ? (
@@ -311,7 +311,7 @@ function Detail({ id, token }: { id: string; token: string }) {
                 <Action secondary icon="trophy-outline" label="Awards & honors" onPress={() => router.push({ pathname: '/tournaments/awards', params: { id } })} />
               </>
             )}
-            <Action secondary icon="image-outline" label="Shareable posters" onPress={posters} />
+            {d.role==='owner'&&<Action secondary icon="image-outline" label="Shareable posters" onPress={posters} />}
             <Action secondary icon="radio-outline" label="Watch live matches" onPress={() => router.push({ pathname: '/live-matches', params: { tournamentId: id, name: t.name } })} />
           </Card>
         </ScrollView>

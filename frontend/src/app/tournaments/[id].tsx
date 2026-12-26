@@ -6,7 +6,6 @@ import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {
   FixtureFilters,
-  TournamentAction,
   TournamentBanner,
   TournamentTabs,
 } from '../../components/TournamentLayout';
@@ -38,9 +37,6 @@ import {
 import { useTheme } from '../../lib/theme';
 import { Standings, LeaderCard } from '../../components/TournamentStats';
 import { PlayoffPath } from '../../components/PlayoffPath';
-import { useCloud, api } from '../../lib/cloud';
-import { useShareStudio } from '../../lib/share-studio';
-import type { LiveTournamentDetail } from '../../../../shared/live-tournament/types';
 import { useFeedback } from '../../components/Feedback';
 type Tab = 'Fixtures' | 'Table' | 'Leaders' | 'Squads';
 const statusText: Record<FixtureView['status'], string> = {
@@ -59,7 +55,7 @@ function fixtureName(f: FixtureView, n: 0 | 1) {
   const slot = n === 0 ? f.a : f.b;
   return slotLabel(slot);
 }
-function FixtureCard({ t, f }: { t: Tournament; f: FixtureView }) {
+function FixtureCard({ t, f, viewer }: { viewer:boolean; t: Tournament; f: FixtureView }) {
   const { palette, isDark } = useTheme();
   const meta = { color: palette.sub, fontSize: 12, fontWeight: '600' as const };
   const active = f.status === 'live',
@@ -91,14 +87,14 @@ function FixtureCard({ t, f }: { t: Tournament; f: FixtureView }) {
         <Text style={[meta, { flex: 1, textAlign: 'right' }]}>
           {f.edit.date ? f.edit.date + (f.edit.time ? ' · ' + f.edit.time : '') : 'Schedule pending'}
         </Text>
-        <Pressable
+        {!viewer&&<Pressable
           accessibilityRole="button"
           accessibilityLabel={'Manage fixture ' + fixtureName(f, 0) + ' vs ' + fixtureName(f, 1)}
           onPress={open}
           style={{ width: 38, minHeight: 40, alignItems: 'center', justifyContent: 'center' }}
         >
           <Ionicons name="ellipsis-horizontal" color={palette.sub} size={21} />
-        </Pressable>
+        </Pressable>}
       </View>
       {([0, 1] as const).map((n) => {
         const team = f.teams[n],
@@ -157,7 +153,7 @@ function FixtureCard({ t, f }: { t: Tournament; f: FixtureView }) {
           <Ionicons name="location-outline" size={13} color={palette.sub} /> {f.edit.ground || t.ground}
         </Text>
       )}
-      {f.status !== 'bye' && f.status !== 'waiting' && (
+      {!viewer && f.status !== 'bye' && f.status !== 'waiting' && (
         <View
           style={{
             flexDirection: 'row',
@@ -227,16 +223,13 @@ export default function TournamentScreen() {
   return <TournamentDetail key={t.id} t={t} view={view} />;
 }
 function TournamentDetail({ t, view }: { t: Tournament; view: TournamentView }) {
+  const {mode}=useLocalSearchParams<{mode?:string}>();
+  const viewer=mode==='viewer';
   const pull = usePull();
   const { palette, isDark } = useTheme();
   const meta = { color: palette.sub, fontSize: 12, fontWeight: '600' as const };
   const { data, commit } = useData();
   const { notify } = useFeedback();
-  const { session, loading: cloudLoading } = useCloud();
-  const studio = useShareStudio();
-  const [publishConfirm, setPublishConfirm] = useState(false),
-    [publishing, setPublishing] = useState(false);
-  const publishLock = useRef(false);
   const [tab, setTab] = useState<Tab>('Fixtures'),
     [filter, setFilter] = useState<'All' | 'Upcoming' | 'Live' | 'Results' | 'Playoffs'>('All'),
     [leaderMode, setLeaderMode] = useState<'Runs' | 'Wickets'>('Runs'),
@@ -312,98 +305,9 @@ function TournamentDetail({ t, view }: { t: Tournament; view: TournamentView }) 
       'Roster updated for future fixtures'
     );
   }
-  async function publish() {
-    if (!session || publishLock.current) return;
-    publishLock.current = true;
-    setPublishing(true);
-    try {
-      const result = await api<LiveTournamentDetail>('/live-tournaments', {
-        method: 'POST',
-        token: session.access_token,
-        body: {
-          listed: true,
-          tournament: t,
-          matches: data.matches.filter((m) => view.fixtures.some((f) => f.matchId === m.config.id)),
-        },
-      });
-      setPublishConfirm(false);
-      router.push({ pathname: '/tournaments/online', params: { id: result.id } });
-      notify({
-        title: 'Live tournament opened',
-        detail: 'Use the online copy for live scoring.',
-        tone: 'success',
-      });
-    } catch (e) {
-      notify({ title: 'Could not publish tournament', detail: String(e), tone: 'error' });
-    } finally {
-      publishLock.current = false;
-      setPublishing(false);
-    }
-  }
-  const openPosters = () =>
-    studio.openTournament({
-      name: t.name,
-      format: t.format,
-      completed: view.completed,
-      total: view.total,
-      finished: view.finished,
-      champion: view.champion,
-      table: view.table,
-      leaders: view.leaders,
-      origin: 'offline',
-    });
   const header = (
     <View style={{ gap: 10 }}>
-      <TournamentBanner event={t} summary={view} role="On device" />
-      <View style={{ flexDirection: 'row', gap: 7 }}>
-        {!t.archived && (
-          <TournamentAction
-            stacked
-            label="Manage"
-            icon="options-outline"
-            onPress={() => router.push({ pathname: '/tournaments/manage', params: { id: t.id, local: '1' } })}
-          />
-        )}
-        {!t.archived && (
-          <TournamentAction
-            stacked
-            label="Schedule"
-            icon="calendar-outline"
-            onPress={() => router.push({ pathname: '/tournaments/schedule', params: { id: t.id } })}
-          />
-        )}
-        <TournamentAction
-          stacked
-          label="Awards"
-          icon="trophy-outline"
-          onPress={() => router.push({ pathname: '/tournaments/awards', params: { id: t.id } })}
-        />
-        <TournamentAction stacked label="Posters" icon="image-outline" onPress={openPosters} />
-        <TournamentAction
-          stacked
-          label="Go live"
-          icon="radio-outline"
-          primary
-          disabled={!!t.archived || t.phase === 'cancelled' || publishing || cloudLoading}
-          onPress={() => (session ? setPublishConfirm((v) => !v) : router.push('/(tabs)/profile'))}
-        />
-      </View>
-      {publishConfirm && (
-        <Card>
-          <Heading>Publish an online copy?</Heading>
-          <Body>
-            Team and recorded player names, scores and standings will be listed publicly in Discover and visible by
-            link. Keep scoring in the online copy; the local version stays unchanged. You can hide the public link
-            later.
-          </Body>
-          <Action
-            label={publishing ? 'Publishing…' : 'Publish or open live copy'}
-            disabled={publishing}
-            onPress={() => void publish()}
-          />
-          <Action label="Cancel" secondary onPress={() => setPublishConfirm(false)} />
-        </Card>
-      )}
+      <TournamentBanner event={t} summary={view} role={viewer?'Viewer':'On device'} />
       <TournamentTabs items={tabs} selected={tab} select={setTab} bracket={t.format === 'knockout'} />
     </View>
   );
@@ -411,13 +315,12 @@ function TournamentDetail({ t, view }: { t: Tournament; view: TournamentView }) 
     <Screen scroll={false}>
       <Back
         title="Tournament"
-        right={
-          <IconButton
-            label="Tournament settings"
-            icon="settings-outline"
-            onPress={() => router.push({ pathname: '/tournaments/create', params: { id: t.id } })}
-          />
-        }
+        right={!viewer&&<Pressable accessibilityRole="button" accessibilityLabel="Organizer dashboard"
+          onPress={()=>router.push({pathname:'/tournaments/manage',params:{id:t.id,local:'1'}})}
+          style={{flexDirection:'row',gap:5,alignItems:'center',borderRadius:22,backgroundColor:palette.circleBg,paddingHorizontal:12,minHeight:44}}>
+          <Ionicons name="grid-outline" size={16} color={palette.accent}/>
+          <Text style={{color:palette.accent,fontWeight:'700'}}>Manage</Text>
+        </Pressable>}
       />
 
       {tab === 'Fixtures' ? (
@@ -467,7 +370,7 @@ function TournamentDetail({ t, view }: { t: Tournament; view: TournamentView }) 
                   {item.roundLabel}
                 </Text>
               )}
-              <FixtureCard t={t} f={item} />
+              <FixtureCard viewer={viewer} t={t} f={item} />
             </View>
           )}
           ListEmptyComponent={<Empty title="No fixtures in this view" detail="Choose another filter." />}
@@ -557,7 +460,7 @@ function TournamentDetail({ t, view }: { t: Tournament; view: TournamentView }) 
                     <Heading>{team.name}</Heading>
                     <Body muted>{team.players.length} players</Body>
                   </View>
-                  {saved && (
+                  {!viewer && saved && (
                     <IconButton
                       label={'Edit squad ' + team.name}
                       icon="create-outline"
@@ -572,7 +475,7 @@ function TournamentDetail({ t, view }: { t: Tournament; view: TournamentView }) 
                 ) : (
                   <Body muted>Players can also be entered at match start.</Body>
                 )}
-                {saved && (
+                {!viewer && saved && (
                   <Action
                     label="Refresh roster for future fixtures"
                     secondary
@@ -583,7 +486,7 @@ function TournamentDetail({ t, view }: { t: Tournament; view: TournamentView }) 
               </Card>
             );
           })}
-          <Card>
+          {!viewer&&<Card>
             <Heading>Manage tournament</Heading>
             {archiveConfirm ? (
               <>
@@ -612,7 +515,7 @@ function TournamentDetail({ t, view }: { t: Tournament; view: TournamentView }) 
                 onPress={() => setArchiveConfirm(true)}
               />
             )}
-          </Card>
+          </Card>}
         </ScrollView>
       )}
     </Screen>

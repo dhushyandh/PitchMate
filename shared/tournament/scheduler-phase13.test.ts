@@ -82,3 +82,12 @@ test('autoScheduleFixtures handles empty venues and invalid durations gracefully
   assert.equal(badDuration.assignments.length, 0);
   assert.equal(badDuration.conflicts[0].code, 'UNSCHEDULABLE');
 });
+
+test('a manually booked three-hour game reserves its ground until noon',()=>{
+  const plan=autoScheduleFixtures({
+    fixtures:[semiFixtures[0]],venues:[venues[0]],startDate:'2027-01-10',
+    matchDurationMinutes:60,bufferMinutes:0,minTeamRestMinutes:60,maxMatchesPerTeamPerDay:1,
+    reserved:[{round:1,date:'2027-01-10',time:'09:00',durationMinutes:180,ground:'Ground A',teamIds:['t6','t7']}]
+  });
+  assert.equal(plan.assignments[0].time,'12:00');
+});

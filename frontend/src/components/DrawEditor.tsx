@@ -4,10 +4,10 @@ import {generateFixtures,type Tournament} from '../../../shared/tournament/index
 import {useTheme} from '../lib/theme';
 import {Action,Body,Chip,Field,Heading} from './ui';
 
-export function DrawEditor({cup,review}:{cup:Tournament;review:(order:string[])=>void}){
+export function DrawEditor({cup,review,initiallyOpen=false}:{initiallyOpen?:boolean;cup:Tournament;review:(order:string[])=>void}){
   const {palette}=useTheme();
   const [draft,setDraft]=useState(cup.teams);
-  const [open,setOpen]=useState(false);
+  const [open,setOpen]=useState(initiallyOpen);
   const [slot,setSlot]=useState('');
   const [search,setSearch]=useState('');
   const [page,setPage]=useState(0);

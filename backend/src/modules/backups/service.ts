@@ -14,7 +14,7 @@ const eventSchema=z.object({id:idSchema,at:z.string().max(40)}).passthrough().su
  const {id,at,...command}=e;void id;void at;
  if(!localCommand.safeParse(command).success)ctx.addIssue({code:'custom',message:'Invalid local event'});
 }).transform(e=>e as Event);
-const fixtureEdit=z.object({locked:z.literal(true).optional(),date:z.string().max(10).optional(),time:z.string().max(5).optional(),ground:z.string().max(150).optional(),noResult:z.literal(true).optional(),tieWinnerId:idSchema.optional()}).strict();
+const fixtureEdit=z.object({durationMinutes:z.number().int().min(30).max(600).optional(),locked:z.literal(true).optional(),date:z.string().max(10).optional(),time:z.string().max(5).optional(),ground:z.string().max(150).optional(),noResult:z.literal(true).optional(),tieWinnerId:idSchema.optional()}).strict();
 export const tournamentSchema=z.object({
  registrationDeadline:z.iso.datetime().optional(),groupCount:z.number().int().min(2).max(16).optional(),phase:z.enum(['scheduled','live','paused','cancelled']).optional(),
  disciplinePolicies:z.record(idSchema,z.enum(["preserve-and-walkover","exclude-from-standings"])).optional(),

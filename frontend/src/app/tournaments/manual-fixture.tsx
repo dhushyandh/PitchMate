@@ -1,11 +1,14 @@
+import {Matchup} from '../../components/OrganizerDashboard';
+import {GamePicker} from '../../components/GamePicker';
+import type {FixtureView} from '../../../../shared/tournament/index';
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { tournamentView, updateFixture, validSchedule } from '../../../../shared/tournament/index';
-import { hhmmToMinutes, intervalsOverlap } from '../../../../shared/tournament/scheduler';
+import { minutesToHHMM, hhmmToMinutes, intervalsOverlap } from '../../../../shared/tournament/scheduler';
 import { DateField, TimeField } from '../../components/ScheduleFields';
-import { Action, Back, Badge, Body, Card, Chip, Empty, Field, Heading, Loading, Screen, s } from '../../components/ui';
+import { Action, Back, Body, Card, Chip, Empty, Field, Heading, Loading, Screen, s } from '../../components/ui';
 import { useFeedback } from '../../components/Feedback';
 import { useData } from '../../lib/data';
 import { useTheme } from '../../lib/theme';
@@ -14,8 +17,12 @@ const DEFAULT_MATCH_MINUTES = 120;
 const MIN_REST_MINUTES = 60;
 const DURATION_OPTIONS = [60, 90, 120, 150, 180] as const;
 
-export default function ManualFixtureScreen() {
-  const { id } = useLocalSearchParams<{ id?: string }>();
+export default function ManualFixtureScreen(){
+  const {ready}=useData();
+  return ready?<ManualForm/>:<Loading/>;
+}
+function ManualForm() {
+  const {id,fixture}=useLocalSearchParams<{id?:string;fixture?:string}>();
   const { data, ready, commit } = useData();
   const { notify } = useFeedback();
   const { palette, isDark } = useTheme();
@@ -26,35 +33,33 @@ export default function ManualFixtureScreen() {
     [tournament, data.matches]
   );
 
-  const [teamAId, setTeamAId] = useState('');
-  const [teamBId, setTeamBId] = useState('');
-  const [searchA, setSearchA] = useState('');
-  const [searchB, setSearchB] = useState('');
-  const [openPicker, setOpenPicker] = useState<'a' | 'b' | null>(null);
-  const [date, setDate] = useState('');
-  const [time, setTime] = useState('');
-  const [durationMinutes, setDurationMinutes] = useState<number>(DEFAULT_MATCH_MINUTES);
-  const [ground, setGround] = useState(tournament?.ground ?? '');
-  const [locked, setLocked] = useState(true);
-  const [saving, setSaving] = useState(false);
-
-  const [selectedLeg, setSelectedLeg] = useState('');
-  const legs = useMemo(() => {
-    if (!view || !teamAId || !teamBId || teamAId === teamBId) return [];
-    return (
-      view.fixtures.filter(
-        (f) =>
-          f.teams[0] &&
-          f.teams[1] &&
-          ((f.teams[0].id === teamAId && f.teams[1].id === teamBId) ||
-            (f.teams[0].id === teamBId && f.teams[1].id === teamAId))
-      )
-    );
-  }, [view, teamAId, teamBId]);
-
-  const matchedFixture = legs.find(f => f.key === selectedLeg) ?? legs[0];
+  const games=useMemo(()=>view?.fixtures.filter(f=>f.status==='ready'&&!f.match&&f.teams.every(x=>x&&!tournament?.excluded?.includes(x.id)))??[],[view,tournament]);
+  const initial=games.find(f=>f.key===fixture)??(games.length===1?games[0]:undefined);
+  const [selection,setSelection]=useState<FixtureView|undefined>(initial);
+  const matchedFixture=games.find(f=>f.key===selection?.key)??(!selection&&games.length===1?games[0]:undefined);
+  const [date,setDate]=useState(initial?.edit.date??'');
+  const [time,setTime]=useState(initial?.edit.time??'');
+  const [durationMinutes,setDurationMinutes]=useState(initial?.edit.durationMinutes??DEFAULT_MATCH_MINUTES);
+  const [ground,setGround]=useState(initial?.edit.ground??tournament?.ground??'');
+  const [locked,setLocked]=useState(true);
+  const [saving,setSaving]=useState(false);
+  const teamAId=matchedFixture?.teams[0]?.id,teamBId=matchedFixture?.teams[1]?.id;
+  function selectGame(game:FixtureView){
+    setSelection(game);
+    setDate(game.edit.date??date);
+    setTime(game.edit.time??'');
+    setGround(game.edit.ground??ground??'');
+    setDurationMinutes(game.edit.durationMinutes??durationMinutes);
+  }
+  const others=games.filter(f=>f.key!==matchedFixture?.key&&!f.edit.locked&&(!f.edit.date||!f.edit.time));
+  const day=(offset:number)=>{
+    const d=new Date();d.setDate(d.getDate()+offset);
+    return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+  };
   const conflictMessage = useMemo(() => {
     if (!tournament || !view || !matchedFixture) return null;
+    if (tournament.archived || tournament.phase==='cancelled'||tournament.phase==='registration')return 'Scheduling is unavailable in this phase.';
+    if(selection&&(JSON.stringify(selection.edit)!==JSON.stringify(matchedFixture.edit)||selection.teams.some((t,i)=>t?.id!==matchedFixture.teams[i]?.id)))return 'Fixture changed. Reopen this game to refresh.';
     if (matchedFixture.status === 'completed' || matchedFixture.status === 'no-result') {
       return 'This fixture already has a finalized result.';
     }
@@ -64,6 +69,8 @@ export default function ManualFixtureScreen() {
     const start = hhmmToMinutes(time.trim());
     if (start === null) return 'Enter a valid start time.';
     const end = start + durationMinutes;
+    if(end>1440)return 'Choose an earlier time so play ends by midnight.';
+    if(!ground.trim())return 'Enter a ground.';
     const g = (ground.trim() || tournament.ground).toLowerCase();
 
     for (const other of view.fixtures) {
@@ -71,7 +78,7 @@ export default function ManualFixtureScreen() {
       if (!other.edit.date || !other.edit.time) continue;
       const os = hhmmToMinutes(other.edit.time);
       if (os === null) continue;
-      const oe = os + DEFAULT_MATCH_MINUTES;
+      const oe = os + (other.edit.durationMinutes??DEFAULT_MATCH_MINUTES);
 
       // Block scheduling Final before a Semifinal finishes + rest window.
       if (
@@ -102,7 +109,7 @@ export default function ManualFixtureScreen() {
       }
     }
     return null;
-  }, [tournament, view, matchedFixture, date, time, durationMinutes, ground, teamAId, teamBId]);
+  }, [tournament, view, matchedFixture, selection, date, time, durationMinutes, ground, teamAId, teamBId]);
 
   const groundChoices = useMemo(() => {
     if (!tournament || !view) return [];
@@ -122,16 +129,6 @@ export default function ManualFixtureScreen() {
     );
   }
 
-  const excluded = new Set(tournament.excluded ?? []);
-  const eligibleTeams = tournament.teams.filter((t) => !excluded.has(t.id));
-
-  const teamA = tournament.teams.find((t) => t.id === teamAId);
-  const teamB = tournament.teams.find((t) => t.id === teamBId);
-  const filterTeams = (q: string, otherId: string) =>
-    eligibleTeams.filter(
-      (t) => t.id !== otherId && t.name.toLowerCase().includes(q.trim().toLowerCase())
-    );
-
   async function saveFixture(addAnother = false) {
     if (!matchedFixture || conflictMessage || saving) return;
     setSaving(true);
@@ -142,6 +139,7 @@ export default function ManualFixtureScreen() {
         if (JSON.stringify(cur) !== JSON.stringify(tournament) || JSON.stringify(state.matches.filter(m => m.config.id === matchedFixture.matchId)) !== JSON.stringify(matchedFixture.match ? [matchedFixture.match] : []))
           throw new Error('Fixture changed. Refresh and select the teams again.');
         const next = updateFixture(cur, state.matches, matchedFixture.key, {
+          durationMinutes,
           locked: locked ? true : undefined,
           date: date.trim() || undefined,
           time: time.trim() || undefined,
@@ -157,10 +155,7 @@ export default function ManualFixtureScreen() {
         tone: 'success',
       });
       if (addAnother) {
-        setTeamAId('');
-        setTeamBId('');
-        setTime('');
-        setOpenPicker(null);
+        if(others[0])selectGame(others[0]);
       } else {
         router.back();
       }
@@ -173,173 +168,31 @@ export default function ManualFixtureScreen() {
 
   return (
     <Screen compact>
-      <Back title="Manual fixture schedule" />
-
-      <Card style={{ gap: 10 }}>
-        <Heading>Pick matchup</Heading>
-        <Body muted>Select two eligible approved teams to schedule or reschedule their fixture.</Body>
-
-        {/* Team A dropdown */}
-        <View style={{ gap: 6 }}>
-          <Text style={{ fontSize: 12.5, fontWeight: '700', color: palette.sub }}>Team A</Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => setOpenPicker(openPicker === 'a' ? null : 'a')}
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              paddingHorizontal: 14,
-              minHeight: 48,
-              borderRadius: 15,
-              borderWidth: 1,
-              borderColor: openPicker === 'a' ? palette.accent : palette.fieldBorder,
-              backgroundColor: palette.fieldBg,
-            }}
-          >
-            <View style={s.row}>
-              {teamA && <Badge team={teamA} size={28} />}
-              <Text style={{ fontSize: 14.5, fontWeight: '700', color: teamA ? palette.ink : palette.placeholder }}>
-                {teamA ? teamA.name : 'Select Team A'}
-              </Text>
-            </View>
-            <Ionicons name={openPicker === 'a' ? 'chevron-up' : 'chevron-down'} size={18} color={palette.sub} />
-          </Pressable>
-          {openPicker === 'a' && (
-            <Card style={{ gap: 6, padding: 10 }}>
-              <TextInput
-                value={searchA}
-                onChangeText={setSearchA}
-                placeholder="Search Team A…"
-                placeholderTextColor={palette.placeholder}
-                style={{
-                  borderWidth: 1,
-                  borderColor: palette.fieldBorder,
-                  borderRadius: 12,
-                  paddingHorizontal: 10,
-                  paddingVertical: 8,
-                  color: palette.ink,
-                }}
-              />
-              {filterTeams(searchA, teamBId).map((t) => (
-                <Pressable
-                  key={t.id}
-                  onPress={() => {
-                    setTeamAId(t.id);
-                    setOpenPicker(null);
-                    setSearchA('');
-                  }}
-                  style={{ ...s.row, paddingVertical: 6 }}
-                >
-                  <Badge team={t} size={26} />
-                  <Text style={{ fontSize: 14, fontWeight: '700', color: palette.ink }}>{t.name}</Text>
-                </Pressable>
-              ))}
-            </Card>
-          )}
-        </View>
-
-        {/* Team B dropdown */}
-        <View style={{ gap: 6 }}>
-          <Text style={{ fontSize: 12.5, fontWeight: '700', color: palette.sub }}>Team B</Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => setOpenPicker(openPicker === 'b' ? null : 'b')}
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              paddingHorizontal: 14,
-              minHeight: 48,
-              borderRadius: 15,
-              borderWidth: 1,
-              borderColor: openPicker === 'b' ? palette.accent : palette.fieldBorder,
-              backgroundColor: palette.fieldBg,
-            }}
-          >
-            <View style={s.row}>
-              {teamB && <Badge team={teamB} size={28} />}
-              <Text style={{ fontSize: 14.5, fontWeight: '700', color: teamB ? palette.ink : palette.placeholder }}>
-                {teamB ? teamB.name : 'Select Team B'}
-              </Text>
-            </View>
-            <Ionicons name={openPicker === 'b' ? 'chevron-up' : 'chevron-down'} size={18} color={palette.sub} />
-          </Pressable>
-          {openPicker === 'b' && (
-            <Card style={{ gap: 6, padding: 10 }}>
-              <TextInput
-                value={searchB}
-                onChangeText={setSearchB}
-                placeholder="Search Team B…"
-                placeholderTextColor={palette.placeholder}
-                style={{
-                  borderWidth: 1,
-                  borderColor: palette.fieldBorder,
-                  borderRadius: 12,
-                  paddingHorizontal: 10,
-                  paddingVertical: 8,
-                  color: palette.ink,
-                }}
-              />
-              {filterTeams(searchB, teamAId).map((t) => (
-                <Pressable
-                  key={t.id}
-                  onPress={() => {
-                    setTeamBId(t.id);
-                    setOpenPicker(null);
-                    setSearchB('');
-                  }}
-                  style={{ ...s.row, paddingVertical: 6 }}
-                >
-                  <Badge team={t} size={26} />
-                  <Text style={{ fontSize: 14, fontWeight: '700', color: palette.ink }}>{t.name}</Text>
-                </Pressable>
-              ))}
-            </Card>
-          )}
-        </View>
-
-        {excluded.size > 0 && (
-          <View style={{ gap: 4 }}>
-            <Body muted>Unavailable teams (cannot be scheduled):</Body>
-            {tournament.teams
-              .filter((t) => excluded.has(t.id))
-              .map((t) => (
-                <Text key={t.id} style={{ fontSize: 12, color: palette.sub }}>
-                  • {t.name} — disqualified or withdrawn
-                </Text>
-              ))}
-          </View>
-        )}
-
-        {!!teamAId && !!teamBId && !matchedFixture && (
-          <Body muted>No pending fixture exists between these two teams in the current format.</Body>
-        )}
-
-        {legs.length > 1 && legs.map(leg => (
-          <Action key={leg.key} secondary={matchedFixture.key !== leg.key} label={leg.roundLabel + ' · ' + leg.key} onPress={() => setSelectedLeg(leg.key)} />
-        ))}
-        {matchedFixture && (
-          <Text style={{ fontSize: 12.5, fontWeight: '800', color: palette.accent }}>
-            Stage: {matchedFixture.stage.toUpperCase()} · {matchedFixture.roundLabel} · {matchedFixture.key}
-          </Text>
-        )}
-      </Card>
-
-      {matchedFixture && (
-        <Card style={{ gap: 10 }}>
-          <Heading>Date, time & ground</Heading>
+      <Back title="Schedule a game" />
+      {!matchedFixture?<GamePicker games={games} pick={selectGame}/>:<>
+        <Card style={{gap:10}}>
+          <Text style={{fontSize:12,color:palette.accent,fontWeight:'800'}}>{matchedFixture.roundLabel} · {matchedFixture.key}</Text>
+          <Matchup game={matchedFixture}/>
+          {games.length>1&&<Chip label="Change game" selected={false} onPress={()=>setSelection(undefined)}/>}
+        </Card>
+        {matchedFixture.edit.locked?<Card style={{gap:10}}><Heading>Schedule locked</Heading>
+          <Body>{matchedFixture.edit.date} · {matchedFixture.edit.time} · {matchedFixture.edit.ground||tournament.ground}</Body>
+          <Action label="Open fixture to unlock" onPress={()=>router.push({pathname:'/tournaments/fixture',params:{id:tournament.id,fixture:matchedFixture.key}})}/>
+        </Card>:<Card style={{gap:10}}>
+          <Heading>Date & time</Heading>
+          <View style={s.row}>{['Today','Tomorrow'].map((label,i)=><Chip key={label} label={label} selected={date===day(i)} onPress={()=>setDate(day(i))}/>)}</View>
           <DateField label="Match date" value={date} onChangeText={setDate} />
           <TimeField label="Start time" value={time} onChangeText={setTime} />
           <View style={{ gap: 6 }}>
             <Text style={{ fontSize: 12.5, fontWeight: '700', color: palette.sub }}>Duration ({durationMinutes} min · min {MIN_REST_MINUTES} min rest)</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-              {DURATION_OPTIONS.map((m) => (
-                <Chip key={m} label={`${m} min`} selected={durationMinutes === m} onPress={() => setDurationMinutes(m)} />
-              ))}
-            </ScrollView>
+            <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>
+              {DURATION_OPTIONS.map(m=><Pressable accessibilityRole="button" accessibilityState={{selected:durationMinutes===m}} key={m} onPress={()=>setDurationMinutes(m)}
+                style={{flexGrow:1,minWidth:46,alignItems:'center',paddingVertical:12,paddingHorizontal:4,borderRadius:13,backgroundColor:durationMinutes===m?palette.accent:palette.chipBg}}>
+                <Text style={{fontSize:13,fontWeight:'700',color:durationMinutes===m?'white':palette.ink}}>{m}m</Text>
+              </Pressable>)}
+            </View>
           </View>
-          {groundChoices.length > 0 && (
+          {groundChoices.length > 1 && (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
               {groundChoices.map((g) => (
                 <Chip key={g} label={g} selected={ground === g} onPress={() => setGround(g)} />
@@ -347,7 +200,7 @@ export default function ManualFixtureScreen() {
             </ScrollView>
           )}
           <Field label="Ground" value={ground} onChangeText={setGround} maxLength={150} placeholder="Ground name" />
-          <Body muted>Scorer: Assign later from the fixture match-day screen.</Body>
+          {!!time&&!!date&&!conflictMessage&&<Body muted>Ends at {minutesToHHMM((hhmmToMinutes(time)??0)+durationMinutes)} · {durationMinutes} min</Body>}
           <Pressable
             accessibilityRole="checkbox"
             accessibilityState={{ checked: locked }}
@@ -360,10 +213,10 @@ export default function ManualFixtureScreen() {
               color={locked ? palette.accent : palette.sub}
             />
             <Text style={{ flex: 1, fontSize: 13, color: palette.ink }}>
-              Protect slot from auto-scheduler regeneration
+              Lock this time and ground after saving
             </Text>
           </Pressable>
-          {!!conflictMessage && (
+          {!!date&&!!time&&!!conflictMessage && (
             <View
               style={{
                 padding: 10,
@@ -378,27 +231,10 @@ export default function ManualFixtureScreen() {
               </Text>
             </View>
           )}
-          <View style={s.row}>
-            <View style={{ flex: 1 }}>
-              <Action
-                label={saving ? 'Saving…' : 'Save fixture'}
-                icon="checkmark-circle-outline"
-                disabled={saving || !!conflictMessage || !date.trim() || !time.trim()}
-                onPress={() => void saveFixture(false)}
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Action
-                secondary
-                label="Save & add another"
-                icon="add-outline"
-                disabled={saving || !!conflictMessage || !date.trim() || !time.trim()}
-                onPress={() => void saveFixture(true)}
-              />
-            </View>
-          </View>
-        </Card>
-      )}
+          <Action label={saving?'Saving…':locked?'Save & lock game':'Save game'} icon="checkmark-circle-outline" disabled={saving||!!conflictMessage} onPress={()=>void saveFixture(false)}/>
+          {!!others.length&&<Action secondary label={'Save & schedule next ('+others.length+')'} disabled={saving||!!conflictMessage} onPress={()=>void saveFixture(true)}/>}
+        </Card>}
+      </>}
     </Screen>
   );
 }

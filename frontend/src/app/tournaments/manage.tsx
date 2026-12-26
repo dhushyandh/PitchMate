@@ -1,3 +1,7 @@
+import {useShareStudio} from '../../lib/share-studio';
+import {useFeedback} from '../../components/Feedback';
+import {Dashboard,ToolRow,Activity} from '../../components/OrganizerDashboard';
+import {ManualPairing} from '../../components/ManualPairing';
 import {DrawEditor} from '../../components/DrawEditor';
 import {getFormatLimit} from '../../../../shared/tournament/limits';
 import {previewDisciplineImpact,type LeagueDisciplinePolicy,type TeamDisciplineStatus} from '../../../../shared/tournament/discipline';
@@ -5,9 +9,9 @@ import {useData} from '../../lib/data';
 import {applyDisciplineStatus,reinstateTeam} from '../../../../shared/tournament/discipline';
 import {changeCompetition,type Control} from '../../../../shared/tournament/controls';
 import {tournamentView} from '../../../../shared/tournament/index';
-import {useState} from 'react';
+import {useRef,useState} from 'react';
 import {View,Text} from 'react-native';
-import {useLocalSearchParams} from 'expo-router';
+import {router,useLocalSearchParams} from 'expo-router';
 import {Action,Back,Body,Card,Chip,Field,Heading,Screen} from '../../components/ui';
 import {useTheme} from '../../lib/theme';
 import {api,useCloud} from '../../lib/cloud';
@@ -24,7 +28,7 @@ export default function Manage(){
 function Controls({id,token}:{id:string;token:string}){
  const r=useLiveResource<LiveTournamentDetail>(livePath(id),token),d=r.value;
  if(!d||d.role!=='owner')return <Screen><Back title="Organizer"/><Body>{r.error||(d?'Organizer access required':'Loading…')}</Body></Screen>;
- return <Panel d={d} errorMessage={r.error} send={async body=>{
+ return <Panel d={d} online={d} errorMessage={r.error} send={async body=>{
   try{r.apply(await api<LiveTournamentDetail>(livePath(id)+'/manage',{token,method:'POST',body}))}catch(e){void r.refresh();throw e}
  }}/>;
 }
@@ -32,8 +36,8 @@ function LocalControls({id}:{id:string}){
  const {data,commit}=useData(),t=data.tournaments.find(x=>x.id===id);
  if(!t)return <Screen><Back title="Organizer"/><Body>Loading…</Body></Screen>;
  const view=tournamentView(t,data.matches,false);
- const d={...view,revision:t.history?.length??0,tournament:t,fixtures:view.fixtures.map(f=>({started:!!f.match,edit:f.edit}))};
- return <Panel d={d} errorMessage="" send={async body=>{
+ const d={...view,revision:t.history?.length??0,tournament:t,fixtures:view.fixtures.map(f=>({...f,started:!!f.match}))};
+ return <Panel d={d} localTools={<LocalTools id={id}/>} errorMessage="" send={async body=>{
   await commit(state=>{
    const old=state.tournaments.find(x=>x.id===id);
    if(!old||old!==t)throw new Error('Tournament changed. Review the latest details.');
@@ -48,8 +52,74 @@ function LocalControls({id}:{id:string}){
   });
  }}/>;
 }
-type PanelData=Pick<LiveTournamentDetail,'revision'|'finished'|'tournament'|'total'|'completed'>&{fixtures:Pick<LiveTournamentDetail['fixtures'][number],'started'|'edit'>[]};
-function Panel({d,errorMessage,send}:{d:PanelData;errorMessage:string;send:(body:object)=>Promise<void>}){
+function LocalTools({id}:{id:string}){
+  const {data}=useData();
+  const {notify}=useFeedback();
+  const t=data.tournaments.find(x=>x.id===id)!;
+  const view=tournamentView(t,data.matches);
+  const { session, loading: cloudLoading } = useCloud();
+  const studio = useShareStudio();
+  const [publishConfirm, setPublishConfirm] = useState(false),
+    [publishing, setPublishing] = useState(false);
+  const publishLock = useRef(false);
+  async function publish() {
+    if (!session || publishLock.current) return;
+    publishLock.current = true;
+    setPublishing(true);
+    try {
+      const result = await api<LiveTournamentDetail>('/live-tournaments', {
+        method: 'POST',
+        token: session.access_token,
+        body: {
+          listed: true,
+          tournament: t,
+          matches: data.matches.filter((m) => view.fixtures.some((f) => f.matchId === m.config.id)),
+        },
+      });
+      setPublishConfirm(false);
+      router.push({ pathname: '/tournaments/online', params: { id: result.id } });
+      notify({
+        title: 'Live tournament opened',
+        detail: 'Use the online copy for live scoring.',
+        tone: 'success',
+      });
+    } catch (e) {
+      notify({ title: 'Could not publish tournament', detail: String(e), tone: 'error' });
+    } finally {
+      publishLock.current = false;
+      setPublishing(false);
+    }
+  }
+  const openPosters = () =>
+    studio.openTournament({
+      name: t.name,
+      format: t.format,
+      completed: view.completed,
+      total: view.total,
+      finished: view.finished,
+      champion: view.champion,
+      table: view.table,
+      leaders: view.leaders,
+      origin: 'offline',
+    });
+
+  return <Card style={{padding:14,gap:6}}>
+    <Heading>Tournament tools</Heading>
+    {!t.archived&&<ToolRow icon="options-outline" title="Edit tournament" onPress={()=>router.push({pathname:'/tournaments/create',params:{id}})}/>}
+    {!t.archived&&t.phase!=='cancelled'&&!view.finished&&<ToolRow icon="flash-outline" title="Auto-schedule" onPress={()=>router.push({pathname:'/tournaments/schedule',params:{id}})}/>}
+    <ToolRow icon="trophy-outline" title="Awards"  onPress={()=>router.push({pathname:'/tournaments/awards',params:{id}})}/>
+    <ToolRow icon="image-outline" title="Create a poster" onPress={openPosters}/>
+    <ToolRow icon="eye-outline" title="Viewer preview" onPress={()=>router.push({pathname:'/tournaments/[id]',params:{id,mode:'viewer'}})}/>
+    {!t.archived&&t.phase!=='cancelled'&&!cloudLoading&&<ToolRow icon="radio-outline" title={session?'Go live':'Sign in to go live'} onPress={()=>session?setPublishConfirm(!publishConfirm):router.push('/(tabs)/profile')}/>}
+    {publishConfirm&&session&&<>
+      <Body>Publish an online copy? Player names, scores and standings will be visible in Discover. Continue scoring on the online copy.</Body>
+      <Action label={publishing?'Publishing…':'Publish or open online copy'} disabled={publishing} onPress={()=>void publish()}/>
+      <Action secondary label="Keep on device" disabled={publishing} onPress={()=>setPublishConfirm(false)}/>
+    </>}
+  </Card>
+}
+type PanelData=Pick<LiveTournamentDetail,'revision'|'finished'|'tournament'|'total'|'completed'>&{fixtures:Pick<LiveTournamentDetail['fixtures'][number],'started'|'edit'|'key'|'teams'|'roundLabel'|'status'>[]};
+function Panel({d,online,localTools,errorMessage,send}:{online?:LiveTournamentDetail;localTools?:React.ReactNode;d:PanelData;errorMessage:string;send:(body:object)=>Promise<void>}){
  const {palette}=useTheme();
  const [decision,setDecision]=useState<(Decision&{revision:number})>(),[reason,setReason]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const [statusFilter,setStatusFilter]=useState<string>('all');
@@ -73,11 +143,27 @@ function Panel({d,errorMessage,send}:{d:PanelData;errorMessage:string;send:(body
   try{
    await send({kind,revision,team,a,b,order,...(needsReason?{reason:reason.trim()}:{}),...(kind==='disqualify'?{policy,targetStatus}:{})});
    setDecision(undefined);setError('');
+   if(kind==='close'||kind==='redraw'||kind==='cancel')router.back();
   }catch(e){setError(String(e))}finally{setBusy(false)}
  }
- const closed=phase==='completed'||phase==='cancelled';
- return <Screen><Back title="Organizer"/><Heading>{t.name}</Heading>
-  <Body muted>{phase.toUpperCase()} · {d.completed}/{d.total} fixtures resolved</Body>
+ type Area='home'|'teams'|'draw'|'schedule'|'tools'|'history';
+ const [teamQuery,setTeamQuery]=useState('');
+ const closed=!!t.archived||phase==='completed'||phase==='cancelled';
+ const id=online?.id??t.id;
+ const route=(fixture:string)=>router.push({pathname:online?'/tournaments/online-fixture':'/tournaments/fixture',params:{id,fixture}});
+ const go=(section:Area)=>{
+   const game=d.fixtures[0];
+   if(section==='schedule'&&d.fixtures.length===1&&game.status==='ready'&&!game.started){
+     if(online)return route(game.key);
+     return router.push({pathname:'/tournaments/manual-fixture',params:{id,fixture:game.key}});
+   }
+   router.push({pathname:'/tournaments/manage',params:{id,...(!online?{local:'1'}:{}),area:section}});
+ };
+ const params=useLocalSearchParams<{area?:Area}>();
+ const section=params.area&&['teams','draw','schedule','tools','history'].includes(params.area)?params.area:'home';
+ const label={home:'Organizer',teams:'Teams',draw:'Matchups',schedule:'Schedule',tools:'Tournament tools',history:'Activity'}[section];
+
+ return <Screen compact><Back title={label}/>
   {!!errorMessage&&<Body>{errorMessage}</Body>}
   {decision?<Card>
    <Heading>{decision.label}?</Heading>
@@ -104,7 +190,10 @@ function Panel({d,errorMessage,send}:{d:PanelData;errorMessage:string;send:(body
    <Action label="Confirm" disabled={busy||!!errorMessage||(needsReason&&reason.trim().length<3)} onPress={()=>void confirm()}/>
    <Action secondary label="Go back" disabled={busy} onPress={()=>setDecision(undefined)}/>
   </Card>:<>
-   {phase==='registration'&&<>
+   {section==='home'&&<Dashboard cup={t} phase={phase} fixtures={d.fixtures} total={d.total} completed={d.completed}
+     pending={pendingCount} approved={approvedCount} online={!!online} go={go} open={route}
+     lifecycle={kind=>choose({kind,label:kind==='start'?'Start tournament':kind==='pause'?'Pause scoring':'Resume play'})}/>}
+   {section==='teams'&&phase==='registration'&&<>
     <Card style={{gap:10}}>
      <Heading>Registration dashboard</Heading>
      <View style={{flexDirection:'row',borderWidth:1,borderColor:palette.cardBorder,borderRadius:16,overflow:'hidden',backgroundColor:palette.chipBg}}>
@@ -148,18 +237,37 @@ function Panel({d,errorMessage,send}:{d:PanelData;errorMessage:string;send:(body
      </Card>;
     })}
    </>}
-   {!closed&&phase!=='registration'&&<Card>
-    <Heading>Competition controls</Heading>
-    <Body muted>Use Fixtures to set the ground, date, time and scorer for each game.</Body>
-    {phase==='scheduled'?<Action label="Start tournament" onPress={()=>choose({kind:'start',label:'Start tournament'})}/>:phase==='paused'?<Action label="Resume" onPress={()=>choose({kind:'resume',label:'Resume play'})}/>:<Action label="Pause scoring" onPress={()=>choose({kind:'pause',label:'Pause all matches'})}/>}
-    {!d.fixtures.some(f=>f.started||f.edit.noResult||f.edit.locked)&&!t.excluded?.length?
-      <DrawEditor key={d.revision} cup={t} review={order=>choose({kind:'redraw',order,label:'Apply this draw'})}/>:
-      <Body muted>Draw changes are unavailable after play starts, a fixture is locked or a team is excluded.</Body>}
-    <Heading>Discipline & exceptions</Heading>
-    {t.teams.map(x=>t.excluded?.includes(x.id)?<Action key={x.id} secondary label={'Reinstate '+x.name} onPress={()=>choose({kind:'reinstate',team:x.id,label:'Reinstate '+x.name})}/>:<Action key={x.id} secondary label={'Discipline / withdraw '+x.name} onPress={()=>choose({kind:'disqualify',team:x.id,label:'Update status for '+x.name})}/>)}
+   {section==='teams'&&phase!=='registration'&&<Card style={{gap:12}}>
+     <Heading>Team eligibility</Heading>
+     <Body muted>Review a withdrawal or disqualification and its effect on upcoming games before confirming.</Body>
+     {t.teams.length>6&&<Field label="Find a team" value={teamQuery} onChangeText={setTeamQuery}/>}
+     {closed?t.teams.map(x=><Body key={x.id}>{x.name}</Body>):<>    {t.teams.filter(x=>x.name.toLowerCase().includes(teamQuery.trim().toLowerCase())).map(x=>t.excluded?.includes(x.id)?<Action key={x.id} secondary label={'Reinstate '+x.name} onPress={()=>choose({kind:'reinstate',team:x.id,label:'Reinstate '+x.name})}/>:<Action key={x.id} secondary label={x.name+' · Review'} onPress={()=>choose({kind:'disqualify',team:x.id,label:'Update status for '+x.name})}/>)}</>}
    </Card>}
-   {!closed&&<Action secondary label="Cancel tournament" onPress={()=>choose({kind:'cancel',label:'Permanently cancel tournament'})}/>}
-   {!!t.history?.length&&<Card><Heading>Activity</Heading>{t.history.slice().reverse().map((h,i)=><View key={i}><Body>{h.action} {h.reason}</Body><Body muted>{new Date(h.at).toLocaleString()}</Body></View>)}</Card>}
+   {section==='draw'&&<Card style={{gap:12}}>
+     {!closed&&phase!=='registration'&&!d.fixtures.some(f=>f.started||f.edit.noResult||f.edit.locked)&&!t.excluded?.length&&t.teams.length>2?
+       <DrawEditor initiallyOpen key={d.revision} cup={t} review={order=>choose({kind:'redraw',order,label:'Apply this draw'})}/>:
+       <Body>{t.teams.length===2?'Two teams have only one possible pairing.':'The draw is unavailable during registration or after a lock, result or exclusion.'}</Body>}
+   </Card>}
+   {section==='schedule'&&!closed&&phase!=='registration'&&<>
+     {online?<ManualPairing detail={online}/>:<Card>
+       <ToolRow icon="calendar-outline" title="Pick a game" onPress={()=>router.push({pathname:'/tournaments/manual-fixture',params:{id}})}/>
+       <ToolRow icon="flash-outline" title="Auto-schedule" onPress={()=>router.push({pathname:'/tournaments/schedule',params:{id}})}/>
+     </Card>}
+     {!online&&d.fixtures.filter(f=>f.status==='ready'&&!f.started).slice(0,8).map(f=><Card key={f.key}><ToolRow icon={f.edit.locked?'lock-closed-outline':'calendar-outline'} title={f.teams.map(x=>x?.name).join(' vs ')} detail={[f.roundLabel,f.edit.date??'Pick time',f.edit.time].filter(Boolean).join(' · ')} onPress={()=>router.push({pathname:'/tournaments/manual-fixture',params:{id,fixture:f.key}})}/></Card>)}
+     {d.fixtures.filter(f=>f.status!=='bye'&&(f.status!=='ready'||f.started)).slice(0,30).map(f=><Card key={f.key}><ToolRow icon={f.edit.locked?'lock-closed-outline':'time-outline'}
+       title={f.teams.map(team=>team?.name??'TBD').join(' vs ')} detail={[f.roundLabel,f.edit.date||'Date pending',f.edit.time,f.edit.ground].filter(Boolean).join(' · ')} onPress={()=>route(f.key)}/></Card>)}
+   </>}
+   {section==='tools'&&<>
+     {localTools}
+     {online&&<Card>
+       <ToolRow icon="settings-outline" title="Settings" onPress={()=>router.push({pathname:'/tournaments/settings-v3',params:{id}})}/>
+       <ToolRow icon="people-outline" title="Officials, grounds & updates" onPress={()=>router.push({pathname:'/tournaments/community',params:{id,name:t.name}})}/>
+       <ToolRow icon="eye-outline" title="Public view" onPress={()=>router.push({pathname:'/tournaments/public',params:{id}})}/>
+     </Card>}
+     {!closed&&<Card><Heading>End tournament</Heading><Body muted>Stops play permanently. Recorded scores are kept.</Body>
+       <ToolRow danger icon="stop-circle-outline" title="Cancel tournament" onPress={()=>choose({kind:'cancel',label:'Permanently cancel tournament'})}/></Card>}
+   </>}
+   {section==='history'&&<Activity cup={t}/>}
   </>}
  </Screen>;
 }

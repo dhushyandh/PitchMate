@@ -3,7 +3,7 @@ import {derive,validateConfig,winnerSide,type Match,type MatchConfig,type Side,t
 import {defaultGroupCount,getFormatLimit} from './limits.ts';
 
 export type Format='league'|'double-round-robin'|'league-final'|'league-playoffs'|'league-semis'|'knockout'|'group-knockout';
-export type FixtureEdit={locked?:true;date?:string;time?:string;ground?:string;noResult?:true;tieWinnerId?:string};
+export type FixtureEdit={durationMinutes?:number;locked?:true;date?:string;time?:string;ground?:string;noResult?:true;tieWinnerId?:string};
 export type Phase='registration'|'scheduled'|'live'|'paused'|'cancelled';
 export type Tournament={
  phase?:Phase; rules?:'eleven'; excluded?:string[]; disciplinePolicies?:Record<string,'preserve-and-walkover'|'exclude-from-standings'>; bracketSeeds?:string[];
@@ -33,6 +33,7 @@ export const formatLabel=(format:Format)=>format==='knockout'?'Knockout':format=
 export const nrrText=(n:number|null)=>n===null?'—':(n>=0?'+':'')+n.toFixed(3);
 export const matchIdFor=(tournamentId:string,key:string)=>'tour-'+tournamentId+'-'+key;
 export function validSchedule(edit:FixtureEdit){
+ if(edit.durationMinutes!==undefined&&(!Number.isInteger(edit.durationMinutes)||edit.durationMinutes<30||edit.durationMinutes>600))return false;
  if(edit.date){
   const parts=/^(\d{4})-(\d{2})-(\d{2})$/.exec(edit.date);
   if(!parts)return false;
@@ -322,7 +323,7 @@ export function updateFixture(t:Tournament,matches:readonly Match[],key:string,p
  const next={...t,edits:{...t.edits,[key]:{...current.edit,...patch}}};
  validateTournament(next);
  const edit=next.edits[key];
- const changed=edit.date!==current.edit.date||edit.time!==current.edit.time||edit.ground!==current.edit.ground;
+ const changed=edit.durationMinutes!==current.edit.durationMinutes||edit.date!==current.edit.date||edit.time!==current.edit.time||edit.ground!==current.edit.ground;
  fail(!current.edit.locked||!changed,'Unlock the schedule before editing.');
  fail(!edit.locked||!!(edit.date&&edit.time),'Choose a date and time before locking.');
  if(changed||edit.locked!==current.edit.locked)fail(!current.match?.events.length&&!['completed','bye','no-result'].includes(current.status),'Fixture is no longer editable.');

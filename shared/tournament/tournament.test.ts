@@ -238,3 +238,11 @@ test('custom draw is a complete permutation and cannot disturb locked games',asy
  assert.throws(()=>draw(cup,['t0','t1','t2','other']));
  assert.throws(()=>draw(updateFixture(cup,[],generateFixtures(cup)[0].key,{date:'2027-01-01',time:'09:00',locked:true})));
 });
+
+test('fixture duration persists, must be valid and cannot change while locked',()=>{
+ const t=fixture(),key=generateFixtures(t)[0].key;
+ const updated=updateFixture(t,[],key,{durationMinutes:180,date:'2027-01-10',time:'09:00',locked:true});
+ assert.equal(tournamentView(updated,[],false).fixtures[0].edit.durationMinutes,180);
+ assert.throws(()=>updateFixture(updated,[],key,{durationMinutes:60}),/Unlock/);
+ assert.throws(()=>updateFixture(t,[],key,{durationMinutes:0}));
+});
