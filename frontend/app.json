@@ -1,18 +1,18 @@
 {
   "expo": {
-    "name": "Pitchmate",
+    "name": "PitchMate",
     "slug": "pitchmate",
     "version": "0.21.4",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.pitchmate.local"
+      "bundleIdentifier": "com.pitchmate.cricket"
     },
     "android": {
       "predictiveBackGestureEnabled": false,
       "softwareKeyboardLayoutMode": "resize",
-      "package": "com.pitchmate.local",
+      "package": "com.pitchmate.cricket",
       "adaptiveIcon": {
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundColor": "#21172D",
@@ -63,7 +63,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow Pitchmate to pick a tournament logo and banner."
+          "photosPermission": "Allow PitchMate to choose player photos and tournament images."
         }
       ],
       [
@@ -79,7 +79,7 @@
         "expo-media-library",
         {
           "photosPermission": false,
-          "savePhotosPermission": "Allow Pitchmate to save your match story images.",
+          "savePhotosPermission": "Allow PitchMate to save your match story images.",
           "granularPermissions": [],
           "isAccessMediaLocationEnabled": false
         }
