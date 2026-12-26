@@ -2,7 +2,7 @@ import {useCapabilities} from '../lib/capabilities';
 import {useOnPull} from '../components/Refresh';
 import {useCloud} from '../lib/cloud';
 import { useCallback, useMemo, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {
@@ -109,7 +109,7 @@ function Inbox({user}:{user:string}) {
 
       {!isConnected?<Body muted>Offline · Read updates will sync when you reconnect.</Body>:failed?
         <Pressable onPress={reload}><Body>Could not refresh. Tap to retry.</Body></Pressable>:null}
-      {loading?<Body muted>Loading updates…</Body>:!items.length&&(!isConnected||failed)?<Body>No saved updates on this device.</Body>:items.length === 0 ? (
+      {loading?<View style={{paddingVertical:48,alignItems:'center',justifyContent:'center'}}><ActivityIndicator size="large" color={palette.accent}/></View>:!items.length&&(!isConnected||failed)?<Body>No saved updates on this device.</Body>:items.length === 0 ? (
         <Empty
           title="All caught up"
           detail="Registration updates and announcements from followed tournaments appear here."

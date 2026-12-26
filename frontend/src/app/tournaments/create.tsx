@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
-import {Pressable,Text,View} from 'react-native';
+import {ActivityIndicator,Pressable,Text,View} from 'react-native';
 import {router,useLocalSearchParams} from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {LinearGradient} from 'expo-linear-gradient';
@@ -346,7 +346,7 @@ function TournamentForm({old}:{old?:Tournament}){
      <Chip label="New squad" selected={manual} onPress={()=>setManual(true)}/>
     </View>
     {!manual?<><Field label="Find saved squad"  value={search} onChangeText={setSearch} placeholder="Search teams"/>
-    {clubs.loading&&<Body muted>Loading registered teams…</Body>}
+    {clubs.loading&&<View style={{paddingVertical:16,alignItems:'center'}}><ActivityIndicator size="small" color={palette.accent}/></View>}
     {!!clubs.error&&<ErrorBanner title="Couldn't load registered teams" message={clubs.error}/>}
     {!session&&<Body muted>Sign in from Profile to also pick from your registered teams.</Body>}
     {visible.slice(0,12).map(team=><Pressable key={team.id} accessibilityRole="button" accessibilityLabel={'Add '+team.name} onPress={()=>add(team)} style={{...s.row,padding:8,borderRadius:14,backgroundColor:palette.chipBg,borderWidth:1,borderColor:palette.cardBorder}}><Badge team={team} size={35}/><View style={{flex:1}}><Text style={[s.label,{color:palette.ink}]}>{team.name}</Text><Body muted>{team.players.length} players{team.id.startsWith(clubPrefix)?' · Registered':''}</Body></View><Ionicons name="add-circle-outline" size={24} color={palette.accent}/></Pressable>)}

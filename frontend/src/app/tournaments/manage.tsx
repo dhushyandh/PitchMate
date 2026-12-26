@@ -12,7 +12,7 @@ import {tournamentView} from '../../../../shared/tournament/index';
 import {useRef,useState} from 'react';
 import {View,Text} from 'react-native';
 import {router,useLocalSearchParams} from 'expo-router';
-import {Action,Back,Body,Card,Chip,Field,Heading,Screen} from '../../components/ui';
+import {Action,Back,Body,Card,Chip,Field,Heading,Loading,Screen} from '../../components/ui';
 import {useTheme} from '../../lib/theme';
 import {api,useCloud} from '../../lib/cloud';
 import {livePath,useLiveResource} from '../../lib/live-tournament';
@@ -27,14 +27,15 @@ export default function Manage(){
 }
 function Controls({id,token}:{id:string;token:string}){
  const r=useLiveResource<LiveTournamentDetail>(livePath(id),token),d=r.value;
- if(!d||d.role!=='owner')return <Screen><Back title="Organizer"/><Body>{r.error||(d?'Organizer access required':'Loading…')}</Body></Screen>;
+ if(!d)return r.error?<Screen><Back title="Organizer"/><Body>{r.error}</Body></Screen>:<Loading/>;
+ if(d.role!=='owner')return <Screen><Back title="Organizer"/><Body>Organizer access required</Body></Screen>;
  return <Panel d={d} online={d} errorMessage={r.error} send={async body=>{
   try{r.apply(await api<LiveTournamentDetail>(livePath(id)+'/manage',{token,method:'POST',body}))}catch(e){void r.refresh();throw e}
  }}/>;
 }
 function LocalControls({id}:{id:string}){
  const {data,commit}=useData(),t=data.tournaments.find(x=>x.id===id);
- if(!t)return <Screen><Back title="Organizer"/><Body>Loading…</Body></Screen>;
+ if(!t)return <Loading/>;
  const view=tournamentView(t,data.matches,false);
  const d={...view,revision:t.history?.length??0,tournament:t,fixtures:view.fixtures.map(f=>({...f,started:!!f.match}))};
  return <Panel d={d} localTools={<LocalTools id={id}/>} errorMessage="" send={async body=>{
