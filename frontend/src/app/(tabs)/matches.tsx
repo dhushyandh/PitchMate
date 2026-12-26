@@ -83,27 +83,7 @@ export default function Matches() {
               <IconButton label="Create match" icon="add" onPress={() => router.push('/create-match')} />
             </View>
 
-            {/* Primary actions — Create lives in top-right + button (no duplicate) */}
-            {canShared ? (
-              <View style={s.row}>
-                <View style={{ flex: 1 }}>
-                  <Action label="Join match" icon="qr-code-outline" secondary onPress={() => router.push('/join')} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Action label="Watch live" icon="radio-outline" secondary onPress={() => router.push('/live-matches')} />
-                </View>
-              </View>
-            ) : null}
-
-            {/* Quick resume card when user has an unfinished local match */}
-            {!shared && resumeLocal && filter === 'All' && (
-              <View style={{ gap: 7 }}>
-                <Heading>Resume unfinished</Heading>
-                <CompactScoreCard match={resumeLocal.match} state={resumeLocal.state} />
-              </View>
-            )}
-
-            {/* Source toggle + collapsible Filter trigger on one clean row */}
+            {/* Source toggle + collapsible Filter trigger at top */}
             <View style={s.between}>
               {canShared ? (
                 <View style={{ flexDirection: 'row', gap: 6 }}>
@@ -143,6 +123,26 @@ export default function Matches() {
                 {(['All', 'Live', 'Completed'] as const).map((f) => (
                   <Chip key={f} label={f} selected={filter === f} onPress={() => { setFilter(f); setShowFilters(false); }} />
                 ))}
+              </View>
+            )}
+
+            {/* Join match & Watch live directly below */}
+            {canShared ? (
+              <View style={s.row}>
+                <View style={{ flex: 1 }}>
+                  <Action label="Join match" icon="qr-code-outline" secondary onPress={() => router.push('/join')} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Action label="Watch live" icon="radio-outline" secondary onPress={() => router.push('/live-matches')} />
+                </View>
+              </View>
+            ) : null}
+
+            {/* Quick resume card when user has an unfinished local match */}
+            {!shared && resumeLocal && filter === 'All' && (
+              <View style={{ gap: 7 }}>
+                <Heading>Resume unfinished</Heading>
+                <CompactScoreCard match={resumeLocal.match} state={resumeLocal.state} />
               </View>
             )}
 
