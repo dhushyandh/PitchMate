@@ -79,7 +79,7 @@ export class Cricket{
  async team(user:string,id:string):Promise<ClubTeamDetail>{
   const row=await this.row(id),roster=rosterLabels(await this.repo.roster(row.id));
   const isMember=roster.some(m=>m.userId===user),isOwner=row.owner_id===user;
-  ensure(isMember,404,'Team not found');
+  ensure(isOwner||isMember,404,'Team not found');
   return {id,name:row.name,...(row.short_name?{shortName:row.short_name}:{}),captain:roster.find(m=>m.userId===row.captain_id)?.scoreName,
    viceCaptain:roster.find(m=>m.userId===row.vice_captain_id)?.scoreName,
    keeper:roster.find(m=>m.userId===row.keeper_id)?.scoreName,
@@ -110,7 +110,7 @@ export class Cricket{
  }
  async teamStats(user:string,id:string){
   const r=await this.row(id),roster=rosterLabels(await this.repo.roster(r.id));
-  ensure(roster.some(m=>m.userId===user),404,'Team not found');
+  ensure(r.owner_id===user||roster.some(m=>m.userId===user),404,'Team not found');
   const rows=this.repo.teamMatches?await this.repo.teamMatches(id):[];
   let matches=0,wins=0,losses=0,ties=0,runsFor=0,wicketsTaken=0;
   for(const row of rows){

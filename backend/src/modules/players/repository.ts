@@ -9,7 +9,23 @@ export function createPlayersRepository(client:SupabaseClient){
   async saveProfile(userId,p){const {error}=await client.from('cricket_profiles').upsert({user_id:userId,display_name:p.displayName,role:p.role,batting_hand:p.battingHand,bowling_style:p.bowlingStyle,location:p.location,updated_at:new Date().toISOString()});if(error)throw error},
   async getTeam(id){const {data,error}=await client.from('cricket_teams').select('*').eq('id',id).maybeSingle();if(error)throw error;return data as ClubRow|null},
   async getTeamByHash(hash){const {data,error}=await client.from('cricket_teams').select('id,name,owner_id').eq('code_hash',hash).maybeSingle();if(error)throw error;return data as ClubRow|null},
-  async teamsFor(userId){const {data,error}=await client.from('cricket_members').select('team_id').eq('user_id',userId);if(error)throw error;if(!data?.length)return [];const r=await client.from('cricket_teams').select('id,name,owner_id').in('id',data.map(m=>m.team_id)).order('name');if(r.error)throw r.error;return r.data as ClubRow[]},
+  async teamsFor(userId){
+   const [{data:mem,error:mErr},{data:owned,error:oErr}]=await Promise.all([
+    client.from('cricket_members').select('team_id').eq('user_id',userId),
+    client.from('cricket_teams').select('id,name,owner_id').eq('owner_id',userId),
+   ]);
+   if(mErr)throw mErr;if(oErr)throw oErr;
+   const ownedRows=(owned??[]) as ClubRow[];
+   const ownedIds=new Set(ownedRows.map(t=>t.id));
+   const extraIds=(mem??[]).map(m=>m.team_id).filter(id=>!ownedIds.has(id));
+   let extraRows:ClubRow[]=[];
+   if(extraIds.length){
+    const r=await client.from('cricket_teams').select('id,name,owner_id').in('id',extraIds);
+    if(r.error)throw r.error;
+    extraRows=(r.data??[]) as ClubRow[];
+   }
+   return [...ownedRows,...extraRows].sort((a,b)=>a.name.localeCompare(b.name));
+  },
   async roster(id){const {data,error}=await client.from('cricket_members').select('user_id').eq('team_id',id);if(error)throw error;if(!data?.length)return [];const p=await client.from('cricket_profiles').select('user_id,display_name,role').in('user_id',data.map(m=>m.user_id));if(p.error)throw p.error;return p.data.map(r=>({userId:r.user_id,displayName:r.display_name,role:r.role})) as RosterMember[]},
   async createTeam(id,owner,name,hash){const {error}=await client.rpc('create_cricket_team',{p_id:id,p_owner:owner,p_name:name,p_hash:hash});if(error)throw error},
   async joinTeam(userId,hash){const {data,error}=await client.rpc('join_cricket_team',{p_user:userId,p_hash:hash});if(error){if(error.code==='P0001')throw new ApiError(409,'Team is full.');throw error}return data as string|null},
