@@ -13,7 +13,7 @@ import {
 } from '../../components/TournamentLayout';
 import { useCloud } from '../../lib/cloud';
 import { livePath, useLiveResource } from '../../lib/live-tournament';
-import { groupStandings, slotLabel } from '../../../../shared/tournament/index';
+import { formatLabel, groupStandings, slotLabel, type Tournament } from '../../../../shared/tournament/index';
 import { deriveTournamentStatus, getNextActionHint } from '../../../../shared/tournament/lifecycle';
 import { oversText } from '../../../../shared/scoring-engine/index';
 import type { LiveFixture, LiveTournamentDetail } from '../../../../shared/live-tournament/types';
@@ -226,6 +226,7 @@ function Detail({ id, token }: { id: string; token: string }) {
       {t.phase === 'registration' ? (
         <ScrollView {...pull} contentContainerStyle={{ gap: 12, paddingBottom: 25 }}>
           {header}
+          <TournamentDetailsCard t={t} approvedCount={t.entries?.filter((e) => e.status === 'approved').length ?? 0} />
         </ScrollView>
       ) : tab === 'Overview' ? (
         <ScrollView {...pull} contentContainerStyle={{ gap: 12, paddingBottom: 28 }}>
@@ -246,8 +247,9 @@ function Detail({ id, token }: { id: string; token: string }) {
                 }}
               />
             </View>
-            <Body muted>{t.teams.length} teams · {t.overs} overs · {d.public ? 'Public' : 'Hidden'}</Body>
+            <Body muted>{t.teams.length} teams · {t.overs} overs · Public</Body>
           </Card>
+          <TournamentDetailsCard t={t} approvedCount={t.teams.length} />
           {d.fixtures.some((f) => f.status === 'live') && (
             <Card style={{ gap: 8 }}>
               <Heading>Live now</Heading>
@@ -436,5 +438,64 @@ function Detail({ id, token }: { id: string; token: string }) {
         />
       )}
     </Screen>
+  );
+}
+
+function TournamentDetailsCard({ t, approvedCount }: { t: Tournament; approvedCount: number }) {
+  const { palette } = useTheme();
+  const tiles: [React.ComponentProps<typeof Ionicons>['name'], string, string][] = [
+    ['trophy-outline', 'Format', formatLabel(t.format)],
+    ['timer-outline', 'Overs', `${t.overs} per innings`],
+    ['people-outline', 'Squad size', `11–${t.squadSize ?? 15} players`],
+    ['shield-checkmark-outline', 'Teams', t.maxTeams ? `${approvedCount} / ${t.maxTeams}` : `${approvedCount} teams`],
+  ];
+  const rows: [string, string][] = [];
+  if (t.ground) rows.push(['Venue', t.ground]);
+  if (t.timeZone) rows.push(['Time zone', t.timeZone]);
+  if (t.regStartDate) rows.push(['Registration opens', t.regStartDate]);
+  if (t.registrationDeadline) rows.push(['Registration closes', new Date(t.registrationDeadline).toLocaleDateString()]);
+  if (t.eligibility) rows.push(['Eligibility', t.eligibility]);
+  if (t.instructions) rows.push(['Instructions', t.instructions]);
+  rows.push(['Points system', 'Win 2 · Tie / NR 1 · Loss 0 · Ranked by NRR']);
+  rows.push(['Visibility', 'Public (discoverable by signed-in users)']);
+
+  return (
+    <Card style={{ gap: 12, padding: 14 }}>
+      <View style={s.between}>
+        <Heading>Tournament setup</Heading>
+        <Text style={{ fontSize: 11, fontWeight: '700', color: palette.accent }}>5-step summary</Text>
+      </View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {tiles.map(([icon, label, value]) => (
+          <View
+            key={label}
+            style={{
+              width: '48%',
+              flexGrow: 1,
+              backgroundColor: palette.chipBg,
+              borderRadius: 14,
+              padding: 10,
+              gap: 3,
+            }}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+              <Ionicons name={icon} size={14} color={palette.accent} />
+              <Text style={{ fontSize: 11, fontWeight: '700', color: palette.sub }}>{label}</Text>
+            </View>
+            <Text style={{ fontSize: 13.5, fontWeight: '800', color: palette.ink }} numberOfLines={1}>
+              {value}
+            </Text>
+          </View>
+        ))}
+      </View>
+      <View style={{ gap: 8, borderTopWidth: 1, borderTopColor: palette.divider, paddingTop: 10 }}>
+        {rows.map(([label, value]) => (
+          <View key={label} style={{ gap: 2 }}>
+            <Text style={{ fontSize: 11, fontWeight: '700', color: palette.sub }}>{label}</Text>
+            <Text style={{ fontSize: 13, fontWeight: '600', color: palette.ink }}>{value}</Text>
+          </View>
+        ))}
+      </View>
+    </Card>
   );
 }
