@@ -67,6 +67,22 @@ function JoinForm({params}:{params:{matchId?:string;kind?:string;credential?:str
  function read(data:string){
   if(scanned.current)return;
   scanned.current=true;
+  // Support tournament fixture scorer QR codes directly from the Home Join Match scanner.
+  try{
+   const u=new URL(data.trim());
+   if(u.protocol==='pitchmate:'&&u.hostname==='join-tournament'){
+    const tid=u.searchParams.get('id')?.trim();
+    const fixture=u.searchParams.get('fixture')?.trim();
+    const code=u.searchParams.get('code')?.trim();
+    if(tid&&fixture&&code){
+     setScan(false);setError('');
+     router.replace({pathname:'/join-tournament',params:{id:tid,fixture,code}});
+     return;
+    }
+   }
+  }catch{
+   // Fall through to standard shared-match QR parsing.
+  }
   const parsed=parseInviteQrPayload(data);
   if(!parsed.ok){
    setScan(false);
