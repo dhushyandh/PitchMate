@@ -13,9 +13,10 @@ import {applyDisciplineStatus,reinstateTeam} from '../../../../shared/tournament
 import {changeCompetition,type Control} from '../../../../shared/tournament/controls';
 import {tournamentView} from '../../../../shared/tournament/index';
 import {useEffect,useRef,useState} from 'react';
-import {View,Text} from 'react-native';
+import {Pressable,ScrollView,View,Text} from 'react-native';
 import {router,useLocalSearchParams} from 'expo-router';
-import {Action,Back,Body,Card,Chip,Field,Heading,Loading,Screen} from '../../components/ui';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import {Action,Back,Badge,Body,Card,Chip,Field,Heading,Loading,Screen,s} from '../../components/ui';
 import {useTheme} from '../../lib/theme';
 import {api,useCloud} from '../../lib/cloud';
 import {livePath,useLiveResource} from '../../lib/live-tournament';
@@ -166,9 +167,10 @@ function LocalTools({id}:{id:string}){
 }
 type PanelData=Pick<LiveTournamentDetail,'revision'|'finished'|'tournament'|'total'|'completed'>&{fixtures:Pick<LiveTournamentDetail['fixtures'][number],'started'|'edit'|'key'|'teams'|'roundLabel'|'status'>[]};
 function Panel({d,online,localTools,errorMessage,send}:{online?:LiveTournamentDetail;localTools?:React.ReactNode;d:PanelData;errorMessage:string;send:(body:object)=>Promise<void>}){
- const {palette}=useTheme();
+ const {palette,isDark}=useTheme();
  const [decision,setDecision]=useState<(Decision&{revision:number})>(),[reason,setReason]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const [statusFilter,setStatusFilter]=useState<string>('all');
+ const [expandedId,setExpandedId]=useState<string|null>(null);
  const [policy,setPolicy]=useState<LeagueDisciplinePolicy>('preserve-and-walkover');
  const [targetStatus,setTargetStatus]=useState<Exclude<TeamDisciplineStatus,'active'>>('disqualified');
  const t=d.tournament,phase=d.finished?'completed':t.phase??'live',entries=t.entries??[];
@@ -243,47 +245,154 @@ function Panel({d,online,localTools,errorMessage,send}:{online?:LiveTournamentDe
    {section==='home'&&online&&<Action secondary label={phase==='registration'?'View public registration':'Matches, standings & stats'}
      onPress={()=>router.push({pathname:phase==='registration'?'/tournaments/public':'/tournaments/online',params:{id}})}/>}
    {section==='teams'&&phase==='registration'&&<>
-    <Card style={{gap:10}}>
-     <Heading>Registration dashboard</Heading>
-     <View style={{flexDirection:'row',borderWidth:1,borderColor:palette.cardBorder,borderRadius:16,overflow:'hidden',backgroundColor:palette.chipBg}}>
-      {([['Pending',pendingCount],['Approved',approvedCount],['Waitlisted',waitlistedCount],['Rejected',rejectedCount]] as const).map(([label,count],idx)=>(
-       <View key={label} style={{flex:1,alignItems:'center',paddingVertical:10,borderLeftWidth:idx===0?0:1,borderLeftColor:palette.divider,gap:2}}>
-        <Text style={{fontSize:20,fontWeight:'800',color:palette.ink,fontVariant:['tabular-nums']}}>{count}</Text>
-        <Text style={{fontSize:10.5,fontWeight:'700',color:palette.sub}}>{label}</Text>
+    <Card style={{gap:11,padding:14}}>
+     <View style={s.between}>
+      <Heading>Registration</Heading>
+      <View style={{paddingHorizontal:9,paddingVertical:3,borderRadius:10,backgroundColor:palette.accentSoft}}>
+       <Text style={{fontSize:11,fontWeight:'800',color:palette.accent}}>{approvedCount}/{limit.maxTeams} spots</Text>
+      </View>
+     </View>
+     <View style={{flexDirection:'row',gap:7}}>
+      {([
+       ['Pending',pendingCount,isDark?'#F5C469':'#B26A0E',isDark?'#3F3019':'#FBF0D9'],
+       ['Approved',approvedCount,isDark?'#7CE0A3':'#1E824C',isDark?'#173B2A':'#E6F6EC'],
+       ['Waitlist',waitlistedCount,palette.accent,palette.accentSoft],
+       ['Rejected',rejectedCount,isDark?'#F6A4B7':'#A52343',isDark?'#3F1F2E':'#FBE7EC'],
+      ] as const).map(([lbl,cnt,fg,bg])=>(
+       <View key={lbl} style={{flex:1,alignItems:'center',paddingVertical:9,borderRadius:14,backgroundColor:bg,gap:1}}>
+        <Text style={{fontSize:19,fontWeight:'800',color:fg,fontVariant:['tabular-nums']}}>{cnt}</Text>
+        <Text style={{fontSize:10,fontWeight:'700',color:fg}} numberOfLines={1}>{lbl}</Text>
        </View>
       ))}
      </View>
-     <Body muted>Total: {entries.length} · Changes requested: {changesCount} · Capacity remaining: {remaining} of {limit.maxTeams} (min {limit.minTeams})</Body>
-     {t.registrationDeadline&&<Body muted>Deadline: {new Date(t.registrationDeadline).toLocaleDateString()}</Body>}
+     <Text style={{fontSize:12,color:palette.sub}}>
+      {remaining} remaining · Min {limit.minTeams} to start{changesCount>0?` · ${changesCount} changes requested`:''}{t.registrationDeadline?` · Closes ${new Date(t.registrationDeadline).toLocaleDateString()}`:''}
+     </Text>
      <Action label="Close registration & build fixtures" disabled={pendingCount>0||approvedCount<limit.minTeams} onPress={()=>choose({kind:'close',label:'Close registration'})}/>
-     {pendingCount>0&&<Body muted>Resolve all {pendingCount} pending applications before closing registration.</Body>}
-     {pendingCount===0&&approvedCount<limit.minTeams&&<Body muted>Approve at least {limit.minTeams-approvedCount} more team(s) to meet format requirements.</Body>}
+     {pendingCount>0&&<Text style={{fontSize:12,color:isDark?'#F5C469':'#B26A0E',fontWeight:'600'}}>Review {pendingCount} pending {pendingCount===1?'application':'applications'} before closing.</Text>}
+     {pendingCount===0&&approvedCount<limit.minTeams&&<Text style={{fontSize:12,color:isDark?'#F5C469':'#B26A0E',fontWeight:'600'}}>Approve {limit.minTeams-approvedCount} more team(s) to meet the minimum.</Text>}
     </Card>
-    <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>
-     {([['all','All'],['pending','Pending'],['approved','Approved'],['waitlisted','Waitlisted'],['changes-requested','Changes'],['rejected','Rejected'],['withdrawn','Withdrawn']] as const).map(([key,label])=>(
-      <Chip key={key} label={label} selected={statusFilter===key} onPress={()=>setStatusFilter(key)}/>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:6,paddingVertical:2}}>
+     {([
+      ['all',`All (${entries.length})`],
+      ['pending',`Pending (${pendingCount})`],
+      ['approved',`Approved (${approvedCount})`],
+      ['waitlisted',`Waitlist (${waitlistedCount})`],
+      ['changes-requested',`Changes (${changesCount})`],
+      ['rejected',`Rejected (${rejectedCount})`],
+      ['withdrawn',`Withdrawn (${countBy('withdrawn')})`],
+     ] as const).map(([key,lbl])=>(
+      <Chip key={key} label={lbl} selected={statusFilter===key} onPress={()=>setStatusFilter(key)}/>
      ))}
-    </View>
+    </ScrollView>
     {visibleEntries.length===0&&<Card><Body muted>No applications in this status.</Body></Card>}
     {visibleEntries.map(({team,status,reason})=>{
+     const isOpen=expandedId===team.id;
      const warnings:string[]=[];
-     if(team.players.length<11)warnings.push('Fewer than 11 players in squad');
-     if(!team.captain)warnings.push('No captain designated');
-     if(!team.keeper)warnings.push('No wicketkeeper designated');
-     const roleSummary=team.roles?Object.entries(team.roles).filter(([name])=>team.players.includes(name)).map(([name,role])=>`${name} (${role})`).join(', '):'';
-     return <Card key={team.id} style={{gap:6}}>
-      <Heading>{team.name} · {status.replace('-',' ').toUpperCase()}</Heading>
-      <Body>XI ({team.players.slice(0,11).length}) · {team.players.slice(0,11).join(', ')}</Body>
-      <Body muted>C · {team.captain||'Not set'}   WK · {team.keeper||'Not set'}</Body>
-      {!!roleSummary&&<Body muted>Roles · {roleSummary}</Body>}
-      {team.players.length>11&&<Body muted>Reserves · {team.players.slice(11).join(', ')}</Body>}
-      {warnings.map((w,i)=><Body key={i}>⚠ {w}</Body>)}
-      {!!reason&&<Body muted>Note: {reason}</Body>}
-      {(status==='pending'||status==='waitlisted')&&<Action label={status==='waitlisted'?'Promote & approve':'Approve'} disabled={approvedCount>=limit.maxTeams} onPress={()=>choose({kind:'approve',team:team.id,label:'Approve '+team.name})}/>}
-      {status==='pending'&&<Action secondary label="Request changes" onPress={()=>choose({kind:'request-changes',team:team.id,label:'Request changes from '+team.name})}/>}
-      {status==='pending'&&<Action secondary label="Move to waitlist" onPress={()=>choose({kind:'waitlist',team:team.id,label:'Waitlist '+team.name})}/>}
-      {(status==='pending'||status==='waitlisted'||status==='changes-requested'||status==='approved')&&<Action secondary label={status==='approved'?'Remove approved team':'Reject with reason'} onPress={()=>choose({kind:'reject',team:team.id,label:(status==='approved'?'Remove ':'Reject ')+team.name})}/>}
-     </Card>;
+     if(team.players.length<11)warnings.push('Fewer than 11 players');
+     if(!team.captain)warnings.push('No captain set');
+     if(!team.keeper)warnings.push('No wicketkeeper set');
+     const pill=status==='approved'
+      ?{fg:isDark?'#7CE0A3':'#1E824C',bg:isDark?'#173B2A':'#E6F6EC',text:'Approved'}
+      :status==='rejected'||status==='withdrawn'||status==='disqualified'
+       ?{fg:isDark?'#F6A4B7':'#A52343',bg:isDark?'#3F1F2E':'#FBE7EC',text:status==='withdrawn'?'Withdrawn':status==='disqualified'?'Disqualified':'Rejected'}
+       :status==='waitlisted'
+        ?{fg:palette.accent,bg:palette.accentSoft,text:'Waitlisted'}
+        :{fg:isDark?'#F5C469':'#B26A0E',bg:isDark?'#3F3019':'#FBF0D9',text:status==='changes-requested'?'Changes':'Pending'};
+     return (
+      <Card key={team.id} style={{gap:10,padding:13}}>
+       <View style={s.row}>
+        <Badge team={team} size={38}/>
+        <View style={{flex:1,gap:2}}>
+         <Text style={{fontSize:15,fontWeight:'800',color:palette.ink}} numberOfLines={1}>{team.name}</Text>
+         <Text style={{fontSize:11.5,color:palette.sub}} numberOfLines={1}>
+          {team.players.length} players · C: {team.captain||'—'} · WK: {team.keeper||'—'}
+         </Text>
+        </View>
+        <View style={{paddingHorizontal:9,paddingVertical:4,borderRadius:10,backgroundColor:pill.bg}}>
+         <Text style={{fontSize:10.5,fontWeight:'800',color:pill.fg}}>{pill.text}</Text>
+        </View>
+       </View>
+
+       {warnings.length>0&&(
+        <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>
+         {warnings.map((w,i)=>(
+          <View key={i} style={{paddingHorizontal:8,paddingVertical:3,borderRadius:8,backgroundColor:isDark?'#3F3019':'#FBF0D9'}}>
+           <Text style={{fontSize:11,fontWeight:'700',color:isDark?'#F5C469':'#B26A0E'}}>{w}</Text>
+          </View>
+         ))}
+        </View>
+       )}
+
+       {!!reason&&(
+        <View style={{paddingHorizontal:10,paddingVertical:7,borderRadius:11,backgroundColor:palette.chipBg}}>
+         <Text style={{fontSize:12,color:palette.sub}}>Note: {reason}</Text>
+        </View>
+       )}
+
+       <Pressable
+        accessibilityRole="button"
+        onPress={()=>setExpandedId(isOpen?null:team.id)}
+        style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingVertical:6,borderTopWidth:1,borderTopColor:palette.divider}}
+       >
+        <Text style={{fontSize:12.5,fontWeight:'700',color:palette.accent}}>
+         {isOpen?'Hide squad':`View squad (${team.players.length})`}
+        </Text>
+        <Ionicons name={isOpen?'chevron-up':'chevron-down'} size={16} color={palette.accent}/>
+       </Pressable>
+
+       {isOpen&&(
+        <View style={{gap:5}}>
+         {team.players.map((p,idx)=>{
+          const isC=team.captain===p;
+          const isWK=team.keeper===p;
+          const role=team.roles?.[p];
+          return (
+           <View key={p+idx} style={{flexDirection:'row',alignItems:'center',gap:6,paddingVertical:4,paddingHorizontal:8,borderRadius:10,backgroundColor:palette.chipBg}}>
+            <Text style={{width:18,fontSize:11,fontWeight:'700',color:palette.sub}}>{idx+1}</Text>
+            <Text style={{flex:1,fontSize:13,fontWeight:'600',color:palette.ink}} numberOfLines={1}>{p}</Text>
+            {isC&&<View style={{paddingHorizontal:6,paddingVertical:1,borderRadius:6,backgroundColor:palette.accent}}><Text style={{fontSize:10,fontWeight:'800',color:'#FFF'}}>C</Text></View>}
+            {isWK&&<View style={{paddingHorizontal:6,paddingVertical:1,borderRadius:6,backgroundColor:palette.accentSoft}}><Text style={{fontSize:10,fontWeight:'800',color:palette.accent}}>WK</Text></View>}
+            {!!role&&<Text style={{fontSize:11,fontWeight:'600',color:palette.sub}}>{role}</Text>}
+           </View>
+          );
+         })}
+        </View>
+       )}
+
+       <View style={{gap:7}}>
+        {(status==='pending'||status==='waitlisted')&&(
+         <Action label={status==='waitlisted'?'Promote & approve':'Approve'} disabled={approvedCount>=limit.maxTeams} onPress={()=>choose({kind:'approve',team:team.id,label:'Approve '+team.name})}/>
+        )}
+        {status==='pending'&&(
+         <View style={{flexDirection:'row',gap:7}}>
+          <View style={{flex:1}}><Action secondary label="Changes" onPress={()=>choose({kind:'request-changes',team:team.id,label:'Request changes from '+team.name})}/></View>
+          <View style={{flex:1}}><Action secondary label="Waitlist" onPress={()=>choose({kind:'waitlist',team:team.id,label:'Waitlist '+team.name})}/></View>
+         </View>
+        )}
+        {(status==='pending'||status==='waitlisted'||status==='changes-requested'||status==='approved')&&(
+         <Pressable
+          accessibilityRole="button"
+          onPress={()=>choose({kind:'reject',team:team.id,label:(status==='approved'?'Remove ':'Reject ')+team.name})}
+          style={({pressed})=>({
+           minHeight:40,
+           borderRadius:13,
+           borderWidth:1,
+           borderColor:isDark?'#6B2D41':'#E8B5C4',
+           backgroundColor:isDark?'#2F1722':'#FDF2F5',
+           alignItems:'center',
+           justifyContent:'center',
+           opacity:pressed?0.75:1,
+          })}
+         >
+          <Text style={{fontSize:13,fontWeight:'700',color:isDark?'#F6A4B7':'#A52343'}}>
+           {status==='approved'?'Remove team':'Reject with reason'}
+          </Text>
+         </Pressable>
+        )}
+       </View>
+      </Card>
+     );
     })}
    </>}
    {section==='teams'&&phase!=='registration'&&<Card style={{gap:12}}>
