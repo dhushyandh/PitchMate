@@ -78,8 +78,25 @@ export function Field({label,onClear,...props}:TextInputProps&{label:string;onCl
 }
 
 export function Chip({label,selected,onPress}:{label:string;selected:boolean;onPress:()=>void}){
-  const {palette}=useTheme();
-  return <Pressable accessibilityRole="button" accessibilityState={{selected}} onPress={onPress} style={[s.chip,{backgroundColor:selected?palette.accent:palette.chipBg,borderColor:selected?palette.accent:palette.chipBorder,borderWidth:1}]}><Text style={{fontSize:14,fontWeight:'700',color:selected?'white':palette.ink}}>{label}</Text></Pressable>;
+  const {palette,isDark}=useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{selected}}
+      onPress={onPress}
+      style={({pressed})=>[
+        s.chip,
+        {
+          backgroundColor:selected?palette.accent:(isDark?'rgba(255,255,255,0.06)':palette.card),
+          borderColor:selected?palette.accent:palette.cardBorder,
+          borderWidth:1,
+          opacity:pressed?0.78:1,
+        },
+      ]}
+    >
+      <Text numberOfLines={1} style={{fontSize:12.5,fontWeight:'700',letterSpacing:0.1,color:selected?'#FFFFFF':palette.ink}}>{label}</Text>
+    </Pressable>
+  );
 }
 
 export function Back({title,right}:{title:string;right?:ReactNode}){
@@ -200,7 +217,7 @@ export const s=StyleSheet.create({
   secondary:{backgroundColor:'rgba(255,255,255,0.7)',borderColor:'#fff',borderWidth:1},
   secondaryText:{fontSize:15,fontWeight:'700',color:colors.ink},
   field:{backgroundColor:'rgba(255,255,255,.72)',borderColor:'#fff',borderWidth:1,borderRadius:17,fontSize:16,color:colors.ink,padding:14,minHeight:50},
-  chip:{backgroundColor:'rgba(255,255,255,.73)',paddingHorizontal:16,paddingVertical:10,borderRadius:20},
+  chip:{paddingHorizontal:13,paddingVertical:7,minHeight:34,borderRadius:17,alignItems:'center',justifyContent:'center'},
   circle:{width:44,height:44,borderRadius:22,backgroundColor:'#fff',alignItems:'center',justifyContent:'center'},
   status:{fontWeight:'700',fontSize:12},
   score:{fontSize:31,fontWeight:'800',color:colors.ink,letterSpacing:-1},

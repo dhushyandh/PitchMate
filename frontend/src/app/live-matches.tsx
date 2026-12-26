@@ -9,7 +9,7 @@ import {
   type LiveMatchesPage,
 } from '../../../shared/cricket/spectator';
 import { useOnPull, usePull } from '../components/Refresh';
-import { Action, Back, Body, Card, Chip, Empty, ErrorBanner, Heading, Screen, s } from '../components/ui';
+import { Action, Back, Badge, Body, Card, Chip, Empty, ErrorBanner, Heading, Screen, s } from '../components/ui';
 import { useCapabilities } from '../lib/capabilities';
 import { api, ApiHttpError, useCloud } from '../lib/cloud';
 import { loadRecentlyWatched, type RecentlyWatchedItem } from '../lib/recently-watched';
@@ -285,54 +285,92 @@ function LiveMatchesFeed({ token,onShared }: { token: string;onShared:()=>void }
           )
         }
         renderItem={({ item }) => (
-          <Pressable accessibilityRole="button" accessibilityLabel={`Watch ${item.teams[0].name} vs ${item.teams[1].name}`} onPress={() => openMatch(item)}>
-            <Card style={{ gap: 9 }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Watch ${item.teams[0].name} vs ${item.teams[1].name}`}
+            onPress={() => openMatch(item)}
+            style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
+          >
+            <Card style={{ gap: 11, padding: 14, borderColor: palette.accent }}>
               <View style={s.between}>
-                <View
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: 5,
-                    backgroundColor: isDark ? '#431F2C' : '#FBE4EC',
-                    paddingHorizontal: 9,
-                    paddingVertical: 4,
-                    borderRadius: 12,
-                  }}
-                >
-                  <Ionicons name="radio" size={12} color={isDark ? '#F694B0' : '#B82851'} />
-                  <Text style={{ fontSize: 10.5, fontWeight: '800', color: isDark ? '#F694B0' : '#B82851' }}>
-                    {item.phase === 'innings-break' ? 'INNINGS BREAK' : 'LIVE'}
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 5,
+                      backgroundColor: isDark ? '#431F2C' : '#FBE4EC',
+                      paddingHorizontal: 8,
+                      paddingVertical: 3,
+                      borderRadius: 10,
+                    }}
+                  >
+                    <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: isDark ? '#F694B0' : '#B82851' }} />
+                    <Text style={{ fontSize: 10, fontWeight: '800', color: isDark ? '#F694B0' : '#B82851', letterSpacing: 0.4 }}>
+                      {item.phase === 'innings-break' ? 'BREAK' : 'LIVE'}
+                    </Text>
+                  </View>
+                  <Text style={{ flex: 1, fontSize: 11.5, fontWeight: '700', color: palette.accent }} numberOfLines={1}>
+                    {item.tournamentName} · {item.round}
                   </Text>
                 </View>
-                <Text style={{ fontSize: 11.5, color: palette.sub, fontWeight: '600' }}>
+                <Text style={{ fontSize: 11, color: palette.sub, fontWeight: '600' }}>
                   {formatRelativeUpdate(item.updatedAt)}
                 </Text>
               </View>
 
-              <Text style={{ fontSize: 12, fontWeight: '700', color: palette.accent }} numberOfLines={1}>
-                {item.tournamentName} · {item.round}
-              </Text>
-
-              <View style={{ gap: 5 }}>
+              <View style={{ gap: 8 }}>
                 {item.teams.map((t, idx) => (
-                  <View key={idx} style={s.between}>
-                    <Text style={{ flex: 1, fontSize: 15, fontWeight: '800', color: palette.ink }} numberOfLines={1}>
+                  <View key={idx} style={{ flexDirection: 'row', alignItems: 'center', gap: 9 }}>
+                    <Badge team={{ id: `${item.matchId}-${idx}`, name: t.name, players: [] }} size={30} />
+                    <Text style={{ flex: 1, fontSize: 14.5, fontWeight: '800', color: palette.ink }} numberOfLines={1}>
                       {t.name}
                     </Text>
-                    <Text style={{ fontSize: 14.5, fontWeight: '800', color: t.score ? palette.ink : palette.sub }}>
-                      {t.score ? `${t.score} (${t.overs})` : 'Yet to bat'}
-                    </Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 4 }}>
+                      <Text
+                        style={{
+                          fontSize: 16,
+                          fontWeight: '800',
+                          color: t.score ? palette.ink : palette.sub,
+                          fontVariant: ['tabular-nums'],
+                        }}
+                      >
+                        {t.score || '—'}
+                      </Text>
+                      {!!t.score && (
+                        <Text style={{ fontSize: 11.5, fontWeight: '600', color: palette.sub, fontVariant: ['tabular-nums'] }}>
+                          ({t.overs})
+                        </Text>
+                      )}
+                    </View>
                   </View>
                 ))}
               </View>
 
-              <View style={s.between}>
-                <Text style={{ fontSize: 11.5, color: palette.sub }} numberOfLines={1}>
+              <View
+                style={{
+                  borderTopWidth: 1,
+                  borderTopColor: palette.divider,
+                  paddingTop: 9,
+                  ...s.between,
+                }}
+              >
+                <Text style={{ flex: 1, fontSize: 11.5, fontWeight: '600', color: palette.sub }} numberOfLines={1}>
                   {item.ground || 'Local ground'} · {item.overs} ov
                 </Text>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                  <Text style={{ fontSize: 12, fontWeight: '800', color: palette.accent }}>Watch</Text>
-                  <Ionicons name="chevron-forward" size={14} color={palette.accent} />
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 3,
+                    paddingHorizontal: 10,
+                    paddingVertical: 5,
+                    borderRadius: 11,
+                    backgroundColor: palette.accentSoft,
+                  }}
+                >
+                  <Text style={{ fontSize: 11.5, fontWeight: '800', color: palette.accent }}>Watch live</Text>
+                  <Ionicons name="chevron-forward" size={13} color={palette.accent} />
                 </View>
               </View>
             </Card>
