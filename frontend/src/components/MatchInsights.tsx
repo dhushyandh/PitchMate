@@ -100,7 +100,14 @@ function ScoringTempo({overs}:{overs:OverSummary[]}) {
  const active=recent.find(o=>o.over===focus)??recent.at(-1);
  const t=useMemo(()=>tempo(recent),[recent]);
  if(!active)return <IllustratedEmpty kind="chart" title="Scoring trends" detail="Record a delivery to see the scoring breakdown."/>;
- const max=Math.max(1,...recent.map(o=>o.runs));
+ const maxRaw=Math.max(6,...recent.map(o=>o.runs));
+ const step=maxRaw<=12?2:maxRaw<=24?4:6;
+ const max=Math.ceil(maxRaw/step)*step;
+ const avgRR=t.balls?(t.runs*6)/t.balls:0;
+ const barSlot=Math.max(44,Math.min(64,Math.floor(260/Math.max(recent.length,1))));
+ const svgW=Math.max(260,recent.length*barSlot+44);
+ const plotTop=22,plotH=108,plotBottom=plotTop+plotH,axisLeft=28,plotRight=svgW-10;
+ const yFor=(v:number)=>plotBottom-Math.max(0,Math.min(1,v/max))*plotH;
  const sources=[
   {name:t.fours+' fours',value:t.fours*4,color:'#9761ED'},
   {name:t.sixes+' sixes',value:t.sixes*6,color:'#EA5893'},
@@ -110,33 +117,130 @@ function ScoringTempo({overs}:{overs:OverSummary[]}) {
  const pale='#EEDBFF';
  return <>
  <Panel>
-  <View style={{flexDirection:'row',gap:5,flexWrap:'wrap'}}>
-   {[0,3,5].map(n=><Pressable key={n} accessibilityRole="button" accessibilityState={{selected:windowSize===n}} onPress={()=>{setWindowSize(n);setFocus(null)}} style={{paddingHorizontal:11,paddingVertical:9,borderRadius:20,backgroundColor:windowSize===n?'#EDD8FF':'#FFFFFF17'}}>
-    <Text style={{color:windowSize===n?'#301546':'#FFF',fontSize:12,fontWeight:'700'}}>{n?'Last '+n:'All overs'}</Text>
-   </Pressable>)}
+  <View style={s.between}>
+   <View style={{flexDirection:'row',gap:4,backgroundColor:'#FFFFFF14',padding:3,borderRadius:16}}>
+    {[0,3,5].map(n=><Pressable key={n} accessibilityRole="button" accessibilityState={{selected:windowSize===n}} onPress={()=>{setWindowSize(n);setFocus(null)}} style={{paddingHorizontal:11,paddingVertical:6,borderRadius:13,backgroundColor:windowSize===n?'#EDD8FF':'transparent'}}>
+     <Text style={{color:windowSize===n?'#301546':'#EFE3FF',fontSize:11.5,fontWeight:'700'}}>{n?'Last '+n:'All'}</Text>
+    </Pressable>)}
+   </View>
+   <View style={{flexDirection:'row',gap:8,alignItems:'center'}}>
+    <View style={{flexDirection:'row',alignItems:'center',gap:3}}><View style={{width:7,height:7,borderRadius:3.5,backgroundColor:'#FF85B5'}}/><Text style={{color:pale,fontSize:10.5,fontWeight:'600'}}>W</Text></View>
+    <View style={{flexDirection:'row',alignItems:'center',gap:3}}><View style={{width:10,height:1.5,backgroundColor:'#FFD699'}}/><Text style={{color:pale,fontSize:10.5,fontWeight:'600'}}>Avg</Text></View>
+   </View>
   </View>
   <View style={s.between}>
-   <View style={{gap:3}}><Kicker>RUN RATE</Kicker><Text style={{color:'white',fontSize:36,fontWeight:'800',letterSpacing:-1}}>{t.balls?runRate(t.runs,t.balls):'—'}</Text></View>
-   <View style={{alignItems:'flex-end',gap:4}}><Text style={{fontSize:21,fontWeight:'800',color:'#FFF'}}>{t.runs}/{t.wickets}</Text><Text style={{color:pale,fontSize:12}}>{oversText(t.balls)} overs</Text></View>
+   <View style={{gap:1}}><Kicker>RUN RATE</Kicker><Text style={{color:'white',fontSize:32,fontWeight:'800',letterSpacing:-1,fontVariant:['tabular-nums']}}>{t.balls?runRate(t.runs,t.balls):'—'}</Text></View>
+   <View style={{alignItems:'flex-end',gap:2}}><Text style={{fontSize:20,fontWeight:'800',color:'#FFF',fontVariant:['tabular-nums']}}>{t.runs}/{t.wickets}</Text><Text style={{color:pale,fontSize:11.5,fontWeight:'600'}}>{oversText(t.balls)} overs</Text></View>
   </View>
-  <ScrollView key={windowSize} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{flexGrow:1,gap:5}} ref={chart} onContentSizeChange={()=>{if(focus===null)chart.current?.scrollToEnd({animated:false})}}>
-   {recent.map(o=>{
-    const selected=o.over===active.over;
-    const color=selected?'#FFCA94':'#C5A4FA';
-    return <Pressable key={o.over} accessibilityRole="button" accessibilityLabel={'Over '+o.over+', '+o.runs+' runs, '+o.wickets+' wickets'} accessibilityState={{selected}} onPress={()=>setFocus(o.over===recent.at(-1)?.over?null:o.over)} style={{flexGrow:1,minWidth:34,alignItems:'center',justifyContent:'flex-end',gap:6}}>
-     <View style={{flexDirection:'row',gap:3,height:6}}>{Array.from({length:Math.min(o.wickets,4)},(_,n)=><View key={n} style={{width:6,height:6,borderRadius:3,backgroundColor:'#FF85B5'}}/>)}</View>
-     <Text style={{fontSize:12,color:'white',fontWeight:'700'}}>{o.runs}</Text>
-     <View style={{height:74,justifyContent:'flex-end',backgroundColor:'#FFFFFF12',width:'80%',maxWidth:40,borderRadius:9}}>
-      <View style={{height:Math.max(2,o.runs/max*74),borderRadius:9,backgroundColor:color}}/>
-     </View>
-     <Text style={{fontSize:12,color:selected?color:pale,fontWeight:'700'}}>{o.over}{o.complete?'':'*'}</Text>
-    </Pressable>
-   })}
+  <ScrollView key={windowSize} horizontal showsHorizontalScrollIndicator={false} ref={chart} onContentSizeChange={()=>{if(focus===null)chart.current?.scrollToEnd({animated:false})}}>
+   <View style={{width:svgW,height:plotBottom+24}}>
+    <Svg width={svgW} height={plotBottom+24}>
+     {[0,max/2,max].map(tick=>{
+      const y=yFor(tick);
+      return (
+       <Line
+        key={'g'+tick}
+        x1={axisLeft}
+        y1={y}
+        x2={plotRight}
+        y2={y}
+        stroke={tick===0?'#FFFFFF55':'#FFFFFF1E'}
+        strokeWidth={tick===0?1.2:1}
+        strokeDasharray={tick===0?undefined:'4,4'}
+       />
+      );
+     })}
+     {[0,max/2,max].map(tick=>(
+      <SvgText
+       key={'t'+tick}
+       x={axisLeft-6}
+       y={yFor(tick)+3.5}
+       fill="#D8C2F2"
+       fontSize={10}
+       fontWeight="600"
+       textAnchor="end"
+      >
+       {Math.round(tick)}
+      </SvgText>
+     ))}
+     {avgRR>0&&avgRR<=max&&(
+      <Line
+       x1={axisLeft}
+       y1={yFor(avgRR)}
+       x2={plotRight}
+       y2={yFor(avgRR)}
+       stroke="#FFD699"
+       strokeWidth={1.3}
+       strokeDasharray="5,4"
+      />
+     )}
+     {recent.map((o,idx)=>{
+      const selected=o.over===active.over;
+      const cx=axisLeft+idx*barSlot+barSlot/2;
+      const h=o.runs>0?Math.max(5,(o.runs/max)*plotH):2;
+      const y=plotBottom-h;
+      return (
+       <SvgText key={'lbl'+o.over} x={cx} y={y-6} fill={selected?'#FFCA94':'#FFFFFF'} fontSize={10.5} fontWeight="700" textAnchor="middle">
+        {o.runs}
+       </SvgText>
+      );
+     })}
+     {recent.map((o,idx)=>{
+      const selected=o.over===active.over;
+      const cx=axisLeft+idx*barSlot+barSlot/2;
+      const barW=Math.min(26,barSlot*0.54);
+      const h=o.runs>0?Math.max(5,(o.runs/max)*plotH):2;
+      const y=plotBottom-h;
+      return (
+       <Polyline
+        key={'bar'+o.over}
+        points={`${cx-barW/2},${plotBottom} ${cx-barW/2},${y+4} ${cx+barW/2},${y+4} ${cx+barW/2},${plotBottom}`}
+        fill={selected?'#FFCA94':'#B894FA'}
+        stroke={selected?'#FFCA94':'#B894FA'}
+        strokeWidth={barW>10?6:2}
+        strokeLinejoin="round"
+       />
+      );
+     })}
+     {recent.map((o,idx)=>{
+      if(!o.wickets)return null;
+      const cx=axisLeft+idx*barSlot+barSlot/2;
+      const h=o.runs>0?Math.max(5,(o.runs/max)*plotH):2;
+      const cy=Math.max(7,plotBottom-h-20);
+      return (
+       <Circle key={'wk'+o.over} cx={cx} cy={cy} r={4.5} fill="#FF79B0"/>
+      );
+     })}
+     {recent.map((o,idx)=>{
+      const selected=o.over===active.over;
+      const cx=axisLeft+idx*barSlot+barSlot/2;
+      return (
+       <SvgText key={'ox'+o.over} x={cx} y={plotBottom+16} fill={selected?'#FFCA94':'#D8C2F2'} fontSize={10.5} fontWeight={selected?'800':'600'} textAnchor="middle">
+        {`${o.over}${o.complete?'':'*'}`}
+       </SvgText>
+      );
+     })}
+    </Svg>
+    <View style={{position:'absolute',top:0,left:axisLeft,right:10,bottom:0,flexDirection:'row'}}>
+     {recent.map(o=>(
+      <Pressable
+       key={'hit'+o.over}
+       accessibilityRole="button"
+       accessibilityLabel={'Over '+o.over+', '+o.runs+' runs, '+o.wickets+' wickets'}
+       accessibilityState={{selected:o.over===active.over}}
+       onPress={()=>setFocus(o.over===recent.at(-1)?.over?null:o.over)}
+       style={{width:barSlot,height:plotBottom+24}}
+      />
+     ))}
+    </View>
+   </View>
   </ScrollView>
-  <View style={{gap:9,borderTopWidth:1,borderTopColor:'#FFFFFF38',paddingTop:12}}>
-   <View style={s.row}><Text style={{flex:1,color:'white',fontWeight:'700',fontSize:13}}>Over {active.over} · {active.bowler}</Text><Text style={{color:pale,fontSize:12}}>{active.runs} runs · {active.wickets} W</Text></View>
+  <View style={{gap:8,borderTopWidth:1,borderTopColor:'#FFFFFF2E',paddingTop:10}}>
+   <View style={s.between}>
+    <Text style={{color:'white',fontWeight:'700',fontSize:13}}>Over {active.over} · {active.bowler}</Text>
+    <Text style={{color:pale,fontSize:12,fontWeight:'600'}}>{active.runs} runs · {active.wickets} W{!active.complete?' · in progress':''}</Text>
+   </View>
    <View style={{flexDirection:'row',gap:6,flexWrap:'wrap'}}>{active.deliveries.map(d=><Ball key={d.number} d={d}/>)}</View>
-   <Text style={{color:pale,fontSize:11}}>Tap a bar to inspect an over. Pink dots mark wickets.{!recent.at(-1)?.complete?' * Partial over.':''}</Text>
   </View>
  </Panel>
  <Card style={{gap:14,padding:16}}>
