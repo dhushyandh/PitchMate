@@ -7,7 +7,7 @@ import { derive } from '../../../../shared/scoring-engine/index';
 import { localPlayerCareer } from '../../../../shared/scoring-engine/analytics';
 import { BrandLockup } from '../../components/Brand';
 import { CricketArt, IllustratedEmpty } from '../../components/CricketArt';
-import { CompactScoreCard, HomeStatStrip } from '../../components/HomeCards';
+import { CompactScoreCard, HomeStatStrip, LiveNowStrip } from '../../components/HomeCards';
 import { SharedList } from '../../components/SharedList';
 import { Action, Badge, Body, Card, Heading, IconButton, Loading, Screen, Title, s } from '../../components/ui';
 import { useCapabilities } from '../../lib/capabilities';
@@ -234,6 +234,9 @@ export default function Home() {
           </Pressable>
         </View>
       )}
+
+      {/* Public live tournament matches happening right now */}
+      {canDiscover && session && <LiveNowStrip token={session.access_token} />}
 
       {/* Priority: Resume Active Match */}
       {resumeMatch && (

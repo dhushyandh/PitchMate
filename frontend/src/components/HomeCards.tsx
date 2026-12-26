@@ -1,8 +1,10 @@
-import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { oversText, recordedTotal, type Match, type ScoreState, type Side } from '../../../shared/scoring-engine/index';
+import type { LiveMatchCard, LiveMatchesPage } from '../../../shared/cricket/spectator';
+import { api } from '../lib/cloud';
 import { useTheme } from '../lib/theme';
 import { Badge } from './ui';
 
@@ -145,6 +147,89 @@ export const CompactScoreCard = React.memo(function CompactScoreCard({
     </Pressable>
   );
 });
+
+export function LiveNowStrip({ token }: { token: string }) {
+  const { palette, isDark } = useTheme();
+  const [matches, setMatches] = useState<LiveMatchCard[]>([]);
+
+  const load = useCallback(async () => {
+    try {
+      const page = await api<LiveMatchesPage>('/live-matches?offset=0&limit=10', { token });
+      setMatches(page.matches ?? []);
+    } catch {
+      // Quietly hide when unavailable or offline.
+    }
+  }, [token]);
+
+  useEffect(() => {
+    const first = setTimeout(() => void load(), 0);
+    const timer = setInterval(() => void load(), 15000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(timer);
+    };
+  }, [load]);
+
+  if (!matches.length) return null;
+
+  return (
+    <View style={{ gap: 8 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: isDark ? '#F694B0' : '#B82851' }} />
+          <Text style={{ fontSize: 16, fontWeight: '800', color: palette.ink }}>Live now ({matches.length})</Text>
+        </View>
+        <Pressable onPress={() => router.push('/live-matches')}>
+          <Text style={{ color: palette.accent, fontSize: 12.5, fontWeight: '700' }}>See all</Text>
+        </Pressable>
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingRight: 4 }}>
+        {matches.map((item) => (
+          <Pressable
+            key={`${item.tournamentId}:${item.fixtureKey}`}
+            accessibilityRole="button"
+            accessibilityLabel={`Watch ${item.teams[0].name} vs ${item.teams[1].name}`}
+            onPress={() =>
+              router.push({
+                pathname: '/live-match',
+                params: { tournamentId: item.tournamentId, fixtureKey: item.fixtureKey },
+              })
+            }
+            style={({ pressed }) => ({
+              width: 262,
+              backgroundColor: palette.card,
+              borderColor: palette.accent,
+              borderWidth: 1,
+              borderRadius: 20,
+              padding: 13,
+              gap: 8,
+              opacity: pressed ? 0.82 : 1,
+            })}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+              <Text style={{ fontSize: 11, fontWeight: '800', color: isDark ? '#F694B0' : '#B82851' }}>
+                {item.phase === 'innings-break' ? 'BREAK' : 'LIVE'}
+              </Text>
+              <Text numberOfLines={1} style={{ flex: 1, textAlign: 'right', fontSize: 11, fontWeight: '700', color: palette.accent }}>
+                {item.tournamentName}
+              </Text>
+            </View>
+            {item.teams.map((t, idx) => (
+              <View key={idx} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <Text numberOfLines={1} style={{ flex: 1, fontSize: 13.5, fontWeight: '700', color: palette.ink }}>
+                  {t.name}
+                </Text>
+                <Text style={{ fontSize: 14, fontWeight: '800', color: t.score ? palette.ink : palette.sub, fontVariant: ['tabular-nums'] }}>
+                  {t.score ? `${t.score} (${t.overs})` : '—'}
+                </Text>
+              </View>
+            ))}
+          </Pressable>
+        ))}
+      </ScrollView>
+    </View>
+  );
+}
 
 export function HomeStatStrip({
   matches,
