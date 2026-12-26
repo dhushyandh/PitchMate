@@ -64,6 +64,7 @@ export const controlSchema=z.discriminatedUnion('kind',[
  z.object({kind:z.literal('cancel'),revision:versionSchema,reason}),
  z.object({kind:z.literal('disqualify'),revision:versionSchema,team:idSchema,reason,policy:z.enum(['preserve-and-walkover','exclude-from-standings']).optional(),targetStatus:z.enum(['withdrawn','suspended','disqualified']).optional()}),
  z.object({kind:z.literal('reinstate'),revision:versionSchema,team:idSchema,reason}),
+ z.object({kind:z.literal('redraw'),revision:versionSchema,order:z.array(idSchema).min(2).max(64)}),
  z.object({kind:z.literal('swap'),revision:versionSchema,a:idSchema,b:idSchema})
 ]);
 export const applySchema=z.object({team:clubIdSchema,players:z.array(idSchema).min(11).max(15)}).strict();

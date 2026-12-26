@@ -1,3 +1,5 @@
+import {createInbox,type InboxState} from './inbox-store';
+import {readPending,writePending} from './scoring-outbox';
 import {supabase} from './cloud';
 export type NotificationCategory =
   | 'team'
@@ -18,7 +20,7 @@ export type AppNotification = {
   route?: string;
 };
 
-export async function loadNotifications(user:string):Promise<AppNotification[]>{
+async function loadNotifications(user:string):Promise<AppNotification[]>{
   if(!supabase) throw Error('Sign in to load updates.');
   const {data,error}=await supabase.from('tournament_notifications')
     .select('id,category,title,body,route,read,createdAt:created_at')
@@ -27,11 +29,17 @@ export async function loadNotifications(user:string):Promise<AppNotification[]>{
   return data as AppNotification[];
 }
 
-export async function markNotificationRead(user:string,id?:string){
-  if(!supabase) throw Error('Sign in to save changes.');
-  let query=supabase.from('tournament_notifications').update({read:true}).eq('user_id',user).eq('read',false);
-  if(id)query=query.eq('id',id);
-  const {error}=await query;
-  if(error)throw error;
-  return loadNotifications(user);
+export function inboxFor(user:string){
+  const scope='pm-inbox:v1:'+user;
+  return createInbox<AppNotification>({
+    read:()=>readPending<InboxState<AppNotification>>(scope),
+    save:state=>writePending(scope,state),
+    fetchRows:()=>loadNotifications(user),
+    async acknowledge(ids){
+      if(!supabase)throw Error('Offline');
+      const {error}=await supabase.from('tournament_notifications').update({read:true})
+        .eq('user_id',user).in('id',ids);
+      if(error)throw error;
+    }
+  });
 }

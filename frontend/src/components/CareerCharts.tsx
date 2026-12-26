@@ -2,7 +2,8 @@ import { Text, View } from 'react-native';
 import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
 import type { CareerSummaryV3 } from '../../../shared/scoring-engine/career-v3';
 import { useTheme } from '../lib/theme';
-import { Body, Card, Heading } from './ui';
+import {useState} from 'react';
+import { Body, Card, Heading, Chip } from './ui';
 
 export function CareerCharts({ summary }: { summary: CareerSummaryV3 }) {
   const { palette, isDark } = useTheme();
@@ -11,9 +12,13 @@ export function CareerCharts({ summary }: { summary: CareerSummaryV3 }) {
   const wicketColor = isDark ? '#F6A4B7' : '#C2335A';
   const econColor = isDark ? '#7DD3C0' : '#0D7D6E';
 
-  const runsSeries = summary.runProgression.slice(-10);
-  const wktSeries = summary.wicketProgression.slice(-10);
-  const econSeries = summary.economyTrend.slice(-10);
+  const [page,setPage]=useState(0);
+  const size=6;
+  const length=Math.max(summary.runProgression.length,summary.wicketProgression.length,summary.economyTrend.length);
+  const windowOf=<T,>(rows:T[])=>rows.slice(Math.max(0,rows.length-(page+1)*size),Math.max(0,rows.length-page*size));
+  const runsSeries=windowOf(summary.runProgression);
+  const wktSeries=windowOf(summary.wicketProgression);
+  const econSeries=windowOf(summary.economyTrend);
 
   return (
     <View style={{ gap: 12 }}>
@@ -39,10 +44,14 @@ export function CareerCharts({ summary }: { summary: CareerSummaryV3 }) {
         </Card>
       )}
 
-      {/* Recent Form (Runs per innings) */}
+      <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}>
+        {page*size+size<length?<Chip label="‹ Older" selected={false} onPress={()=>setPage(page+1)}/>:<View/>}
+        <Body muted>{page===0?'Latest innings':'Earlier innings'} · {page+1}/{Math.max(1,Math.ceil(length/size))}</Body>
+        {page>0?<Chip label="Newer ›" selected={false} onPress={()=>setPage(page-1)}/>:<View/>}
+      </View>
       {runsSeries.length > 0 && (
         <Card style={{ gap: 8 }}>
-          <Heading>Recent form (runs)</Heading>
+          <Heading>Runs per innings</Heading>
           <MiniBarChart
             values={runsSeries.map((r) => r.runs)}
             labels={runsSeries.map((r) => r.label)}
@@ -178,7 +187,7 @@ function MiniLineChart({
       </Svg>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
         <Text style={{ fontSize: 10.5, color: inkColor, fontWeight: '700' }}>Start: {values[0]}</Text>
-        <Text style={{ fontSize: 10.5, color: stroke, fontWeight: '800' }}>Total: {values.at(-1)}</Text>
+        <Text style={{ fontSize: 10.5, color: stroke, fontWeight: '800' }}>End: {values.at(-1)}</Text>
       </View>
     </View>
   );

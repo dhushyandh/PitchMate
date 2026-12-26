@@ -1,3 +1,4 @@
+import {SharedLive} from '../components/SharedLive';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Platform, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
@@ -10,7 +11,7 @@ import { api, ApiHttpError, apiURL, useCloud } from '../lib/cloud';
 import { recordRecentlyWatched } from '../lib/recently-watched';
 
 export default function LiveMatchScreen() {
-  const { tournamentId, fixtureKey } = useLocalSearchParams<{ tournamentId: string; fixtureKey: string }>();
+  const { tournamentId, fixtureKey,sharedId } = useLocalSearchParams<{ sharedId?:string; tournamentId: string; fixtureKey: string }>();
   const { session, loading } = useCloud();
   const { can } = useCapabilities();
 
@@ -25,6 +26,7 @@ export default function LiveMatchScreen() {
     );
   }
 
+  if(sharedId&&session&&can('watch_live'))return <SharedLive key={session.user.id+sharedId} mid={sharedId} onBack={()=>{}}/>;
   if (!can('watch_live') || !session || !tournamentId || !fixtureKey) {
     return (
       <Screen>

@@ -35,6 +35,42 @@ test('all migrations: career backfill, fixture CAS/undo, account cleanup and gra
  `);
  assert.equal((await db.query("select * from public.pm_live_feed('xi','short',0,20)")).rows.length,1);
  assert.equal((await db.query('select distinct user_id from public.tournament_notifications')).rows.length,2);
+ await db.exec(`
+ insert into public.tournament_followers(tournament_id,user_id) values ('${a}','${b}');
+ update public.live_tournaments set revision=2,tournament=tournament||'{"phase":"scheduled"}'::jsonb where id='${a}';
+ update public.live_tournaments set revision=3,tournament=tournament||'{"excluded":["club:1"]}'::jsonb where id='${a}';
+ insert into public.tournament_announcements(tournament_id,author_id,title,body) values ('${a}','${a}','Update','Ground changed');
+ update public.live_tournament_fixtures set scorer_id='${b}' where tournament_id='${a}';
+ insert into public.tournament_members(tournament_id,user_id,role) values ('${a}','${b}','SCORER');
+ insert into public.tournament_awards(tournament_id,award_id,title,player_key,player_name,team_name,value_label,confirmed_by)
+ values ('${a}','top','Top scorer','p','Player','XI','15','${a}');
+ insert into public.matches(id,owner_id,active_scorer_id,config,scorecard)
+ select 'm'||n,'${a}','${a}','{"teams":[{"name":"A","players":["Player"]},{"name":"B","players":["Bowler"]}],"overs":6}',
+ '{"phase":"scoring","innings":[{"batting":0,"runs":2,"wickets":0,"balls":1}]}' from generate_series(1,101) n;
+ insert into public.player_match_performances(user_id,match_id,team_name,opponent_name,played_at,result)
+ select '${a}',id,'A','B','2026-01-01','A won' from public.matches;
+ create or replace function auth.uid() returns uuid language sql stable as $$ select current_setting('test.uid')::uuid $$;
+ set local test.uid='${a}';
+ set local role authenticated;
+ `);
+ assert.equal((await db.query('select * from public.pm_shared_live()')).rows.length,0);
+ await db.query("select public.pm_listing('m1',true)");
+ const history=(await db.query<{x:{matchId:string;date:string}}>('select x from public.pm_my_history() x')).rows;
+ assert.equal(history.length,100);
+ const last=history[99].x;
+ assert.equal((await db.query('select * from public.pm_my_history($1,$2)',[last.date,last.matchId])).rows.length,1);
+ await db.exec(`set local test.uid='${b}'`);
+ assert.equal((await db.query('select * from public.pm_my_history()')).rows.length,0);
+ const live=(await db.query<{x:object}>('select x from public.pm_shared_live() x')).rows;
+ assert.equal(live.length,1);
+ assert.doesNotMatch(JSON.stringify(live),/Player|owner_id|invite/);
+ assert.match(JSON.stringify((await db.query("select * from public.pm_shared_live('m1')")).rows),/Player/);
+ const cats=(await db.query<{category:string}>('select category from public.tournament_notifications')).rows.map(x=>x.category);
+ for(const key of ['team','scoring','fixture','award','registration','discipline','announcement'])assert.ok(cats.includes(key),key);
+ await db.exec('savepoint denied');
+ await assert.rejects(db.query("select public.pm_listing('m1',false)"),/owner/);
+ await db.exec("rollback to savepoint denied; reset role; update public.matches set scorecard='{\"phase\":\"completed\"}' where id='m1'");
+ assert.equal((await db.query('select * from public.pm_shared_live()')).rows.length,0);
  await db.exec('rollback');
  await db.exec(`GRANT SELECT ON auth.users TO service_role; INSERT INTO public.cricket_profiles(user_id,display_name,role,batting_hand,bowling_style,location) VALUES
  ('${a}','A','Batter','Not set','',''),('${b}','B','Bowler','Not set','','');`);

@@ -49,3 +49,12 @@ test('wormSeries produces cumulative over points and wicket markers',()=>{
  assert.equal(w.points.at(-1)?.runs,12);
  assert.equal(w.endOver,1);
 });
+
+test('analytics keeps all completed matches while profile shows five',()=>{
+ const base:Match={config:{id:'cup',teams:[{id:'a',name:'Royal XI',players:['Dhushyandh']},{id:'b',name:'Opp',players:['Bowler']}],overs:1,playersPerSide:3,battingFirst:0,ground:'',createdAt:'2026-12-21',initialTarget:4},events:[]};
+ const finished=add(add(base,{type:'start',striker:'Dhushyandh',nonStriker:'Partner',bowler:'Bowler'}),{type:'delivery',runs:4});
+ const career=localPlayerCareer(Array.from({length:18},(_,i)=>({...finished,config:{...finished.config,id:'m'+i}})),'Dhushyandh');
+ assert.equal(career.history.length,18);
+ assert.equal(career.recent.length,5);
+ assert.equal(career.notOuts,18);
+});

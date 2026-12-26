@@ -1,3 +1,4 @@
+import {DrawEditor} from '../../components/DrawEditor';
 import {getFormatLimit} from '../../../../shared/tournament/limits';
 import {previewDisciplineImpact,type LeagueDisciplinePolicy,type TeamDisciplineStatus} from '../../../../shared/tournament/discipline';
 import {useData} from '../../lib/data';
@@ -13,7 +14,7 @@ import {api,useCloud} from '../../lib/cloud';
 import {livePath,useLiveResource} from '../../lib/live-tournament';
 import type {LiveTournamentDetail} from '../../../../shared/live-tournament/types';
 
-type Decision={label:string;kind:string;team?:string;a?:string;b?:string};
+type Decision={label:string;kind:string;team?:string;a?:string;b?:string;order?:string[]};
 export default function Manage(){
  const {session}=useCloud(),{id,local}=useLocalSearchParams<{id:string;local?:string}>();
  if(local==='1')return <LocalControls id={id}/>;
@@ -50,7 +51,7 @@ function LocalControls({id}:{id:string}){
 type PanelData=Pick<LiveTournamentDetail,'revision'|'finished'|'tournament'|'total'|'completed'>&{fixtures:Pick<LiveTournamentDetail['fixtures'][number],'started'|'edit'>[]};
 function Panel({d,errorMessage,send}:{d:PanelData;errorMessage:string;send:(body:object)=>Promise<void>}){
  const {palette}=useTheme();
- const [decision,setDecision]=useState<(Decision&{revision:number})>(),[reason,setReason]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[seed,setSeed]=useState('');
+ const [decision,setDecision]=useState<(Decision&{revision:number})>(),[reason,setReason]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const [statusFilter,setStatusFilter]=useState<string>('all');
  const [policy,setPolicy]=useState<LeagueDisciplinePolicy>('preserve-and-walkover');
  const [targetStatus,setTargetStatus]=useState<Exclude<TeamDisciplineStatus,'active'>>('disqualified');
@@ -67,11 +68,11 @@ function Panel({d,errorMessage,send}:{d:PanelData;errorMessage:string;send:(body
  const choose=(v:Decision)=>{setDecision({...v,revision:d.revision});setReason('');setError('')};
  async function confirm(){
   if(!decision||busy)return;
-  const {kind,revision,team,a,b}=decision;
+  const {kind,revision,team,a,b,order}=decision;
   setBusy(true);
   try{
-   await send({kind,revision,team,a,b,...(needsReason?{reason:reason.trim()}:{}),...(kind==='disqualify'?{policy,targetStatus}:{})});
-   setDecision(undefined);setSeed('');setError('');
+   await send({kind,revision,team,a,b,order,...(needsReason?{reason:reason.trim()}:{}),...(kind==='disqualify'?{policy,targetStatus}:{})});
+   setDecision(undefined);setError('');
   }catch(e){setError(String(e))}finally{setBusy(false)}
  }
  const closed=phase==='completed'||phase==='cancelled';
@@ -97,7 +98,7 @@ function Panel({d,errorMessage,send}:{d:PanelData;errorMessage:string;send:(body
    {decision.kind==='close'&&<Body>Pre-flight: {approvedCount} approved ({limit.minTeams}–{limit.maxTeams} required), {pendingCount} pending, {waitlistedCount} waitlisted. Closing freezes approved squad snapshots and generates fixtures.</Body>}
    {decision.kind==='request-changes'&&<Body>Explain what the team manager should fix before resubmitting.</Body>}
    {decision.kind==='waitlist'&&<Body>Moves this application to the waitlist until a slot opens or you promote it.</Body>}
-   {decision.kind==='swap'&&<Body>This exchanges both teams across all rounds. Schedule times and assigned scorers stay with their slots.</Body>}
+   {decision.kind==='redraw'&&<Body>All rounds will use the revised team positions. Schedule times and assigned scorers stay with their slots.</Body>}
    {needsReason&&<Field label={decision.kind==='request-changes'?'Instructions for manager':'Reason'} value={reason} onChangeText={setReason} maxLength={200}/>}
    {!!error&&<Body>{error}</Body>}
    <Action label="Confirm" disabled={busy||!!errorMessage||(needsReason&&reason.trim().length<3)} onPress={()=>void confirm()}/>
@@ -151,11 +152,9 @@ function Panel({d,errorMessage,send}:{d:PanelData;errorMessage:string;send:(body
     <Heading>Competition controls</Heading>
     <Body muted>Use Fixtures to set the ground, date, time and scorer for each game.</Body>
     {phase==='scheduled'?<Action label="Start tournament" onPress={()=>choose({kind:'start',label:'Start tournament'})}/>:phase==='paused'?<Action label="Resume" onPress={()=>choose({kind:'resume',label:'Resume play'})}/>:<Action label="Pause scoring" onPress={()=>choose({kind:'pause',label:'Pause all matches'})}/>}
-    {!d.fixtures.some(f=>f.started||f.edit.noResult)&&!t.excluded?.length&&<>
-     <Heading>Swap draw positions</Heading>
-     <Body muted>Choose two teams to exchange their fixture slots.</Body>
-     <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{t.teams.map(x=><Chip key={x.id} label={x.name} selected={seed===x.id} onPress={()=>!seed||seed===x.id?setSeed(seed?'':x.id):choose({kind:'swap',a:seed,b:x.id,label:'Swap '+t.teams.find(y=>y.id===seed)?.name+' and '+x.name})}/>)}</View>
-    </>}
+    {!d.fixtures.some(f=>f.started||f.edit.noResult||f.edit.locked)&&!t.excluded?.length?
+      <DrawEditor key={d.revision} cup={t} review={order=>choose({kind:'redraw',order,label:'Apply this draw'})}/>:
+      <Body muted>Draw changes are unavailable after play starts, a fixture is locked or a team is excluded.</Body>}
     <Heading>Discipline & exceptions</Heading>
     {t.teams.map(x=>t.excluded?.includes(x.id)?<Action key={x.id} secondary label={'Reinstate '+x.name} onPress={()=>choose({kind:'reinstate',team:x.id,label:'Reinstate '+x.name})}/>:<Action key={x.id} secondary label={'Discipline / withdraw '+x.name} onPress={()=>choose({kind:'disqualify',team:x.id,label:'Update status for '+x.name})}/>)}
    </Card>}

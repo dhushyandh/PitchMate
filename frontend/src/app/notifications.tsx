@@ -1,12 +1,12 @@
+import {useCapabilities} from '../lib/capabilities';
+import {useOnPull} from '../components/Refresh';
 import {useCloud} from '../lib/cloud';
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {
-  loadNotifications,
-
-  markNotificationRead,
+  inboxFor,
   type AppNotification,
 } from '../lib/notifications';
 import { Back, Body, Card, Empty, Heading, Screen, s } from '../components/ui';
@@ -44,19 +44,29 @@ function Inbox({user}:{user:string}) {
   const { palette } = useTheme();
   const [items, setItems] = useState<AppNotification[]>([]);
 
-  useFocusEffect(
-    useCallback(() => {
-      void refresh;
-      let alive = true;
-      setFailed(false);
-      void loadNotifications(user).then((list) => {
-        if (alive) setItems(list);
-      }).catch(()=>{if(alive)setFailed(true)});
-      return () => {
-        alive = false;
-      };
-    }, [user,refresh])
-  );
+  const {isConnected}=useCapabilities();
+  const inbox=useMemo(()=>inboxFor(user),[user]);
+  const [loading,setLoading]=useState(true);
+  const reload=useCallback(()=>setRefresh(n=>n+1),[]);
+  useOnPull(reload);
+  useFocusEffect(useCallback(()=>{
+    void refresh;
+    let alive=true;
+    async function load(){
+      try{
+        const cache=await inbox.cached();
+        if(!alive)return;
+        setItems(cache);
+        if(cache.length)setLoading(false);
+        if(!isConnected)return;
+        const next=await inbox.sync();
+        if(alive){setItems(next);setFailed(false)}
+      }catch{if(alive)setFailed(true)}
+      finally{if(alive)setLoading(false)}
+    }
+    void load();
+    return ()=>{alive=false};
+  },[inbox,refresh,isConnected]));
 
   const unread = useMemo(() => items.filter((n) => !n.read).length, [items]);
 
@@ -73,15 +83,15 @@ function Inbox({user}:{user:string}) {
 
   async function readOne(item: AppNotification) {
     if (!item.read) {
-      try{setItems(await markNotificationRead(user,item.id))}catch{setFailed(true)}
+      await mark(item.id)
     }
-    if (item.route && /^\/tournaments\/(public|manage)\?id=[a-f0-9-]{36}$/i.test(item.route)) {
+    if (isConnected && item.route && /^\/tournaments\/(public|manage|online)\?id=[a-f0-9-]{36}$/i.test(item.route)) {
       router.push(item.route as never);
     }
   }
 
-  async function readAll() {
-    try{setItems(await markNotificationRead(user))}catch{setFailed(true)}
+  async function mark(id?:string) {
+    try{setItems(await inbox.mark(id)); reload()}catch{setFailed(true)}
   }
 
   return (
@@ -90,14 +100,16 @@ function Inbox({user}:{user:string}) {
         title="Notifications"
         right={
           unread > 0 ? (
-            <Pressable accessibilityRole="button" onPress={() => void readAll()} hitSlop={8}>
+            <Pressable accessibilityRole="button" onPress={() => void mark()} hitSlop={8}>
               <Text style={{ fontSize: 12.5, fontWeight: '800', color: palette.accent }}>Mark all read</Text>
             </Pressable>
           ) : undefined
         }
       />
 
-      {failed ? <Pressable onPress={()=>setRefresh(n=>n+1)}><Body>Could not sync notifications. Tap to retry.</Body></Pressable> : items.length === 0 ? (
+      {!isConnected?<Body muted>Offline · Read updates will sync when you reconnect.</Body>:failed?
+        <Pressable onPress={reload}><Body>Could not refresh. Tap to retry.</Body></Pressable>:null}
+      {loading?<Body muted>Loading updates…</Body>:!items.length&&(!isConnected||failed)?<Body>No saved updates on this device.</Body>:items.length === 0 ? (
         <Empty
           title="All caught up"
           detail="Registration updates and announcements from followed tournaments appear here."

@@ -13,38 +13,56 @@ import { localPlayerCareer } from '../../../shared/scoring-engine/analytics';
 import { derive } from '../../../shared/scoring-engine/index';
 import type { Performance, PlayerPage } from '../../../shared/cricket/types';
 import { CareerCharts } from '../components/CareerCharts';
-import { Back, Body, Card, Chip, Empty, Heading, Screen, s } from '../components/ui';
-import { api, useCloud } from '../lib/cloud';
+import { Back, Body, Card, Chip, Field, Empty, Heading, Screen, s } from '../components/ui';
+import { api, supabase, useCloud } from '../lib/cloud';
 import { useData } from '../lib/data';
 import { useTheme } from '../lib/theme';
 
 type DateRange = 'all' | '30d' | '90d';
 
 export default function CareerAnalyticsScreen() {
+  const {session}=useCloud();
+  return <CareerView key={session?.user.id ?? 'local'}/>;
+}
+function CareerView() {
   const { palette } = useTheme();
   const { data } = useData();
   const { session } = useCloud();
   const [verifiedPage, setVerifiedPage] = useState<PlayerPage | null>(null);
   const token = session?.access_token;
 
-  useFocusEffect(
-    useCallback(() => {
-      let alive = true;
-      if (token) {
-        void api<PlayerPage>('/cricket/profile', { token })
-          .then((p) => {
-            if (alive) setVerifiedPage(p);
-          })
-          .catch(() => undefined);
+  const [retry, setRetry] = useState(0);
+  const [sync, setSync] = useState<'loading'|'ready'|'failed'>(token ? 'loading' : 'ready');
+  useFocusEffect(useCallback(() => {
+    void retry;
+    let alive = true;
+    if (!token) return;
+    setSync('loading');
+    async function history() {
+      if (!supabase || !token) throw Error('Offline');
+      const page = await api<PlayerPage>('/cricket/profile', {token});
+      const rows: Performance[] = [];
+      while (alive) {
+        const last = rows.at(-1);
+        const {data, error} = await supabase.rpc('pm_my_history', {
+          before_date:last?.date ?? null, before_id:last?.matchId ?? null
+        });
+        if(error || !Array.isArray(data)) throw Error('History unavailable');
+        rows.push(...data);
+        if(data.length < 100) break;
       }
-      return () => {
-        alive = false;
-      };
-    }, [token])
-  );
+      if(!alive) return;
+      if(new Set(rows.map(r=>r.matchId)).size !== page.stats.matches || rows.length !== page.stats.matches)
+        throw Error('History changed');
+      setVerifiedPage({...page, stats:{...page.stats,recent:rows}});
+      setSync('ready');
+    }
+    void history().catch(()=>{if(alive)setSync('failed')});
+    return ()=>{alive=false};
+  },[token,retry]));
 
   const [tab, setTab] = useState<'Stats' | 'Charts' | 'Compare'>('Stats');
-  const [source, setSource] = useState<CareerSourceFilter>('overall');
+  const [source, setSource] = useState<CareerSourceFilter>(token?'overall':'local');
   const [team, setTeam] = useState('');
   const [formatOvers] = useState<'all' | 'short' | 'medium' | 'long'>('all');
   const [range, setRange] = useState<DateRange>('all');
@@ -55,7 +73,7 @@ export default function CareerAnalyticsScreen() {
   const localPerfs = useMemo<Performance[]>(() => {
     if (!trackedName) return [];
     const career = localPlayerCareer(data.matches, trackedName, data.playerLinks);
-    return career.recent.map((r) => ({
+    return career.history.map((r) => ({
       matchId: r.matchId,
       team: r.team,
       opponent: r.opponent,
@@ -69,6 +87,7 @@ export default function CareerAnalyticsScreen() {
       fours: r.fours,
       sixes: r.sixes,
       batted: r.batted,
+      notOut:r.batted&&!r.dismissed,
       bowled: r.bowled,
     }));
   }, [data.matches, trackedName, data.playerLinks]);
@@ -126,8 +145,11 @@ export default function CareerAnalyticsScreen() {
   // All distinct player names seen in local completed matches for Player Comparison
   const allLocalNames = useMemo(() => {
     const names = new Set<string>();
+    if(tab!=='Compare')return [];
+    if(trackedName&&localPerfs.length)names.add(trackedName);
     for (const m of data.matches) {
-      const st = derive(m);
+      let st;
+      try {st=derive(m)} catch {continue}
       if (st.phase !== 'completed') continue;
       for (const inn of st.innings) {
         inn.batters.forEach((b) => names.add(b.name));
@@ -135,23 +157,25 @@ export default function CareerAnalyticsScreen() {
       }
     }
     return [...names].sort();
-  }, [data.matches]);
+  }, [data.matches,tab,trackedName,localPerfs]);
 
   const [playerA, setPlayerA] = useState(trackedName);
   const [playerB, setPlayerB] = useState('');
 
-  const effectiveA = playerA || allLocalNames[0] || '';
-  const effectiveB = playerB || allLocalNames.find((n) => n !== effectiveA) || '';
+  const [picker,setPicker]=useState<'A'|'B'|null>(null);
+  const [query,setQuery]=useState('');
+  const effectiveA = allLocalNames.includes(playerA)?playerA:allLocalNames[0] || '';
+  const effectiveB = playerB!==effectiveA&&allLocalNames.includes(playerB)?playerB: allLocalNames.find((n) => n !== effectiveA) || '';
 
   const comparisonRows = useMemo(() => {
     if (!effectiveA || !effectiveB) return [];
     const build = (name: string) => {
-      const c = localPlayerCareer(data.matches, name, data.playerLinks);
-      const tagged = c.recent.map((r) => ({ ...r, source: 'local' as const }));
+      const c = localPlayerCareer(data.matches, name, name===trackedName?data.playerLinks:[]);
+      const tagged = c.history.map((r) => ({ ...r, notOut:r.batted&&!r.dismissed, source: 'local' as const }));
       return summarizeCareerV3(filterPerformances(tagged, { dateFrom }));
     };
     return compareCareerSummaries(build(effectiveA), build(effectiveB));
-  }, [data.matches, data.playerLinks, effectiveA, effectiveB, dateFrom]);
+  }, [data.matches, data.playerLinks, effectiveA, effectiveB, dateFrom,trackedName]);
 
   const statGrid = (items: [string, string][]) => (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -178,6 +202,8 @@ export default function CareerAnalyticsScreen() {
   return (
     <Screen compact>
       <Back title="Career & Analytics" />
+      {sync==='loading' && <Body muted>Updating verified history…</Body>}
+      {sync==='failed' && <Chip label={verifiedPage?'Showing saved results · Retry':'Verified history unavailable · Retry'} selected={false} onPress={()=>setRetry(n=>n+1)}/>}
 
       <View style={s.row}>
         {(['Stats', 'Charts', 'Compare'] as const).map((t) => (
@@ -188,7 +214,7 @@ export default function CareerAnalyticsScreen() {
       {tab !== 'Compare' && (
         <View style={{ gap: 8 }}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-            {(['overall', 'local', 'verified'] as const).map((src) => (
+            {(['overall', 'local', 'verified'] as const).filter(src=>token||src==='local').map((src) => (
               <Chip
                 key={src}
                 label={src === 'overall' ? 'Overall' : src === 'local' ? 'Local' : 'Verified'}
@@ -226,7 +252,7 @@ export default function CareerAnalyticsScreen() {
               <Heading>Batting</Heading>
               {statGrid([
                 ['Matches', String(displayMatches)],
-                ['Innings', String(authoritativeVerified ? displayMatches : summary.innings)],
+                ['Innings', String(summary.innings)],
                 ['Runs', String(displayRuns)],
                 ['High score', String(displayHighScore)],
                 ['Average', summary.battingAvg !== null ? summary.battingAvg.toFixed(2) : '—'],
@@ -249,7 +275,7 @@ export default function CareerAnalyticsScreen() {
               ])}
             </Card>
             <Body muted>
-              Verified career totals use full database aggregates; charts show the latest 10 recorded matches.
+              {summary.matches} matches in this selection · Identical match IDs count once.
             </Body>
           </View>
         ))}
@@ -258,7 +284,7 @@ export default function CareerAnalyticsScreen() {
         (summary.matches === 0 ? (
           <Empty title="No chart data yet" detail="Play or record matches to unlock form, progression, and economy charts." />
         ) : (
-          <CareerCharts summary={summary} />
+          <CareerCharts key={[team,source,range,summary.matches].join('|')} summary={summary} />
         ))}
 
       {tab === 'Compare' &&
@@ -267,18 +293,21 @@ export default function CareerAnalyticsScreen() {
         ) : (
           <View style={{ gap: 10 }}>
             <Card style={{ gap: 8 }}>
-              <Heading>Player A</Heading>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-                {allLocalNames.slice(0, 16).map((n) => (
-                  <Chip key={`a-${n}`} label={n} selected={effectiveA === n} onPress={() => setPlayerA(n)} />
-                ))}
-              </ScrollView>
-              <Heading>Player B</Heading>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-                {allLocalNames.slice(0, 16).map((n) => (
-                  <Chip key={`b-${n}`} label={n} selected={effectiveB === n} onPress={() => setPlayerB(n)} />
-                ))}
-              </ScrollView>
+              <Heading>Compare local players</Heading>
+              <Body muted>Completed matches · {range==='all'?'All time':'Last '+range}</Body>
+              <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>
+                {(['A','B'] as const).map(side=><Chip key={side} selected={picker===side}
+                  label={side+' · '+(side==='A'?effectiveA:effectiveB)+' ⌄'}
+                  onPress={()=>{setPicker(picker===side?null:side);setQuery('')}}/>)}
+              </View>
+              {picker&&<>
+                <Field label="Find a player" placeholder="Search by name" value={query} onChangeText={setQuery}/>
+                <ScrollView style={{maxHeight:190}} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
+                  {allLocalNames.filter(n=>n!==(picker==='A'?effectiveB:effectiveA)&&n.toLowerCase().includes(query.trim().toLowerCase())).map(n=>
+                    <Chip key={n} label={n} selected={n===(picker==='A'?effectiveA:effectiveB)}
+                      onPress={()=>{if(picker==='A')setPlayerA(n);else setPlayerB(n);setPicker(null)}}/>)}
+                </ScrollView>
+              </>}
             </Card>
 
             <Card style={{ gap: 8 }}>

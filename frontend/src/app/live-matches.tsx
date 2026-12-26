@@ -1,3 +1,4 @@
+import {SharedLive} from '../components/SharedLive';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -24,6 +25,7 @@ const FORMAT_CHIPS: { key: FormatFilter; label: string }[] = [
 ];
 
 export default function LiveMatchesScreen() {
+  const [shared,setShared]=useState(false);
   const { session, loading } = useCloud();
   const { can, state: accountState } = useCapabilities();
 
@@ -57,10 +59,11 @@ export default function LiveMatchesScreen() {
     );
   }
 
-  return <LiveMatchesFeed key={session.user.id} token={session.access_token} />;
+  if(shared)return <SharedLive key={session.user.id} onBack={()=>setShared(false)}/>;
+  return <LiveMatchesFeed onShared={()=>setShared(true)} key={session.user.id} token={session.access_token} />;
 }
 
-function LiveMatchesFeed({ token }: { token: string }) {
+function LiveMatchesFeed({ token,onShared }: { token: string;onShared:()=>void }) {
   const params = useLocalSearchParams<{ tournamentId?: string; name?: string }>();
   const { palette, isDark } = useTheme();
   const pull = usePull();
@@ -169,7 +172,10 @@ function LiveMatchesFeed({ token }: { token: string }) {
         contentContainerStyle={{ gap: 11, paddingBottom: 32 }}
         ListHeaderComponent={
           <View style={{ gap: 10, paddingBottom: 4 }}>
-            {/* Search */}
+             {!params.tournamentId&&<View style={{flexDirection:'row',gap:8}}>
+              <Chip label="Tournaments" selected onPress={()=>void load(0)}/>
+              <Chip label="Shared" selected={false} onPress={onShared}/>
+            </View>}
             <View
               style={{
                 flexDirection: 'row',

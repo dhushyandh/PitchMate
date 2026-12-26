@@ -226,3 +226,15 @@ test('manual schedule locks survive reload and require a separate unlock',()=>{
  const unlocked=updateFixture(loaded,[],key,{locked:undefined});
  assert.equal(updateFixture(unlocked,[],key,{time:'10:00'}).edits[key].time,'10:00');
 });
+
+test('custom draw is a complete permutation and cannot disturb locked games',async()=>{
+ const {changeCompetition}=await import('./controls.ts');
+ const cup=fixture('knockout'),order=['t1','t2','t0','t3'];
+ const draw=(t:Tournament,ids=order)=>changeCompetition(t,tournamentView(t,[],false),{kind:'redraw',order:ids});
+ const next=draw(cup);
+ assert.deepEqual(next.teams.map(x=>x.id),order);
+ assert.deepEqual(generateFixtures(next)[0].a,{teamId:'t1'});
+ assert.throws(()=>draw(cup,['t0','t1','t1','t3']));
+ assert.throws(()=>draw(cup,['t0','t1','t2','other']));
+ assert.throws(()=>draw(updateFixture(cup,[],generateFixtures(cup)[0].key,{date:'2027-01-01',time:'09:00',locked:true})));
+});
