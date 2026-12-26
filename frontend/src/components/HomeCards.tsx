@@ -21,8 +21,14 @@ export const CompactScoreCard = React.memo(function CompactScoreCard({
   const active = state.phase === 'scoring';
   const done = state.phase === 'completed';
   const innIndex = state.innings.length;
+  const playedIso = match.events.at(-1)?.at || match.config.createdAt;
+  const playedLabel = (() => {
+    const dt = new Date(playedIso);
+    if (Number.isNaN(dt.getTime())) return 'Completed';
+    return dt.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+  })();
   const statusLabel = done
-    ? 'Completed'
+    ? playedLabel
     : state.phase === 'setup'
       ? 'Ready'
       : state.phase === 'innings-break'
