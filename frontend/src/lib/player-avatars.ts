@@ -47,17 +47,28 @@ export async function loadPlayerAvatars(): Promise<Record<string, string>> {
   return loadPromise;
 }
 
-export function getPlayerAvatar(name: string, fallback?: string | null): string | undefined {
-  const key = normalizePlayerKey(name);
-  const stored = key && cache ? cache[key] : undefined;
-  if (isRenderablePhoto(stored)) return stored;
+export function getPlayerAvatar(
+  name: string,
+  fallback?: string | null,
+  aliases?: string[]
+): string | undefined {
+  if (cache) {
+    const direct = cache[normalizePlayerKey(name)];
+    if (isRenderablePhoto(direct)) return direct;
+    if (aliases?.length) {
+      for (const alias of aliases) {
+        const stored = cache[normalizePlayerKey(alias)];
+        if (isRenderablePhoto(stored)) return stored;
+      }
+    }
+  }
   if (isRenderablePhoto(fallback)) return fallback;
   return undefined;
 }
 
-export async function setPlayerAvatar(name: string, uri: string | null): Promise<void> {
+export async function setPlayerAvatar(name: string, uri: string | null): Promise<boolean> {
   const key = normalizePlayerKey(name);
-  if (!key) return;
+  if (!key) return false;
   const current = await loadPlayerAvatars();
   const next = { ...current };
   if (uri && isRenderablePhoto(uri)) {
@@ -65,9 +76,17 @@ export async function setPlayerAvatar(name: string, uri: string | null): Promise
   } else {
     delete next[key];
   }
-  cache = next;
-  notify();
-  await writePending(STORAGE_KEY, Object.keys(next).length ? next : null).catch(() => undefined);
+  try {
+    await writePending(STORAGE_KEY, Object.keys(next).length ? next : null);
+    cache = next;
+    notify();
+    return true;
+  } catch {
+    // Fallback: keep in memory for this session even if storage quota is tight
+    cache = next;
+    notify();
+    return false;
+  }
 }
 
 export async function renamePlayerAvatar(oldName: string, newName: string): Promise<void> {
@@ -83,13 +102,18 @@ export async function renamePlayerAvatar(oldName: string, newName: string): Prom
   await writePending(STORAGE_KEY, next).catch(() => undefined);
 }
 
-export function usePlayerAvatar(name: string, fallback?: string | null): string | undefined {
-  const [uri, setUri] = useState<string | undefined>(() => getPlayerAvatar(name, fallback));
+export function usePlayerAvatar(
+  name: string,
+  fallback?: string | null,
+  aliases?: string[]
+): string | undefined {
+  const aliasSig = aliases?.join('\0') ?? '';
+  const [uri, setUri] = useState<string | undefined>(() => getPlayerAvatar(name, fallback, aliases));
 
   useEffect(() => {
     let active = true;
     const sync = () => {
-      if (active) setUri(getPlayerAvatar(name, fallback));
+      if (active) setUri(getPlayerAvatar(name, fallback, aliases));
     };
     listeners.add(sync);
     if (!cache) {
@@ -101,7 +125,8 @@ export function usePlayerAvatar(name: string, fallback?: string | null): string 
       active = false;
       listeners.delete(sync);
     };
-  }, [name, fallback]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [name, fallback, aliasSig]);
 
   return uri;
 }
@@ -118,7 +143,7 @@ export async function pickPlayerAvatar(): Promise<PickAvatarResult> {
     mediaTypes: ['images'],
     allowsEditing: true,
     aspect: [1, 1],
-    quality: 0.45,
+    quality: 0.35,
     base64: true,
   });
   if (result.canceled || !result.assets?.[0]) return { status: 'cancelled' };
