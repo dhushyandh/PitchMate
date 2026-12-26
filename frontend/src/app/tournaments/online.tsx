@@ -1,3 +1,4 @@
+import { assignedFixtures } from '../../lib/tournament-access';
 import {Bracket} from '../../components/CompetitionInsights';
 import { usePull } from '../../components/Refresh';
 import {ManualPairing} from '../../components/ManualPairing';
@@ -52,7 +53,7 @@ export default function OnlineTournament() {
     return (
       <Screen>
         <Back title="Live tournament" />
-        <Body>Sign in to manage a live tournament.</Body>
+        <Body>Sign in to open this tournament.</Body>
         <Action label="Sign in from Profile" onPress={() => router.push('/(tabs)/profile')} />
       </Screen>
     );
@@ -64,6 +65,8 @@ const same = (a: LiveTournamentDetail, b: LiveTournamentDetail) =>
   a.fixtures.length === b.fixtures.length &&
   a.fixtures.every(
     (f, n) =>
+      f.key === b.fixtures[n]?.key &&
+      f.assignedToMe === b.fixtures[n]?.assignedToMe &&
       f.version === b.fixtures[n]?.version &&
       f.canScore === b.fixtures[n]?.canScore &&
       f.pendingInvite === b.fixtures[n]?.pendingInvite
@@ -108,11 +111,35 @@ function Detail({ id, token }: { id: string; token: string }) {
       <Screen>
         <Back title="Live tournament" />
         <Body>{resource.error}</Body>
+        <Action secondary label="View tournament" onPress={()=>router.replace({pathname:'/tournaments/public',params:{id}})} />
         <Action label="Retry" onPress={() => void resource.refresh()} />
       </Screen>
     ) : (
       <Loading />
     );
+  if (d.id !== id || d.role !== 'owner') {
+    const assignments = d.id === id ? assignedFixtures(d) : [];
+    return (
+      <Screen>
+        <Back title="My fixtures" />
+        <Heading>{d.tournament.name}</Heading>
+        {resource.error && <Body>Reconnecting…</Body>}
+        {!assignments.length && <Body>No fixtures assigned to you right now.</Body>}
+        {assignments.map(f => (
+          <Card key={f.key} style={{gap: 9}}>
+            <Body muted>{f.roundLabel} · {status[f.status]}</Body>
+            <Heading>{f.teams[0]?.name ?? slotLabel(f.a)} vs {f.teams[1]?.name ?? slotLabel(f.b)}</Heading>
+            <Body muted>{[f.edit.date, f.edit.time, f.edit.ground || d.tournament.ground].filter(Boolean).join(' · ') || 'Schedule pending'}</Body>
+            <Action label={f.canScore && ['ready','live'].includes(f.status)
+              ? f.started ? 'Continue scoring' : 'Set up match' : 'View fixture'}
+              onPress={() => router.push({pathname:'/tournaments/online-fixture',params:{id,fixture:f.key}})} />
+          </Card>
+        ))}
+        {d.public && <Action secondary label="View tournament" onPress={() =>
+          router.push({pathname:'/tournaments/public',params:{id}})} />}
+      </Screen>
+    );
+  }
   const t = d.tournament;
   const tabs =
     t.format === 'knockout'
@@ -134,7 +161,7 @@ function Detail({ id, token }: { id: string; token: string }) {
   const pendingEntries = t.entries?.filter((e) => e.status === 'pending').length ?? 0;
   const unscheduledCount = d.fixtures.filter((f) => f.status !== 'bye' && !f.edit.date).length;
   const nextHint = getNextActionHint(liveStatus, {
-    teamCount: t.teams.length,
+    teamCount: t.phase === 'registration' ? t.entries?.filter(e => e.status === 'approved').length ?? 0 : t.teams.length,
     completed: d.completed,
     total: d.total,
     pendingApplications: pendingEntries,
@@ -142,51 +169,36 @@ function Detail({ id, token }: { id: string; token: string }) {
     needsTieBreak: d.fixtures.some((f) => f.status === 'tie-break'),
   });
   const handleNextAction = () => {
-    if (nextHint.target === 'manage') router.push({ pathname: '/tournaments/manage', params: { id } });
+    if (nextHint.target === 'manage' || liveStatus === 'SCHEDULED') {
+      router.push({pathname:'/tournaments/manage',params:{id,area:t.phase === 'registration' ? 'teams' : 'home'}});
+    }
     else if (nextHint.target === 'fixtures') setTab('Fixtures');
     else if (nextHint.target === 'table') setTab('Table');
-    else if (nextHint.target === 'awards') router.push({ pathname: '/tournaments/awards', params: { id } });
+    else if (nextHint.target === 'awards') router.push({ pathname: '/tournaments/community', params: { id, name:t.name, tab:'awards' } });
     else if (nextHint.target === 'edit') router.push({ pathname: '/tournaments/settings-v3', params: { id } });
   };
   const header = (
     <View style={{ gap: 10 }}>
-      <TournamentBanner event={t} summary={d} role={d.role === 'owner' ? 'Organizer' : 'Scorer'} />
-      {d.role === 'owner' && (
+      <TournamentBanner event={t} summary={d} role="Organizer" />
+      {tab === 'Overview' && nextHint.target !== 'none' && (
         <Card style={{ gap: 8, padding: 13 }}>
-          <View style={s.between}>
-            <Text style={{ fontSize: 11, fontWeight: '800', color: palette.accent, letterSpacing: 0.6 }}>NEXT STEP</Text>
-            <Text style={{ fontSize: 11, fontWeight: '700', color: palette.sub }}>Public tournament</Text>
-          </View>
           <Heading>{nextHint.title}</Heading>
-          <Body muted>{nextHint.detail}</Body>
-          {nextHint.target !== 'none' && (
-            <Action label={nextHint.actionLabel} icon="arrow-forward-outline" onPress={handleNextAction} />
-          )}
+          <Body muted>{liveStatus === 'SCHEDULED'
+            ? 'Check the schedule and start the tournament when ready.' : nextHint.detail}</Body>
+          <Action label={liveStatus === 'SCHEDULED' ? 'Review and start' : nextHint.actionLabel}
+            icon="arrow-forward-outline" onPress={handleNextAction} />
         </Card>
       )}
-      {d.role==="owner"&&<Action secondary label="Updates, members and venues" onPress={()=>router.push({pathname:"/tournaments/community",params:{id,name:t.name}})}/>}
       {resource.error && (
         <Card style={{ padding: 10 }}>
           <Body muted>Reconnecting · last known scores</Body>
         </Card>
       )}
       <View style={{ flexDirection: 'row', gap: 7 }}>
-        {d.role === 'owner' && (
-          <TournamentAction
-            label={t.phase === 'registration' ? 'Review (' + pendingEntries + ')' : 'Manage'}
-            icon="options-outline"
-            onPress={() => router.push({ pathname: '/tournaments/manage', params: { id, area: t.phase === 'registration' ? 'teams' : 'home' } })}
-          />
-        )}
-        {d.role==='owner'&&<TournamentAction label="Posters" icon="image-outline" onPress={posters} />}
-        <TournamentAction
-          label="Watch live"
-          primary
-          icon="radio-outline"
-          onPress={() =>
-            router.push({ pathname: '/live-matches', params: { tournamentId: id, name: d.tournament.name } })
-          }
-        />
+        <TournamentAction label="Manage" icon="options-outline"
+          onPress={() => router.push({pathname:'/tournaments/manage',params:{id}})} />
+        <TournamentAction label="Public view" icon="eye-outline"
+          onPress={() => router.push({pathname:'/tournaments/public',params:{id}})} />
       </View>
       {t.phase !== 'registration' && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
@@ -214,15 +226,6 @@ function Detail({ id, token }: { id: string; token: string }) {
       {t.phase === 'registration' ? (
         <ScrollView {...pull} contentContainerStyle={{ gap: 12, paddingBottom: 25 }}>
           {header}
-          <Card>
-            <Heading>Team registration</Heading>
-            <Body>
-              {t.entries?.filter((e) => e.status === 'approved').length ?? 0} approved · Teams can apply from
-              Discover while this tournament is public.
-            </Body>
-            <Body muted>Review applications and close registration to generate fixtures.</Body>
-            {d.role==='owner'&&<Action label="Organizer dashboard" icon="options-outline" onPress={()=>router.push({pathname:'/tournaments/manage',params:{id}})}/>}
-          </Card>
         </ScrollView>
       ) : tab === 'Overview' ? (
         <ScrollView {...pull} contentContainerStyle={{ gap: 12, paddingBottom: 28 }}>
@@ -272,9 +275,6 @@ function Detail({ id, token }: { id: string; token: string }) {
               ))}
             </Card>
           )}
-          {d.role === 'owner' && (
-            <Action label="Organizer dashboard" icon="options-outline" onPress={() => router.push({pathname:'/tournaments/manage',params:{id}})} />
-          )}
         </ScrollView>
       ) : tab === 'Teams' ? (
         <ScrollView {...pull} contentContainerStyle={{ gap: 10, paddingBottom: 28 }}>
@@ -303,16 +303,12 @@ function Detail({ id, token }: { id: string; token: string }) {
         <ScrollView {...pull} contentContainerStyle={{ gap: 10, paddingBottom: 28 }}>
           {header}
           <Card style={{ gap: 9 }}>
-            <Heading>{d.role === 'owner' ? 'Management Hub' : 'Quick links'}</Heading>
-            {d.role === 'owner' && (
-              <>
-                <Action secondary icon="people-outline" label="Registrations & discipline" onPress={() => router.push({ pathname: '/tournaments/manage', params: { id } })} />
-                <Action secondary icon="settings-outline" label="Tournament settings" onPress={() => router.push({ pathname: '/tournaments/settings-v3', params: { id } })} />
-                <Action secondary icon="megaphone-outline" label="Grounds, officials & updates" onPress={() => router.push({ pathname: '/tournaments/community', params: { id, name: t.name } })} />
-                <Action secondary icon="trophy-outline" label="Awards & honors" onPress={() => router.push({ pathname: '/tournaments/awards', params: { id } })} />
-              </>
-            )}
-            {d.role==='owner'&&<Action secondary icon="image-outline" label="Shareable posters" onPress={posters} />}
+            <Heading>Tournament tools</Heading>
+            <Action secondary icon="people-outline" label="Teams & discipline" onPress={() => router.push({ pathname: '/tournaments/manage', params: { id, area:'teams' } })} />
+            <Action secondary icon="settings-outline" label="Tournament settings" onPress={() => router.push({ pathname: '/tournaments/settings-v3', params: { id } })} />
+            <Action secondary icon="megaphone-outline" label="Grounds, officials & updates" onPress={() => router.push({ pathname: '/tournaments/community', params: { id, name: t.name } })} />
+            <Action secondary icon="trophy-outline" label="Awards & honors" onPress={() => router.push({ pathname: '/tournaments/community', params: { id, name:t.name, tab:'awards' } })} />
+            <Action secondary icon="image-outline" label="Shareable posters" onPress={posters} />
             <Action secondary icon="radio-outline" label="Watch live matches" onPress={() => router.push({ pathname: '/live-matches', params: { tournamentId: id, name: t.name } })} />
           </Card>
         </ScrollView>
@@ -327,7 +323,7 @@ function Detail({ id, token }: { id: string; token: string }) {
           ListHeaderComponent={
             <View style={{ gap: 10 }}>
               {header}
-              {d.role==='owner'&&<ManualPairing detail={d}/>}
+              <ManualPairing detail={d}/>
               <Bracket fixtures={d.fixtures}/>
               <FixtureFilters
                 items={

@@ -1,3 +1,4 @@
+import {canSyncTournamentRecord} from './tournament-access.ts';
 import type {Data} from './local-data.ts';
 import {backupKey,validBackupKey,sameBackup,type BackupItem,type BackupRecord} from '../../../shared/backup/types.ts';
 export type Marker={version:number;dirty:boolean};
@@ -71,13 +72,13 @@ export function permitted(data:Data,owner:string){return data.backup.enabled&&da
 // A delivery may have been saved while an upload was in flight. Advance its base revision
 // but leave it dirty; never replace the latest local event array with the uploaded snapshot.
 export function acknowledge(data:Data,owner:string,item:BackupItem,sent:BackupRecord):Data{
- if(!permitted(data,owner))return data;
+ if(!permitted(data,owner)||!canSyncTournamentRecord(data,item.key,owner))return data;
  const current=recordAt(data,item.key);if(!current)return data;
  const unchanged=(sameReference(current,sent)&&sameBackup(sent,item.record))||sameBackup(current,item.record);
  return setMarker(data,item.key,item.version,!unchanged);
 }
 export function importRemote(data:Data,owner:string,item:BackupItem,observed:BackupRecord|undefined,expected:Marker|undefined,force=false):Data{
- if(!permitted(data,owner))return data;
+ if(!permitted(data,owner)||!canSyncTournamentRecord(data,item.key,owner))return data;
  const current=recordAt(data,item.key),marker=data.backup.markers[item.key];
  if(!sameReference(current,observed)||marker?.version!==expected?.version||marker?.dirty!==expected?.dirty)return data;
  if(current&&sameBackup(current,item.record))return setMarker(data,item.key,item.version,false);
@@ -88,10 +89,10 @@ export function importRemote(data:Data,owner:string,item:BackupItem,observed:Bac
   const teams=data.teams.filter(t=>t.id!==r.team.id),removed=(data.removedSquads??[]).filter(t=>t.id!==r.team.id);
   next={...data,teams:r.team.deleted?teams:[r.team,...teams],removedSquads:r.team.deleted?[...removed,{...r.team,deleted:true}]:removed};
  }
- if(r.kind==='tournament')next={...data,tournaments:[r.tournament,...data.tournaments.filter(t=>t.id!==r.tournament.id)]};
+ if(r.kind==='tournament')next={...data,tournamentOwners:{...data.tournamentOwners,[r.tournament.id]:owner},tournaments:[r.tournament,...data.tournaments.filter(t=>t.id!==r.tournament.id)]};
  if(r.kind==='identity')next={...data,playerLinks:[r.link,...data.playerLinks.filter(l=>l.teamId!==r.link.teamId)]};
  if(r.kind==='profile')next={...data,name:r.name};
  return setMarker(next,item.key,item.version,false);
 }
 export const backupTitle=(r:BackupRecord)=>r.kind==='match'?r.match.config.teams.map(t=>t.name).join(' vs '):r.kind==='team'?r.team.name:r.kind==='identity'?'Squad identity: '+r.link.names.join(', '):r.kind==='tournament'?r.tournament.name:'Local profile name';
-export function pendingCount(data:Data){return Object.entries(data.backup.markers).filter(([k,m])=>m.dirty&&recordAt(data,k)).length}
+export function pendingCount(data:Data){return Object.entries(data.backup.markers).filter(([k,m])=>m.dirty&&(!data.backup.ownerId||canSyncTournamentRecord(data,k,data.backup.ownerId))&&recordAt(data,k)).length}

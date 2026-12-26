@@ -1,3 +1,4 @@
+import {LocalOrganizer} from '../../components/LocalOrganizer';
 import {useMemo,useRef,useState} from 'react';
 import {View,Text} from 'react-native';
 import {router,useLocalSearchParams} from 'expo-router';
@@ -9,7 +10,11 @@ import {PlayingXI,type Lineups} from '../../components/Lineups';
 import {DateField,TimeField} from '../../components/ScheduleFields';
 import {useFeedback} from '../../components/Feedback';
 import {useTheme} from '../../lib/theme';
-export default function FixtureScreen(){
+export default function FixtureScreen() {
+  const {id} = useLocalSearchParams<{id:string}>();
+  return <LocalOrganizer id={id}><Editor key={id} /></LocalOrganizer>;
+}
+function Editor(){
  const {id,fixture}=useLocalSearchParams<{id:string;fixture:string}>(),{data,ready}=useData();
  const t=data.tournaments.find(x=>x.id===id),f=useMemo(()=>t?tournamentView(t,data.matches,false).fixtures.find(x=>x.key===fixture):undefined,[t,data.matches,fixture]);
  if(!ready)return <Loading/>;if(!t||!f)return <Screen><Back title="Fixture"/><Body>Fixture not found.</Body></Screen>;

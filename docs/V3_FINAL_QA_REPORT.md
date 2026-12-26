@@ -4,6 +4,8 @@
 **Base Commit:** `4db2607` (`main`)  
 **Audit Date:** 2026-12-25
 
+This is the original audit. See the [current release decision and tournament checks](V3_IMPLEMENTATION_STATUS.md) for subsequent changes and open release gates.
+
 ## 1. Automated Verification Summary
 
 | Suite | Command | Result | Duration |

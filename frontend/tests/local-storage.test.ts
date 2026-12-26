@@ -110,3 +110,19 @@ test('draft progress and squad survive restart and clear only after save',async(
  assert.deepEqual((await readRows(a))?.tournamentDraft,draft);
  await writeRows(a,prior,next);assert.equal((await readRows(a))?.tournamentDraft,undefined);db.close();
 });
+
+test('tournament creator and account-specific drafts survive a SQLite restart',async()=>{
+ const {authorizeTournamentChanges,canOrganizeLocal,writeDraft,draftFor}=await import('../src/lib/tournament-access.ts');
+ const db=new DatabaseSync(':memory:'),a=adapter(db,[]);await a.execAsync(schema);
+ const prior=normalizeData({});await writeRows(a,prior,null);
+ const t={id:'cup',name:'Cup',format:'league' as const,teams:legacyMatch.config.teams,overs:2,playersPerSide:3,ground:'',createdAt:'now',edits:{}};
+ const saved=authorizeTournamentChanges(prior,{...prior,tournaments:[t]},'creator');
+ const next=writeDraft(saved,'creator',{name:'Next cup',step:0,format:'league',overs:'6',ground:'',selected:[],roster:'',quick:'',open:false,manual:false,deadline:''});
+ await writeRows(a,next,prior);
+ const loaded=(await readRows(a))!;
+ assert.equal(canOrganizeLocal(loaded,t.id,'creator'),true);
+ assert.equal(canOrganizeLocal(loaded,t.id,'other'),false);
+ assert.equal(draftFor(loaded,'other'),undefined);
+ assert.equal(draftFor(loaded,'creator')?.name,'Next cup');
+ db.close();
+});

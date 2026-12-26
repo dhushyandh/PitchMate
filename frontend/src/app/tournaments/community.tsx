@@ -54,20 +54,21 @@ export default function Community() {
   );
 }
 function Hub({ token, base, name, id }: { token: string; base: string; name: string; id: string }) {
-  const [tab, setTab] = useState<Tab>('announcements');
+  const { tab: initial } = useLocalSearchParams<{tab?:Tab}>();
+  const [tab, setTab] = useState<Tab>(initial ?? 'announcements');
   const feed = useLiveResource<Feed>(base + '/announcements', token, 60000);
   const follows = useLiveResource<{ tournamentIds: string[] }>('/tournaments/following', token, 120000);
-  const admin = feed.value?.role === 'ADMIN' || feed.value?.role === 'OWNER';
+  const owner = !feed.error && feed.value?.role === 'OWNER';
   const following = follows.value?.tournamentIds.includes(id);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
-  const tabs: Tab[] = admin
+  const tabs: Tab[] = owner
     ? ['announcements', 'venues', 'members', 'awards', 'activity']
     : ['announcements', 'awards'];
   const active = tabs.includes(tab) ? tab : 'announcements';
   async function change(path: string, body?: unknown, remove = false) {
-    if (lock.current) return false;
+    if (lock.current || (!owner && path !== 'follow')) return false;
     lock.current = true;
     setBusy(true);
     setError('');
@@ -114,10 +115,9 @@ function Hub({ token, base, name, id }: { token: string; base: string; name: str
       {!!(error || feed.error || follows.error) && <Body>{error || feed.error || follows.error}</Body>}
       {active === 'announcements' ? (
         <>
-          {admin && (
+          {owner && (
             <Editor
               tab={active}
-              owner={feed.value?.role === 'OWNER'}
               busy={busy}
               save={async (body) => {
                 if (await change(active, body)) {
@@ -136,7 +136,7 @@ function Hub({ token, base, name, id }: { token: string; base: string; name: str
               </Body>
               <Heading>{a.title}</Heading>
               <Body>{a.body}</Body>
-              {admin && (
+              {owner && (
                 <Remove
                   disabled={busy}
                   remove={async () => {
@@ -149,11 +149,11 @@ function Hub({ token, base, name, id }: { token: string; base: string; name: str
         </>
       ) : (
         <List
-          key={active}
+          key={active + ':' + owner}
           tab={active}
           token={token}
           base={base}
-          owner={feed.value?.role === 'OWNER'}
+          owner={owner}
           busy={busy}
           change={change}
         />
@@ -200,7 +200,7 @@ function List({
     <>
       {!!resource.error && <Body>{resource.error}</Body>}
       {(tab === 'venues' || tab === 'members') && (
-        <Editor key={revision} tab={tab} busy={busy} owner={owner} save={save} />
+        <Editor key={revision} tab={tab} busy={busy} save={save} />
       )}
       {resource.value && !rows.length && <Body muted>No {tab} recorded yet.</Body>}
       {rows.map((r, i) => (
@@ -234,7 +234,7 @@ function List({
           )}
         </Card>
       ))}
-      {resource.value?.suggestions?.map((a) => {
+      {owner && resource.value?.suggestions?.map((a) => {
         const w = a.winner;
         if (!w) return null;
         return (
@@ -270,11 +270,9 @@ function Editor({
   tab,
   busy,
   save,
-  owner,
 }: {
   tab: Tab;
   busy: boolean;
-  owner: boolean;
   save: (body: unknown) => Promise<boolean>;
 }) {
   const [name, setName] = useState(''),
@@ -283,7 +281,7 @@ function Editor({
     post = tab === 'announcements';
   const [choice, choose] = useState(member ? 'SCORER' : 'public');
   const options = member
-    ? ['SCORER', 'UMPIRE', 'TEAM_MANAGER', 'PLAYER', 'VIEWER', ...(owner ? ['ADMIN'] : [])]
+    ? ['SCORER', 'UMPIRE', 'TEAM_MANAGER', 'PLAYER', 'VIEWER']
     : ['public', 'participants', 'organizers'];
   async function submit() {
     const body = member
@@ -304,7 +302,7 @@ function Editor({
         onChangeText={setName}
       />
       {member ? (
-        <Body muted>Assigns access immediately. Match scoring still requires a fixture assignment.</Body>
+        <Body muted>Only the creator can manage the tournament. Scoring requires a separate fixture invitation.</Body>
       ) : (
         <Field
           label={post ? 'Announcement' : 'Location'}

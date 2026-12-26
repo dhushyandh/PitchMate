@@ -97,8 +97,9 @@ export async function snapshot(cricket:Pick<Cricket,'team'>,user:string,teamId:s
  return {owner:user,ids,team:{id:club.id,name:club.name,players,captain:club.captain,keeper:club.keeper,roles},status:'pending',snapshotVersion,submittedAt:ts,updatedAt:ts};
 }
 export function visibleTournament(t:Stored,owner:boolean){
- const {applications,applicationHistory,history,statusNotifications,...base}=t;
+ const {applications,applicationHistory,history,statusNotifications,suspendedPlayerIds,...base}=t;
  void statusNotifications;
+ void suspendedPlayerIds;
  return owner?{...base,history,entries:applications?.map(({team,status,reason,snapshotVersion})=>({team,status,reason,snapshotVersion})),applicationHistory:applicationHistory?.map(({team,status,reason,snapshotVersion})=>({team,status,reason,snapshotVersion}))}:base;
 }
 export async function transition(t:Stored,view:TournamentView,p:z.infer<typeof controlSchema>,cricket?:Pick<Cricket,'team'>):Promise<Stored>{

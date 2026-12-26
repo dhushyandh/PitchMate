@@ -43,18 +43,20 @@ export type TournamentPermission =
   | 'manage_awards'
   | 'view_public';
 
+// Membership alone never grants tournament management. Only live_tournaments.owner_id
+// identifies the organizer. Scoring and squad submissions also require their scoped checks.
 const PERMISSION_MATRIX: Record<TournamentPermission, readonly TournamentRole[]> = {
-  edit_tournament: ['OWNER', 'ADMIN'],
-  approve_teams: ['OWNER', 'ADMIN'],
-  edit_fixtures: ['OWNER', 'ADMIN'],
-  assign_scorers: ['OWNER', 'ADMIN'],
-  score_match: ['OWNER', 'ADMIN', 'SCORER'],
-  submit_squad: ['OWNER', 'ADMIN', 'TEAM_MANAGER'],
-  disqualify_team: ['OWNER', 'ADMIN'],
-  pause_tournament: ['OWNER', 'ADMIN'],
+  edit_tournament: ['OWNER'],
+  approve_teams: ['OWNER'],
+  edit_fixtures: ['OWNER'],
+  assign_scorers: ['OWNER'],
+  score_match: ['OWNER', 'SCORER'],
+  submit_squad: ['OWNER', 'TEAM_MANAGER'],
+  disqualify_team: ['OWNER'],
+  pause_tournament: ['OWNER'],
   cancel_tournament: ['OWNER'],
   transfer_ownership: ['OWNER'],
-  manage_awards: ['OWNER', 'ADMIN'],
+  manage_awards: ['OWNER'],
   view_public: ['OWNER', 'ADMIN', 'SCORER', 'UMPIRE', 'TEAM_MANAGER', 'PLAYER', 'VIEWER'],
 };
 

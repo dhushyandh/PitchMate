@@ -86,8 +86,18 @@ test('tournament and linked match restore together; future fixture edits remain 
  const {generateFixtures,createFixtureMatch,tournamentView,updateFixture}=await import('../../shared/tournament/index.ts');
  let t={id:'cup',name:'Cup',format:'league' as const,teams:base.config.teams,overs:2,playersPerSide:3,ground:'Oval',createdAt:'2026-12-21',edits:{}};
  const f=generateFixtures(t)[0],m=createFixtureMatch(t,[],f.key,0,'now'),c=cloud();
- const a=store(enableBackup(normalizeData({tournaments:[t],matches:[m]}),owner));await syncBackups(owner,c.transport,a.access);assert.equal(c.items.size,2);
+ const a=store(enableBackup(normalizeData({tournaments:[t],matches:[m],tournamentOwners:{cup:owner}}),owner));await syncBackups(owner,c.transport,a.access);assert.equal(c.items.size,2);
  const b=store(enableBackup(normalizeData({}),owner));await syncBackups(owner,c.transport,b.access);
+ assert.equal(b.get().tournamentOwners?.cup,owner);
+ // A guest, an unlinked legacy record and another account's event must
+ // never become owned by this account just because backup was enabled.
+ for(const tournamentOwners of [{cup:'different'},{cup:null},undefined]){
+  const differentAccount=store(enableBackup(normalizeData({tournaments:[t],matches:[m],tournamentOwners}),owner));
+  const other=cloud();
+  await syncBackups(owner,other.transport,differentAccount.access);
+  assert.equal(other.items.size,0);
+  assert.equal(pendingCount(differentAccount.get()),0);
+ }
  assert.equal(tournamentView(b.get().tournaments[0],b.get().matches).fixtures[0].match?.config.id,m.config.id);
  b.edit(d=>({...d,tournaments:[updateFixture(d.tournaments[0],d.matches,f.key,{date:'2026-12-22',noResult:true})]}));
  assert.equal(pendingCount(b.get()),1);await syncBackups(owner,c.transport,b.access);await syncBackups(owner,c.transport,a.access);

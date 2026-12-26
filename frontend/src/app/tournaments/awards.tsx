@@ -1,3 +1,5 @@
+import { useShareStudio } from '../../lib/share-studio';
+import {LocalOrganizer} from '../../components/LocalOrganizer';
 import { useMemo } from 'react';
 import { Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -11,9 +13,14 @@ import { Panel } from '../../components/Highlights';
 import { useTheme } from '../../lib/theme';
 
 export default function TournamentAwards() {
+  const {id} = useLocalSearchParams<{id:string}>();
+  return <LocalOrganizer id={id}><Editor key={id} /></LocalOrganizer>;
+}
+function Editor() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data, ready } = useData();
   const { palette } = useTheme();
+  const studio = useShareStudio();
 
   const tournament = data.tournaments.find((t) => t.id === id);
   const view = useMemo(
@@ -95,7 +102,10 @@ export default function TournamentAwards() {
         <Action
           label="Create champions poster"
           icon="image-outline"
-          onPress={() => router.push({ pathname: '/tournaments/posters', params: { id: tournament.id } })}
+          onPress={() => studio.openTournament({
+            name:tournament.name, format:tournament.format, completed:view.completed, total:view.total,
+            finished:view.finished, champion:view.champion, table:view.table, leaders:view.leaders, origin:'offline',
+          })}
         />
         <Action
           label="Back to standings"

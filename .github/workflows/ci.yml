@@ -45,7 +45,7 @@ jobs:
           node-version-file: .nvmrc
 
       - name: Run shared, tournament & supabase tests
-        run: node --experimental-strip-types --test shared/scoring-engine/*.test.ts shared/tournament/*.test.ts supabase/*.test.ts
+        run: node --experimental-strip-types --test shared/*/*.test.ts supabase/*.test.ts
 
       - name: Backend audit, typecheck & tests
         working-directory: backend

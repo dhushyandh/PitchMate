@@ -26,7 +26,6 @@ export default function Home() {
 
   const canJoinShared = can('shared_matches');
   const canDiscover = can('tournament_discovery');
-  const canManageOnline = can('online_tournament_manage');
   const showOfflineBadge = accountState === 'AUTHENTICATED_OFFLINE';
 
   useFocusEffect(
@@ -165,7 +164,7 @@ export default function Home() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Tournaments"
-          onPress={() => router.push('/tournaments')}
+          onPress={() => router.push(canDiscover ? '/tournaments/discover' : '/tournaments')}
         >
           <Card style={{ padding: 14 }}>
             <View style={s.row}>
@@ -173,11 +172,9 @@ export default function Home() {
               <View style={{ flex: 1, gap: 2 }}>
                 <Heading>Tournaments</Heading>
                 <Body muted>
-                  {data.tournaments.length
-                    ? `${data.tournaments.length} saved · create or view fixtures`
-                    : canDiscover
-                      ? 'Create, manage & view public leagues'
-                      : 'Create fixtures and track your local league'}
+                  {canDiscover ? 'Discover tournaments, follow events or register a team'
+                    : data.tournaments.length ? `${data.tournaments.length} saved on this device`
+                    : 'Create fixtures and track your local league'}
                 </Body>
               </View>
               <Ionicons name="chevron-forward" size={20} color={palette.accent} />
@@ -187,12 +184,12 @@ export default function Home() {
       </View>
 
       {/* Online quick entry to discover public tournaments */}
-      {canDiscover && canManageOnline && (
+      {canDiscover && (
         <View style={{ flexDirection: 'row', gap: 9 }}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Discover tournaments"
-            onPress={() => router.push('/tournaments/discover')}
+            accessibilityLabel="On-device tournaments"
+            onPress={() => router.push('/tournaments')}
             style={({ pressed }) => ({
               flex: 1,
               backgroundColor: palette.card,
@@ -207,9 +204,9 @@ export default function Home() {
               opacity: pressed ? 0.8 : 1,
             })}
           >
-            <Ionicons name="compass-outline" size={20} color={palette.accent} />
+            <Ionicons name="phone-portrait-outline" size={20} color={palette.accent} />
             <Text style={{ fontSize: 13, fontWeight: '800', color: palette.ink }} numberOfLines={1}>
-              Discover
+              On device
             </Text>
           </Pressable>
           <Pressable

@@ -1,7 +1,31 @@
 # PitchMate Cricket Workflow V3 — Implementation Status (19 Phases)
 
 Branch: `feat/tournament-workflow-v3`  
-Base Commit: `4db2607`
+Original V3 base commit `4db2607`
+
+## Release decision · 26 December 2026
+
+**Hold the release.** Phases 1–18 have implementations. Phase 19 still needs staging and physical-device verification. Render reported `7137e29` live during the review. The changes below are based on that revision and have only been tested locally.
+
+### Tournament access and navigation
+
+| Person | Expected behavior |
+| --- | --- |
+| Creator | Open **Mine → Created by me** to review applications, schedule fixtures, manage officials, or open the public view. Only the account in `live_tournaments.owner_id` has organizer privileges. |
+| Assigned scorer | Open **Mine → Scoring assignments** to see assigned fixtures. Starting and scoring require the current fixture assignment and a playable match. Use public details for the full event. |
+| Other signed-in account, including a legacy admin | View published tournaments, follow, and apply for a team if eligible. Membership alone grants no management tools. Direct links must enforce the same restriction. |
+| On-device user | Each account has its own drafts. Another account's local event and scorecards are read-only. The backup must skip events and linked matches belonging to another user. |
+
+The device has one shared guest identity. Older records with a synchronized backup use its owner. Older records with no reliable account association stay with the guest identity. The app cannot verify which person originally used that guest profile. To move one guest event, start sign-in from its tools and confirm the account within five minutes. Publishing requires a separate confirmation.
+
+### Evidence and remaining checks
+
+- Local checks passed for 76 backend tests with Redis and 150 frontend, shared and migration tests. Both TypeScript checks and frontend lint passed. Both production dependency audits returned zero known vulnerabilities.
+- Web and Android bundle exports passed with test settings. Metro warned that Expo Router fell back to file-based resolution for `router-store`. Check routing on a signed build.
+- 33 browser checks used a 360 × 790 viewport, simulated sessions and fixture data. They covered creator, scorer, viewer, legacy admin and guest access, restricted links, registration navigation, filters, and confirming or declining a guest link. Real Google sign-in and physical devices remain untested.
+- Before release, verify the staging database and policies through migration `0024`, run the two-account checklist below, and exercise the spectator load target in staging. Confirm the installed app uses the intended API endpoint and test compatibility with the existing client before rollout.
+
+## Phase progress
 
 | Phase | Title | Status | Dependencies | Notes |
 | --- | --- | --- | --- | --- |
@@ -27,13 +51,15 @@ Base Commit: `4db2607`
 
 ## Verification and rollout
 
-Local checks passed for 75 backend tests with Redis and 143 shared, migration and frontend tests. The database test uses PGlite with mocked Supabase identity. No hosted migration was applied.
+The local database test uses PGlite with mocked Supabase identity. No hosted migration was applied.
 
 Apply missing migrations in order through 0024 on staging first. Deploy compatible backend code before enabling the client. Existing standalone matches remain unlisted.
 
-1. On two signed-in devices, list a live shared game from the QR sheet. Check viewer access, remove it and finish play. Confirm the viewer cannot score.
-2. In Organizer, customize the opening draw, confirm new opponents, lock a fixture and retry with a stale revision. Check a bye and a double round-robin leg.
-3. In Career, browse older innings with more than ten completed matches, switch accounts and compare local players.
-4. Open the inbox, go offline, mark items read, reopen and reconnect. Check that new messages remain unread and account changes isolate cached items.
+1. Create a tournament with account A. On device B, follow it with account B, submit a team and try a saved management link. Verify only A can approve, edit fixtures, post announcements or change settings. Give B one fixture, revoke it mid-session and check that pending scores remain recoverable.
+2. On one device, switch from A to B while a draft, a scorecard and a management screen are open. Reopen the app offline and online. Verify B cannot edit A's records or send them to B's backup. Test guest linking with Google, including cancellation.
+3. On two signed-in devices, list a live shared game from the QR sheet. Check viewer access, remove it and finish play. Confirm the viewer cannot score.
+4. In Organizer, customize the opening draw, confirm new opponents, lock a fixture and retry with a stale revision. Check a bye and a double round-robin leg.
+5. In Career, browse older innings with more than ten completed matches, switch accounts and compare local players.
+6. Open the inbox, go offline, mark items read, reopen and reconnect. Check that new messages remain unread and account changes isolate cached items.
 
 No background push delivery is implied. The inbox reconciles when opened and while focused on reconnect. Live shared scores refresh by polling. Physical device QA, hosted database policies and load under production traffic remain unverified.

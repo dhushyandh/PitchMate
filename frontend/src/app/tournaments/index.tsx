@@ -1,3 +1,4 @@
+import {canOrganizeLocal,draftFor} from '../../lib/tournament-access';
 import { usePull } from '../../components/Refresh';
 import { useMemo, useState } from 'react';
 import { FlatList, Pressable, Text, TextInput, View } from 'react-native';
@@ -16,7 +17,8 @@ import { useTheme } from '../../lib/theme';
 export default function Tournaments() {
   const pull = usePull();
   const { palette } = useTheme();
-  const { data, ready, error } = useData();
+  const { data, ready, error, actor } = useData();
+  const draft = draftFor(data, actor);
   const { can } = useCapabilities();
   const canOnline = can('tournament_discovery');
   const [filter, setFilter] = useState<'Active' | 'Completed' | 'Archived'>('Active');
@@ -70,7 +72,7 @@ export default function Tournaments() {
       </Screen>
     );
   }
-  if (!ready) return <Loading />;
+  if (!ready || actor === undefined) return <Loading />;
 
   return (
     <Screen scroll={false}>
@@ -134,7 +136,7 @@ export default function Tournaments() {
               <View style={s.row}>
                 <View style={{ flex: 1, gap: 4 }}>
                   <Text style={{ fontFamily: 'PlusJakartaSans_800ExtraBold', color: 'white', fontSize: 22 }}>
-                    My tournaments
+                    On this device
                   </Text>
                   <Text style={{ fontSize: 13, color: '#ECDFFF' }}>
                     {activeCount} active · {completedCount} completed
@@ -158,7 +160,7 @@ export default function Tournaments() {
               >
                 <Ionicons name="add" size={21} color="#402262" />
                 <Text style={{ color: '#402262', fontWeight: '800', fontSize: 14.5 }}>
-                  {data.tournamentDraft?'Resume draft · '+(data.tournamentDraft.name||'New tournament'):'Create tournament'}
+                  {draft?'Resume draft · '+(draft.name||'New tournament'):'Create tournament'}
                 </Text>
               </Pressable>
             </Panel>
@@ -228,7 +230,7 @@ export default function Tournaments() {
                 {t.teams.length > 5 && <Body muted>+{t.teams.length - 5}</Body>}
                 <View style={{ flex: 1 }} />
                 <Text style={{ fontSize: 12, fontWeight: '800', color: palette.accent }}>
-                  {hint.actionLabel}
+                  {canOrganizeLocal(data, t.id, actor) ? hint.actionLabel : 'View tournament'}
                 </Text>
                 <Ionicons name="chevron-forward" color={palette.accent} size={17} />
               </View>

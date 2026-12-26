@@ -11,6 +11,8 @@ import type {
   VenueRow,
 } from './modules/tournaments/v2-repository.ts';
 import { errorHandler } from './middleware.ts';
+import { createSupabaseTournamentV2Repo } from './modules/tournaments/v2-repository.ts';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import type { TournamentRole } from '../../shared/tournament/lifecycle.ts';
 
 const OWNER = '00000000-0000-4000-8000-000000000001';
@@ -86,6 +88,19 @@ test('Tournament V2 CRUD routes enforce RBAC, audit logs, and unified format lim
     });
 
   try {
+    const admin = '00000000-0000-4000-8000-000000000004';
+    await repo.upsertMember({tournament_id:TOUR_ID,user_id:admin,role:'ADMIN',invited_by:OWNER});
+    for (const user of [VIEWER, admin]) {
+      for (const route of ['venues','members','activity']) {
+        assert.equal((await call('/'+TOUR_ID+'/'+route, 'GET', user)).status,403);
+      }
+      for (const route of ['venues','members','awards','announcements']) {
+        assert.equal((await call('/'+TOUR_ID+'/'+route, 'POST', user, {})).status,403);
+      }
+      const awards=await (await call('/'+TOUR_ID+'/awards', 'GET', user)).json();
+      assert.deepEqual(awards.suggestions,[]);
+    }
+
     // 1. Preview 32-team group-knockout
     const prev = await call('/fixtures/preview', 'POST', VIEWER, {
       format: 'group-knockout',
@@ -148,9 +163,31 @@ test('Tournament V2 CRUD routes enforce RBAC, audit logs, and unified format lim
     assert.equal((await call(`/${TOUR_ID}/follow`, 'DELETE', VIEWER)).status, 200);
 
     // 7. Activity log captured mutations
+    await call('/'+TOUR_ID+'/announcements','POST',OWNER,{title:'Creator only',body:'Private note',visibility:'organizers'});
+    for (const user of [VIEWER,SCORER,admin,OWNER]) {
+      const feed=await (await call('/'+TOUR_ID+'/announcements','GET',user)).json();
+      assert.equal(JSON.stringify(feed).includes('Private note'),user===OWNER);
+    }
     const logs = (await (await call(`/${TOUR_ID}/activity`, 'GET', OWNER)).json()) as { activity: ActivityRow[] };
     assert.ok(logs.activity.length >= 4);
   } finally {
     await new Promise<void>((r) => server.close(() => r()));
   }
+});
+
+test('a membership labelled OWNER cannot override the tournament creator', async () => {
+  const client = {
+    from(table: string) {
+      return {
+        select() { return this; },
+        eq() { return this; },
+        async maybeSingle() {
+          return {data: table === 'live_tournaments' ? {owner_id: OWNER, published: true} : {role: 'OWNER'}};
+        },
+      };
+    },
+  };
+  const repo = createSupabaseTournamentV2Repo(client as unknown as SupabaseClient);
+  assert.equal(await repo.getRole(TOUR_ID, OWNER), 'OWNER');
+  assert.equal(await repo.getRole(TOUR_ID, VIEWER), 'VIEWER');
 });

@@ -1,3 +1,4 @@
+import {LocalOrganizer} from '../../components/LocalOrganizer';
 import { useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -34,6 +35,10 @@ function todayYMD(): string {
 }
 
 export default function TournamentSchedule() {
+  const {id} = useLocalSearchParams<{id:string}>();
+  return <LocalOrganizer id={id}><Editor key={id} /></LocalOrganizer>;
+}
+function Editor() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data, ready, commit } = useData();
   const { notify } = useFeedback();

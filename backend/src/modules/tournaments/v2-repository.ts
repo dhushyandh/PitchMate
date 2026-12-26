@@ -107,7 +107,11 @@ export function createSupabaseTournamentV2Repo(client: SupabaseClient): Tourname
         .eq('user_id', userId)
         .maybeSingle();
       if (mem.error) throw new Error(mem.error.message);
-      return (mem.data?.role as TournamentRole | undefined) ?? (owner.data.published ? 'VIEWER' : null);
+      // A legacy membership row can contain OWNER even for a different account.
+      // It must never override the canonical owner checked above.
+      const membership = mem.data?.role as TournamentRole | undefined;
+      if (membership && membership !== 'OWNER') return membership;
+      return owner.data.published ? 'VIEWER' : null;
     },
 
     async listVenues(tournamentId) {

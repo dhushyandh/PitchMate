@@ -1,3 +1,5 @@
+import { useCloud } from './cloud';
+import { authorizeTournamentChanges, type LocalActor } from './tournament-access';
 import {captureFailure} from './monitoring';
 import {recoveryBuild} from './build-mode';
 import { recover, withOriginals } from './recovery';
@@ -5,6 +7,7 @@ import React, {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
   useCallback,
   useRef,
   useState,
@@ -15,6 +18,7 @@ import { markLocalChanges } from './backup-state';
 import { EMPTY, type Data } from './local-data';
 export type { SharedRef } from './local-data';
 type Context = {
+  actor: LocalActor;
   recoveryCount: number;
   reload: () => Promise<void>;
   data: Data;
@@ -28,6 +32,10 @@ const C = createContext<Context | null>(null);
 export const id = () =>
   globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
 export function DataProvider({ children }: { children: ReactNode }) {
+  const { session, loading } = useCloud();
+  const actor = loading ? undefined : session?.user.id ?? null;
+  const activeActor = useRef(actor);
+  useLayoutEffect(() => { activeActor.current = actor; }, [actor]);
   const [data, setData] = useState<Data>(EMPTY);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -65,10 +73,13 @@ export function DataProvider({ children }: { children: ReactNode }) {
       active = false;
     };
   }, []);
-  const enqueue = useCallback((fn: (d: Data) => Data, local: boolean) => {
+  const enqueue = useCallback((fn: (d: Data) => Data, local: boolean, user: LocalActor) => {
     const task = queue.current.then(async () => {
       if (!loaded.current) throw new Error('Wait for saved matches to load.');
-      const next = local ? markLocalChanges(value.current, fn(value.current)) : fn(value.current);
+      if (user !== activeActor.current) throw new Error('Account changed. Reopen this screen to continue.');
+      const prior = value.current;
+      const result = fn(prior);
+      const next = local ? markLocalChanges(prior, authorizeTournamentChanges(prior, result, user)) : result;
       if (next === value.current) return;
       await saveData(withOriginals(next, hidden.current), withOriginals(value.current, hidden.current));
       value.current = next;
@@ -89,12 +100,13 @@ export function DataProvider({ children }: { children: ReactNode }) {
     queue.current = task.catch(() => {});
     return task;
   }, []);
-  const commit = useCallback((fn: (d: Data) => Data) => enqueue(fn, true), [enqueue]);
-  const commitBackup = useCallback((fn: (d: Data) => Data) => enqueue(fn, false), [enqueue]);
+  const commit = useCallback((fn: (d: Data) => Data) => enqueue(fn, true, actor), [enqueue, actor]);
+  const commitBackup = useCallback((fn: (d: Data) => Data) => enqueue(fn, false, actor), [enqueue, actor]);
   const getCurrent = useCallback(() => value.current, []);
   return (
     <C.Provider
       value={{
+        actor,
         recoveryCount,
         reload,
         data,

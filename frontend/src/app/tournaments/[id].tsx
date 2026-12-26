@@ -1,3 +1,4 @@
+import {canOrganizeLocal} from '../../lib/tournament-access';
 import {Bracket} from '../../components/CompetitionInsights';
 import { usePull } from '../../components/Refresh';
 import { useMemo, useRef, useState } from 'react';
@@ -153,6 +154,10 @@ function FixtureCard({ t, f, viewer }: { viewer:boolean; t: Tournament; f: Fixtu
           <Ionicons name="location-outline" size={13} color={palette.sub} /> {f.edit.ground || t.ground}
         </Text>
       )}
+      {viewer && f.match && (
+        <Action secondary label="View scorecard" onPress={() =>
+          router.push({ pathname: '/match/[id]', params: { id: f.matchId, mode: 'viewer' } })} />
+      )}
       {!viewer && f.status !== 'bye' && f.status !== 'waiting' && (
         <View
           style={{
@@ -224,11 +229,11 @@ export default function TournamentScreen() {
 }
 function TournamentDetail({ t, view }: { t: Tournament; view: TournamentView }) {
   const {mode}=useLocalSearchParams<{mode?:string}>();
-  const viewer=mode==='viewer';
+  const { data, commit, actor } = useData();
+  const viewer = mode === 'viewer' || !canOrganizeLocal(data, t.id, actor);
   const pull = usePull();
   const { palette, isDark } = useTheme();
   const meta = { color: palette.sub, fontSize: 12, fontWeight: '600' as const };
-  const { data, commit } = useData();
   const { notify } = useFeedback();
   const [tab, setTab] = useState<Tab>('Fixtures'),
     [filter, setFilter] = useState<'All' | 'Upcoming' | 'Live' | 'Results' | 'Playoffs'>('All'),

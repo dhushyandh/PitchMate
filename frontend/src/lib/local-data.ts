@@ -38,6 +38,8 @@ export type TournamentDraft={
 };
 export type Data={
   tournamentDraft?:TournamentDraft;
+  tournamentDrafts?:Record<string,TournamentDraft>;
+  tournamentOwners?:Record<string,string|null>;
   removedSquads?:(Team&{deleted:true})[];
   matches:Match[];
   teams:Team[];

@@ -83,13 +83,14 @@ function SettingsBody({ id, token }: { id: string; token: string }) {
   }
 
   // Strictly block spectators and non-organizer scorers from direct route navigation
-  if (d.role !== 'owner') {
+  if (d.id !== id || d.role !== 'owner') {
     return (
       <Screen>
         <Back title="Tournament settings" />
         <Card style={{ gap: 8 }}>
           <Heading>Access restricted</Heading>
-          <Body muted>Only the tournament organizer can modify tournament settings.</Body>
+          <Body muted>Only the creator can change settings.</Body>
+          <Action label="View tournament" onPress={()=>router.replace({pathname:'/tournaments/public',params:{id}})}/>
         </Card>
       </Screen>
     );
@@ -176,8 +177,8 @@ function SettingsBody({ id, token }: { id: string; token: string }) {
                 )}
                 <Action
                   secondary
-                  label="Open registrations dashboard"
-                  onPress={() => router.push({ pathname: '/tournaments/manage', params: { id } })}
+                  label={phase==='registration'?'Review registrations':'View teams'}
+                  onPress={() => router.push({ pathname: '/tournaments/manage', params: { id, area:'teams' } })}
                 />
               </View>
             )}
@@ -201,8 +202,8 @@ function SettingsBody({ id, token }: { id: string; token: string }) {
                 </Body>
                 <Action
                   secondary
-                  label="Manage venues & schedule"
-                  onPress={() => router.push({ pathname: '/tournaments/community', params: { id, name: t.name } })}
+                  label="Manage venues"
+                  onPress={() => router.push({ pathname: '/tournaments/community', params: { id, name: t.name, tab:'venues' } })}
                 />
               </View>
             )}
@@ -210,12 +211,12 @@ function SettingsBody({ id, token }: { id: string; token: string }) {
             {expanded && sec.key === 'roles' && (
               <View style={{ gap: 6 }}>
                 <Body muted>
-                  Assign administrators, scorers, and umpires with server-enforced RBAC permissions.
+                  Assign team and match roles. Only the tournament creator can manage this event.
                 </Body>
                 <Action
                   secondary
                   label="Open roles & members"
-                  onPress={() => router.push({ pathname: '/tournaments/community', params: { id, name: t.name } })}
+                  onPress={() => router.push({ pathname: '/tournaments/community', params: { id, name: t.name, tab:'members' } })}
                 />
               </View>
             )}

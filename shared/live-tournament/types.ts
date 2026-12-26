@@ -2,7 +2,7 @@ import type {FixtureView,Format,Leader,Standing,Tournament,TournamentView} from 
 import type {Match,ScoreState,Team} from '../scoring-engine/index.ts';
 
 export type Listing={registrationState?:'upcoming'|'open'|'closed';id:string;name:string;format:Format;overs:number;ground:string;phase:string;count:number};
-export type LiveFixture=Omit<FixtureView,'match'> & {started:boolean;assigned:boolean;pendingInvite:boolean;canScore:boolean;version:number};
+export type LiveFixture=Omit<FixtureView,'match'> & {started:boolean;assigned:boolean;assignedToMe?:boolean;pendingInvite:boolean;canScore:boolean;version:number};
 export type LiveTournamentDetail=Omit<TournamentView,'fixtures'> & {
  id:string;tournament:Tournament&{entries?:{team:Team;status:string;reason?:string}[]};public:boolean;role:'owner'|'scorer';revision:number;fixtures:LiveFixture[];
 };

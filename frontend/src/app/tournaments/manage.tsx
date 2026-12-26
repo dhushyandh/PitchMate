@@ -1,3 +1,6 @@
+import {pendingGuestLink,setGuestLink} from '../../lib/guest-tournament-link';
+import {canOrganizeLocal,prepareGuestLink,linkGuestTournament,type GuestLink} from '../../lib/tournament-access';
+import {LocalOrganizer} from '../../components/LocalOrganizer';
 import {useShareStudio} from '../../lib/share-studio';
 import {useFeedback} from '../../components/Feedback';
 import {Dashboard,ToolRow,Activity} from '../../components/OrganizerDashboard';
@@ -9,7 +12,7 @@ import {useData} from '../../lib/data';
 import {applyDisciplineStatus,reinstateTeam} from '../../../../shared/tournament/discipline';
 import {changeCompetition,type Control} from '../../../../shared/tournament/controls';
 import {tournamentView} from '../../../../shared/tournament/index';
-import {useRef,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {View,Text} from 'react-native';
 import {router,useLocalSearchParams} from 'expo-router';
 import {Action,Back,Body,Card,Chip,Field,Heading,Loading,Screen} from '../../components/ui';
@@ -20,15 +23,45 @@ import type {LiveTournamentDetail} from '../../../../shared/live-tournament/type
 
 type Decision={label:string;kind:string;team?:string;a?:string;b?:string;order?:string[]};
 export default function Manage(){
- const {session}=useCloud(),{id,local}=useLocalSearchParams<{id:string;local?:string}>();
- if(local==='1')return <LocalControls id={id}/>;
- if(!session)return <Screen><Back title="Organizer"/><Body>Sign in to continue.</Body></Screen>;
+ const {session,loading}=useCloud(),{id,local}=useLocalSearchParams<{id:string;local?:string}>();
+ if(loading)return <Loading/>;
+ if(local==='1')return <LocalAccess key={JSON.stringify([id,session?.user.id])} id={id} account={session?.user.id} email={session?.user.email}/>;
+ if(!session)return <Screen><Back title="Tournament"/><Body>Sign in to continue.</Body><Action label="Sign in from Profile" onPress={()=>router.push('/(tabs)/profile')}/></Screen>;
  return <Controls id={id} token={session.access_token} key={session.user.id+id}/>;
+}
+function LocalAccess({id,account,email}:{id:string;account?:string;email?:string}){
+ const {data,ready,commitBackup}=useData();
+ const {notify}=useFeedback();
+ const [link,setLink]=useState<GuestLink|undefined>(()=>account?pendingGuestLink():undefined);
+ const [busy,setBusy]=useState(false);
+ useEffect(()=>{if(link?.id===id)setGuestLink()},[link,id]);
+ async function linkEvent(){
+  if(!account||!link||busy)return;
+  setBusy(true);
+  try{
+   await commitBackup(state=>linkGuestTournament(state,link,account));
+   setLink(undefined);
+   notify({title:'Tournament linked',detail:'Choose Go live to publish a copy.',tone:'success'});
+  }catch(e){notify({title:'Could not link tournament',detail:String(e),tone:'error'})}
+  finally{setBusy(false)}
+ }
+ if(!ready)return <Loading/>;
+ if(link&&link.id===id&&account&&canOrganizeLocal(data,id,null)&&data.tournaments.some(t=>t.id===id&&t.createdAt===link.createdAt))return <Screen><Back title="Link tournament"/>
+  <Heading>{data.tournaments.find(t=>t.id===id)?.name}</Heading>
+  <Body>Only {email||'this account'} will be able to manage this tournament on this device. It stays private until you publish it.</Body>
+  <Action label="Link to this account" disabled={busy} onPress={()=>void linkEvent()}/>
+  <Action label="Keep as guest tournament" secondary disabled={busy} onPress={()=>{setLink(undefined);router.replace({pathname:'/tournaments/[id]',params:{id}})}}/>
+ </Screen>;
+ return <LocalOrganizer id={id}><LocalControls id={id}/></LocalOrganizer>;
 }
 function Controls({id,token}:{id:string;token:string}){
  const r=useLiveResource<LiveTournamentDetail>(livePath(id),token),d=r.value;
- if(!d)return r.error?<Screen><Back title="Organizer"/><Body>{r.error}</Body></Screen>:<Loading/>;
- if(d.role!=='owner')return <Screen><Back title="Organizer"/><Body>Organizer access required</Body></Screen>;
+ if(!d&&!r.error)return <Loading/>;
+ if(!d||d.id!==id||d.role!=='owner')return <Screen><Back title="Tournament"/>
+  <Body>{r.error||'Only the creator can manage this tournament.'}</Body>
+  <Action label="View tournament" onPress={()=>router.replace({pathname:'/tournaments/public',params:{id}})}/>
+  {!!r.error&&<Action secondary label="Retry" onPress={()=>void r.refresh()}/>}
+ </Screen>;
  return <Panel d={d} online={d} errorMessage={r.error} send={async body=>{
   try{r.apply(await api<LiveTournamentDetail>(livePath(id)+'/manage',{token,method:'POST',body}))}catch(e){void r.refresh();throw e}
  }}/>;
@@ -54,15 +87,27 @@ function LocalControls({id}:{id:string}){
  }}/>;
 }
 function LocalTools({id}:{id:string}){
-  const {data}=useData();
+  const {data,actor}=useData();
   const {notify}=useFeedback();
   const t=data.tournaments.find(x=>x.id===id)!;
   const view=tournamentView(t,data.matches);
-  const { session, loading: cloudLoading } = useCloud();
+  const { session, configured, signingIn, signIn } = useCloud();
   const studio = useShareStudio();
   const [publishConfirm, setPublishConfirm] = useState(false),
     [publishing, setPublishing] = useState(false);
   const publishLock = useRef(false);
+  async function signInToLink() {
+    if (session || signingIn || publishLock.current) return;
+    publishLock.current = true;
+    try {
+      setGuestLink(prepareGuestLink(data, id, actor));
+      const result = await signIn();
+      if (result === 'cancelled') setGuestLink();
+    } catch (e) {
+      setGuestLink();
+      notify({title:'Could not sign in',detail:String(e),tone:'error'});
+    } finally { publishLock.current = false; }
+  }
   async function publish() {
     if (!session || publishLock.current) return;
     publishLock.current = true;
@@ -111,7 +156,7 @@ function LocalTools({id}:{id:string}){
     <ToolRow icon="trophy-outline" title="Awards"  onPress={()=>router.push({pathname:'/tournaments/awards',params:{id}})}/>
     <ToolRow icon="image-outline" title="Create a poster" onPress={openPosters}/>
     <ToolRow icon="eye-outline" title="Viewer preview" onPress={()=>router.push({pathname:'/tournaments/[id]',params:{id,mode:'viewer'}})}/>
-    {!t.archived&&t.phase!=='cancelled'&&!cloudLoading&&<ToolRow icon="radio-outline" title={session?'Go live':'Sign in to go live'} onPress={()=>session?setPublishConfirm(!publishConfirm):router.push('/(tabs)/profile')}/>}
+    {!t.archived&&t.phase!=='cancelled'&&configured&&<ToolRow icon="radio-outline" title={session?'Go live':'Sign in to link this tournament'} detail={session?undefined:'Confirm the account before publishing a copy.'} onPress={()=>session?setPublishConfirm(!publishConfirm):void signInToLink()}/>}
     {publishConfirm&&session&&<>
       <Body>Publish an online copy? Player names, scores and standings will be visible in Discover. Continue scoring on the online copy.</Body>
       <Action label={publishing?'Publishing…':'Publish or open online copy'} disabled={publishing} onPress={()=>void publish()}/>
@@ -144,7 +189,8 @@ function Panel({d,online,localTools,errorMessage,send}:{online?:LiveTournamentDe
   try{
    await send({kind,revision,team,a,b,order,...(needsReason?{reason:reason.trim()}:{}),...(kind==='disqualify'?{policy,targetStatus}:{})});
    setDecision(undefined);setError('');
-   if(kind==='close'||kind==='redraw'||kind==='cancel')router.back();
+   if(kind==='close'&&online)router.replace({pathname:'/tournaments/manage',params:{id:online.id,area:'home'}});
+   else if(kind==='redraw'||kind==='cancel')router.back();
   }catch(e){setError(String(e))}finally{setBusy(false)}
  }
  type Area='home'|'teams'|'draw'|'schedule'|'tools'|'history';
@@ -194,6 +240,8 @@ function Panel({d,online,localTools,errorMessage,send}:{online?:LiveTournamentDe
    {section==='home'&&<Dashboard cup={t} phase={phase} fixtures={d.fixtures} total={d.total} completed={d.completed}
      pending={pendingCount} approved={approvedCount} online={!!online} go={go} open={route}
      lifecycle={kind=>choose({kind,label:kind==='start'?'Start tournament':kind==='pause'?'Pause scoring':'Resume play'})}/>}
+   {section==='home'&&online&&<Action secondary label={phase==='registration'?'View public registration':'Matches, standings & stats'}
+     onPress={()=>router.push({pathname:phase==='registration'?'/tournaments/public':'/tournaments/online',params:{id}})}/>}
    {section==='teams'&&phase==='registration'&&<>
     <Card style={{gap:10}}>
      <Heading>Registration dashboard</Heading>
@@ -261,6 +309,7 @@ function Panel({d,online,localTools,errorMessage,send}:{online?:LiveTournamentDe
    {section==='tools'&&<>
      {localTools}
      {online&&<Card>
+       <ToolRow icon="trophy-outline" title="Awards" onPress={()=>router.push({pathname:'/tournaments/community',params:{id,name:t.name,tab:'awards'}})}/>
        <ToolRow icon="settings-outline" title="Settings" onPress={()=>router.push({pathname:'/tournaments/settings-v3',params:{id}})}/>
        <ToolRow icon="people-outline" title="Officials, grounds & updates" onPress={()=>router.push({pathname:'/tournaments/community',params:{id,name:t.name}})}/>
        <ToolRow icon="eye-outline" title="Public view" onPress={()=>router.push({pathname:'/tournaments/public',params:{id}})}/>

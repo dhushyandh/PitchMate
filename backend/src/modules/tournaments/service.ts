@@ -62,9 +62,19 @@ function detail(b:LiveBundle,user:string):LiveTournamentDetail{
  const owner=b.meta.owner_id===user;
  assert(owner||b.slots.some(s=>s.scorer_id===user),404,'Tournament not found');
  const {view}=getView(b),slots=new Map(b.slots.map(s=>[s.key,s]));
- return {...view,id:b.meta.id,tournament:visibleTournament(b.meta.tournament,owner),public:b.meta.published,role:owner?'owner':'scorer',revision:b.meta.revision,fixtures:view.fixtures.map(f=>{
+ const fixtures = owner ? view.fixtures : view.fixtures.filter(f => slots.get(f.key)?.scorer_id === user);
+ const tournament = visibleTournament(b.meta.tournament,owner);
+ if (!owner) {
+  // Private scorer detail is for assigned fixtures only. The public endpoint
+  // supplies standings and leaders without embedded squad records.
+  const squads = new Set(fixtures.flatMap(f => f.teams.map(team => team?.id)));
+  tournament.teams = tournament.teams.filter(team => squads.has(team.id));
+  tournament.edits = Object.fromEntries(fixtures.map(f => [f.key, f.edit]));
+ }
+ return {...view,...(!owner ? {table:[],leaders:[],champion:undefined} : {}),
+  id:b.meta.id,tournament,public:b.meta.published,role:owner?'owner':'scorer',revision:b.meta.revision,fixtures:fixtures.map(f=>{
   const slot=slots.get(f.key)!;const {match,...rest}=f;
-  return {...rest,started:!!match,assigned:!!slot.scorer_id,pendingInvite:!!slot.invite_hash&&Date.parse(slot.invite_expires??'')>Date.now(),canScore:running(b.meta.tournament)&&!f.reason&&eligible(f)&&isScorer(b.meta,slot,user),version:slot.version}
+  return {...rest,started:!!match,assigned:!!slot.scorer_id,assignedToMe:slot.scorer_id===user,pendingInvite:owner&&!!slot.invite_hash&&Date.parse(slot.invite_expires??'')>Date.now(),canScore:running(b.meta.tournament)&&!f.reason&&eligible(f)&&isScorer(b.meta,slot,user),version:slot.version}
  })};
 }
 export class LiveTournaments{
@@ -73,14 +83,13 @@ export class LiveTournaments{
  constructor(repo:LiveRepository,pepper:string,cricket?:Pick<Cricket,'team'>){this.cricket=cricket;this.repo=repo;this.pepper=pepper}
  private async bundle(id:string){const b=await this.repo.bundle(id);assert(b,404,'Tournament not found');return b}
  private owner(b:LiveBundle,user:string){assert(b.meta.owner_id===user,403,'Only the tournament organizer can do that.')}
- private async context(id:string,key:string,user:string,role:'owner'|'scorer'|'member'|'invite'){
+ private async context(id:string,key:string,user:string,role:'owner'|'scorer'|'invite'){
   const b=await this.bundle(id),{matches,view}=getView(b,false),f=view.fixtures.find(x=>x.key===key);
   assert(f,404,'Fixture not found');
   const slot=await this.repo.slot(id,key);assert(slot,404,'Fixture not found');
   if(slot.version!==b.slots.find(x=>x.key===key)?.version)throw changed();
   if(role==='owner')this.owner(b,user);
   else if(role==='scorer')assert(isScorer(b.meta,slot,user),403,'You do not have scoring access for this fixture.');
-  else if(role==='member')assert(b.meta.owner_id===user||b.slots.some(s=>s.scorer_id===user),404,'Tournament not found');
   return {b,matches,view,f,slot};
  }
  private async change(b:LiveBundle,slot:SlotRow|undefined,bump:boolean,tournament?:Tournament,published?:boolean,delta?:Change["delta"]){

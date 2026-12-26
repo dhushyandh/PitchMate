@@ -60,7 +60,7 @@ export default function PublicTournamentDetail() {
     );
   }
 
-  return <DetailBody key={id} id={id} token={session.access_token} />;
+  return <DetailBody key={session.user.id + ":" + id} id={id} token={session.access_token} />;
 }
 
 function DetailBody({ id, token }: { id: string; token: string }) {
@@ -162,7 +162,8 @@ function DetailBody({ id, token }: { id: string; token: string }) {
         </Text>
         <Heading>{d.name}</Heading>
         <Body muted>
-          {d.squadCount} teams · {d.overs} overs · {d.completed}/{d.total} matches resolved
+          {d.squadCount} {d.phase === 'registration' ? 'approved teams' : 'teams'} · {d.overs} overs
+          {d.total > 0 ? ` · ${d.completed}/${d.total} matches resolved` : ''}
         </Body>
         {d.champion && (
           <Text style={{ fontSize: 13.5, fontWeight: '800', color: palette.green }}>
@@ -197,7 +198,7 @@ function DetailBody({ id, token }: { id: string; token: string }) {
               onPress={() => router.push({ pathname: '/live-matches', params: { tournamentId: id, name: d.name } })}
             />
           )}
-          <Card style={{ gap: 6 }}>
+          {d.phase !== 'registration' && <Card style={{ gap: 6 }}>
             <Heading>Progress</Heading>
             <View style={{ height: 8, backgroundColor: palette.chipBg, borderRadius: 6, overflow: 'hidden' }}>
               <View
@@ -211,7 +212,7 @@ function DetailBody({ id, token }: { id: string; token: string }) {
             <Body muted>
               {d.completed} of {d.total} fixtures completed
             </Body>
-          </Card>
+          </Card>}
         </View>
       )}
 

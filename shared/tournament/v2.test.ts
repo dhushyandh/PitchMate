@@ -47,7 +47,14 @@ test('lifecycle enforces valid transitions and blocks invalid ones', () => {
 test('RBAC permission matrix restricts sensitive organizer actions', () => {
   assert.equal(hasPermission('OWNER', 'cancel_tournament'), true);
   assert.equal(hasPermission('ADMIN', 'cancel_tournament'), false);
-  assert.equal(hasPermission('ADMIN', 'approve_teams'), true);
+  for (const role of ['ADMIN','SCORER','TEAM_MANAGER','UMPIRE','PLAYER','VIEWER'] as const) {
+    for (const permission of ['edit_tournament','approve_teams','edit_fixtures','assign_scorers',
+      'disqualify_team','pause_tournament','cancel_tournament','transfer_ownership','manage_awards'] as const) {
+      assert.equal(hasPermission(role, permission), false, role + ' / ' + permission);
+      assert.equal(hasPermission('OWNER', permission), true);
+    }
+    assert.equal(hasPermission(role, 'view_public'), true);
+  }
   assert.equal(hasPermission('SCORER', 'score_match'), true);
   assert.equal(hasPermission('SCORER', 'edit_fixtures'), false);
   assert.equal(hasPermission('VIEWER', 'score_match'), false);

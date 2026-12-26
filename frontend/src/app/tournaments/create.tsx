@@ -1,3 +1,5 @@
+import {LocalOrganizer} from '../../components/LocalOrganizer';
+import {draftFor,writeDraft} from '../../lib/tournament-access';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {ActivityIndicator,Pressable,Text,View} from 'react-native';
 import {router,useLocalSearchParams} from 'expo-router';
@@ -17,15 +19,16 @@ import {useFeedback} from '../../components/Feedback';
 import {useTheme} from '../../lib/theme';
 
 export default function CreateTournament(){
- const {id}=useLocalSearchParams<{id?:string}>(),{data,ready}=useData();
- if(!ready)return <Loading/>;
+ const {id}=useLocalSearchParams<{id?:string}>(),{data,ready,actor}=useData();
+ if(!ready||actor===undefined)return <Loading/>;
  const old=data.tournaments.find(t=>t.id===id);
  if(id&&!old)return <Screen><Back title="Tournament"/><Body>Tournament not found.</Body></Screen>;
- return <TournamentForm key={old?.id??'new'} old={old}/>;
+ const form=<TournamentForm key={JSON.stringify([actor,id])} old={old} actor={actor}/>;
+ return id?<LocalOrganizer id={id}>{form}</LocalOrganizer>:form;
 }
-function TournamentForm({old}:{old?:Tournament}){
+function TournamentForm({old,actor}:{old?:Tournament;actor:string|null}){
  const {data,commit}=useData();const {session}=useCloud();const clubs=useClubTeams();const {notify}=useFeedback(),{palette}=useTheme(),lock=useRef(false);
- const [draft]=useState(()=>old?undefined:data.tournamentDraft);
+ const [draft]=useState(()=>old?undefined:draftFor(data,actor));
  const finished=useRef(false);
  const [deadline,setDeadline]=useState(draft?.deadline??'');
  const [organizer,setOrganizer]=useState(draft?.organizer??'');
@@ -56,11 +59,11 @@ function TournamentForm({old}:{old?:Tournament}){
  const currentDraft=useMemo(()=>({step,name,ground,groundDetails,format,overs,selected,roster,quick,open,manual,deadline,organizer,description,startDate,endDate,timeZone,maxTeams:maxCap,squadSize,regStartDate,maxBowlerOvers,powerplay,freeHits,tiePolicy,rainPolicy,eligibility,instructions,replacementRule}),[step,name,ground,groundDetails,format,overs,selected,roster,quick,open,manual,deadline,organizer,description,startDate,endDate,timeZone,maxCap,squadSize,regStartDate,maxBowlerOvers,powerplay,freeHits,tiePolicy,rainPolicy,eligibility,instructions,replacementRule]);
  useEffect(()=>{
   if(old||finished.current||!name.trim()&&!draft&&!ground&&!quick&&!selected.length)return;
-  const timer=setTimeout(()=>{if(!finished.current)void commit(d=>finished.current?d:{...d,tournamentDraft:currentDraft}).then(()=>setDraftError(false),()=>setDraftError(true))},250);
+  const timer=setTimeout(()=>{if(!finished.current)void commit(d=>finished.current?d:writeDraft(d,actor,currentDraft)).then(()=>setDraftError(false),()=>setDraftError(true))},250);
   return ()=>clearTimeout(timer);
- },[currentDraft,old,commit,draft,name,ground,quick,selected]);
+ },[currentDraft,old,commit,draft,name,ground,quick,selected,actor]);
  async function saveDraft(){
-  try{await commit(d=>({...d,tournamentDraft:currentDraft}));router.back()}catch{setDraftError(true)}
+  try{await commit(d=>writeDraft(d,actor,currentDraft));router.back()}catch{setDraftError(true)}
  }
  const locked=!!old&&(!!old.history?.length||Object.keys(old.edits).length>0||data.matches.some(m=>m.config.id.startsWith('tour-'+old.id+'-')));
  const allTeams=useMemo(()=>{
@@ -124,7 +127,7 @@ function TournamentForm({old}:{old?:Tournament}){
      replacementRule,
     }});
     finished.current=true;
-    await commit(d=>({...d,tournamentDraft:undefined})).catch(()=>notify({title:'Published. Remove the local draft manually.',tone:'warning'}));
+    await commit(d=>writeDraft(d,actor)).catch(()=>notify({title:'Published. Remove the local draft manually.',tone:'warning'}));
     router.replace({pathname:'/tournaments/manage',params:{id:result.id}});
     return;
    }
@@ -137,7 +140,7 @@ function TournamentForm({old}:{old?:Tournament}){
     const chosen=locked&&current?current.teams:selected;
     const next:Tournament=nowLocked&&current?{...current,name:name.trim(),ground:ground.trim()}:{...current,rules:old?old.rules:'eleven',id,name:name.trim(),format,overs:Number(overs),playersPerSide:old&&!old.rules?Number(players):11,ground:ground.trim(),teams:chosen,createdAt:current?.createdAt??new Date().toISOString(),edits:current?.edits??{},...(current?.archived?{archived:true as const}:{})};
     validateTournament(next);
-    const added=chosen.filter(t=>!t.id.startsWith(clubPrefix)&&!d.teams.some(x=>x.id===t.id));return {...d,tournamentDraft:old?d.tournamentDraft:undefined,teams:added.length?[...added,...d.teams]:d.teams,tournaments:current?d.tournaments.map(t=>t.id===id?next:t):[next,...d.tournaments]};
+    const added=chosen.filter(t=>!t.id.startsWith(clubPrefix)&&!d.teams.some(x=>x.id===t.id));return {...(old?d:writeDraft(d,actor)),teams:added.length?[...added,...d.teams]:d.teams,tournaments:current?d.tournaments.map(t=>t.id===id?next:t):[next,...d.tournaments]};
    });
    notify({title:old?'Tournament updated':'Tournament created',detail:old?'Changes saved.':'Fixtures are ready to schedule.',tone:'success'});
    if(old)router.back();else router.replace({pathname:'/tournaments/[id]',params:{id}});

@@ -1,3 +1,4 @@
+import {LocalOrganizer} from '../../components/LocalOrganizer';
 import {Matchup} from '../../components/OrganizerDashboard';
 import {GamePicker} from '../../components/GamePicker';
 import type {FixtureView} from '../../../../shared/tournament/index';
@@ -17,9 +18,9 @@ const DEFAULT_MATCH_MINUTES = 120;
 const MIN_REST_MINUTES = 60;
 const DURATION_OPTIONS = [60, 90, 120, 150, 180] as const;
 
-export default function ManualFixtureScreen(){
-  const {ready}=useData();
-  return ready?<ManualForm/>:<Loading/>;
+export default function ManualFixtureScreen() {
+  const {id} = useLocalSearchParams<{id:string}>();
+  return <LocalOrganizer id={id}><ManualForm key={id} /></LocalOrganizer>;
 }
 function ManualForm() {
   const {id,fixture}=useLocalSearchParams<{id?:string;fixture?:string}>();

@@ -77,6 +77,23 @@ test('fixture scorer invite is single-use, fixture-scoped, and grants no admin p
 
   // Duplicate start is idempotent
   const cur = await request(app).get(`/api/v1/live-tournaments/${tid}`).set(auth('scorer1'));
+  assert.equal(cur.body.role, 'scorer');
+  assert.deepEqual(cur.body.fixtures.map((f: {key:string}) => f.key), [f1.key]);
+  assert.equal(cur.body.fixtures[0].assignedToMe, true);
+  assert.equal(cur.body.tournament.entries, undefined);
+  assert.equal(cur.body.tournament.history, undefined);
+  assert.equal(cur.body.tournament.teams.length, 2);
+  assert.deepEqual(cur.body.table, []);
+  for (const account of ['scorer1', 'scorer2']) {
+    await request(app).post(`/api/v1/live-tournaments/${tid}/manage`).set(auth(account))
+      .send({kind:'pause',revision:0,reason:'Rain'}).expect(403);
+  }
+  await request(app).get(`/api/v1/live-tournaments/${tid}`).set(auth('scorer2')).expect(404);
+  const audience = await request(app).get(`/api/v1/public/tournaments/${tid}`).set(auth('scorer2')).expect(200);
+  assert.equal(audience.body.fixtures.length, pub.body.fixtures.length);
+  assert.equal(audience.body.tournament, undefined);
+  assert.equal(audience.body.role, undefined);
+  assert.equal(audience.body.fixtures[0].canScore, undefined);
   const fv = cur.body.fixtures.find((x: { key: string }) => x.key === f1.key).version;
   const st1 = await request(app).post(`/api/v1/live-tournaments/${tid}/fixtures/${f1.key}/start`).set(auth('scorer1')).send({ version: fv, battingFirst: 0 });
   const st2 = await request(app).post(`/api/v1/live-tournaments/${tid}/fixtures/${f1.key}/start`).set(auth('scorer1')).send({ version: fv, battingFirst: 0 });

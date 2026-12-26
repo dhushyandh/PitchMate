@@ -1,3 +1,4 @@
+import {canSyncTournamentRecord} from './tournament-access.ts';
 import {validBackupKey,sameBackup,type BackupHead,type BackupItem,type BackupPage,type BackupRecord} from '../../../shared/backup/types.ts';
 import {acknowledge,importRemote,permitted,recordAt,records,sameReference,type Marker} from './backup-state.ts';
 import {checkedItem,InvalidRestore} from './recovery.ts';
@@ -38,6 +39,7 @@ export async function syncBackups(owner:string,transport:BackupTransport,access:
  for(const key of keys){
   if(!canRun())return report;
   const snapshot=access.get(),local=recordAt(snapshot,key),marker=snapshot.backup.markers[key],head=heads.get(key);
+  if(!canSyncTournamentRecord(snapshot,key,owner))continue;
   if(local&&marker&&!marker.dirty&&head?.version===marker.version)continue;
   if(!local&&!head)continue;
   if(report.transferred>=transferLimit){report.remaining=true;break}
@@ -81,7 +83,7 @@ export async function syncBackups(owner:string,transport:BackupTransport,access:
 }
 export async function resolveBackup(owner:string,conflict:BackupConflict,choice:'local'|'cloud',transport:BackupTransport,access:SyncAccess){
  const data=access.get(),record=recordAt(data,conflict.key),marker:Marker|undefined=data.backup.markers[conflict.key];
- if(!access.active()||!permitted(data,owner)||!record||!sameReference(record,conflict.local))throw new Error('Record changed. Sync again before choosing a version.');
+ if(!access.active()||!permitted(data,owner)||!canSyncTournamentRecord(data,conflict.key,owner)||!record||!sameReference(record,conflict.local))throw new Error('Record changed. Sync again before choosing a version.');
  const remote=checkedItem(conflict.key,await transport.read(conflict.key));
  if(remote.version!==conflict.cloud.version||remote.version<(marker?.version??0)||!sameBackup(remote.record,conflict.cloud.record))throw new Error('Cloud record changed. Sync again to review it.');
  if(!access.active())return;

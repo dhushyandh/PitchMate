@@ -231,7 +231,7 @@ export function createTournamentV2Router(v2Repo?: TournamentV2Repository | null,
   // --- Persistent Venues ---
   router.get('/:id/venues', async (req, res) => {
     const id = parse(uuidSchema, req.params.id);
-    await requireRole(id, res.locals.userId, 'view_public');
+    await requireRole(id, res.locals.userId, 'edit_fixtures');
     res.set('Cache-Control', 'no-store').json({ venues: await repo().listVenues(id) });
   });
 
@@ -263,10 +263,10 @@ export function createTournamentV2Router(v2Repo?: TournamentV2Repository | null,
 
   router.post('/:id/members', async (req, res) => {
     const id = parse(uuidSchema, req.params.id);
-    const actor=await requireRole(id, res.locals.userId, 'assign_scorers');
+    await requireRole(id, res.locals.userId, 'assign_scorers');
     const body = parse(upsertMemberSchema, req.body);
     const target=await repo().getRole(id,body.userId);
-    if(target==='OWNER'||(actor!=='OWNER'&&(target==='ADMIN'||body.role==='ADMIN')))throw new ApiError(403,'Only the owner can manage administrators.');
+    if(target==='OWNER')throw new ApiError(403,'Cannot change the creator’s role.');
     const member = await repo().upsertMember({
       tournament_id: id,
       user_id: body.userId,
@@ -280,9 +280,9 @@ export function createTournamentV2Router(v2Repo?: TournamentV2Repository | null,
   router.delete('/:id/members/:userId', async (req, res) => {
     const id = parse(uuidSchema, req.params.id);
     const targetUserId = parse(uuidSchema, req.params.userId);
-    const actor=await requireRole(id, res.locals.userId, 'assign_scorers');
+    await requireRole(id, res.locals.userId, 'assign_scorers');
     const target=await repo().getRole(id,targetUserId);
-    if(target==='OWNER'||(actor!=='OWNER'&&target==='ADMIN'))throw new ApiError(403,'Cannot remove this member.');
+    if(target==='OWNER')throw new ApiError(403,'Cannot remove this member.');
     const removed = await repo().removeMember(id, targetUserId);
     if (!removed) throw new ApiError(404, 'Member not found');
     await repo().logActivity({ tournament_id: id, actor_id: res.locals.userId, action: 'member_removed', reason: '', metadata: { targetUserId } });
