@@ -18,6 +18,12 @@ Original V3 base commit `4db2607`
 
 The device has one shared guest identity. Older records with a synchronized backup use its owner. Older records with no reliable account association stay with the guest identity. The app cannot verify which person originally used that guest profile. To move one guest event, start sign-in from its tools and confirm the account within five minutes. Publishing requires a separate confirmation.
 
+### Tournament and shared scoring follow-up
+
+Team owners can submit the whole registered roster with one tap. The app validates 11 players through the configured cap of up to 15, ensures the captain and keeper start, and preserves the approval step. Public details list approved team names during registration. Discover groups filters behind a single control. Shared scoring shows the batting and bowling table before routine connection details.
+
+Four focused registration tests passed, including the public approval list and squad ordering. Both TypeScript checks and lint for the affected frontend files passed. The previous browser and bundle checks predate these follow-up changes. Verify the shared scoring layout and registration on a phone before release.
+
 ### Evidence and remaining checks
 
 - Local checks passed for 76 backend tests with Redis and 150 frontend, shared and migration tests. Both TypeScript checks and frontend lint passed. Both production dependency audits returned zero known vulnerabilities.

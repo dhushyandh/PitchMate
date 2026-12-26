@@ -10,7 +10,7 @@ export type LiveListItem={id:string;sourceId:string;name:string;format:Format;sq
 export type LiveMatch={match:Match;version:number;canScore:boolean;canUndo:boolean;notice:string};
 export type FixtureInvite={id:string;fixture:string;code:string;expiresAt:string};
 export type PublicFixture={key:string;round:string;status:FixtureView['status'];teams:[string,string];winner?:string;date?:string;time?:string;ground:string;result?:string;score?:ScoreState};
-export type PublicTournament={phase?:string;
+export type PublicTournament={phase?:string;teamNames?:string[];
  registration?:{state:'upcoming'|'open'|'closed';squadSize:number;regStartDate?:string;registrationDeadline?:string;timeZone?:string;eligibility?:string;instructions?:string;maxTeams?:number};
  name:string;format:Format;overs:number;squadCount:number;completed:number;total:number;finished:boolean;champion?:string;
  fixtures:PublicFixture[];table:(Omit<Standing,'team'|'seed'> & {teamName:string})[];leaders:{name:string;team:string;runs:number;wickets:number;matches:number;balls:number;bowledBalls:number;conceded:number;highScore:number;fours:number;sixes:number;batted:boolean;bowled:boolean}[];

@@ -249,7 +249,10 @@ export class LiveTournaments{
    squadSize:t.squadSize??15,regStartDate:t.regStartDate,registrationDeadline:t.registrationDeadline,
    timeZone:t.timeZone,eligibility:t.eligibility,instructions:t.instructions,maxTeams:t.maxTeams,
   }:undefined;
-  return {registration,phase:view.finished?'completed':t.phase??'live',name:t.name,format:t.format,overs:t.overs,squadCount:(t as Stored).applications?.filter(e=>e.status==='approved').length??t.teams.length,completed:view.completed,total:view.total,finished:view.finished,champion:view.champion?.name,
+  const teamNames = registration
+   ? ((t as Stored).applications ?? []).filter(e => e.status === 'approved').map(e => e.team.name)
+   : t.teams.map(team => team.name);
+  return {registration,teamNames,phase:view.finished?'completed':t.phase??'live',name:t.name,format:t.format,overs:t.overs,squadCount:teamNames.length,completed:view.completed,total:view.total,finished:view.finished,champion:view.champion?.name,
    fixtures:view.fixtures.map(f=>({key:f.key,round:f.roundLabel,status:f.status,teams:f.teams.map((x,n)=>x?.name??slotLabel(n===0?f.a:f.b)) as [string,string],winner:f.teams.find(x=>x?.id===f.winnerId)?.name,date:f.edit.date,time:f.edit.time,ground:f.edit.ground||t.ground,result:f.reason?.startsWith('Walkover')?f.reason:f.score?.result,score:f.score})),
    table:view.table.map(({team,seed,...r})=>{void seed;return {...r,teamName:team.name}}),leaders:view.leaders.map(({team,key,...r})=>{void key;return {...r,team:team.name}})};
  }

@@ -2,7 +2,7 @@ import { TournamentAction } from '../../components/TournamentLayout';
 import { useData } from '../../lib/data';
 import { draftFor } from '../../lib/tournament-access';
 import { useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Action, Back, Body, Card, Chip, Empty, ErrorBanner, Heading, Screen, s } from '../../components/ui';
@@ -68,7 +68,7 @@ function Page({ token }: { token: string }) {
   const [formatFilter, setFormatFilter] = useState<FormatFilter>('All');
   const [oversFilter, setOversFilter] = useState<OversFilter>('All');
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const filterCount = Number(!!locationFilter) + Number(formatFilter !== 'All') + Number(oversFilter !== 'All');
+  const filterCount = Number(statusFilter !== 'All') + Number(!!locationFilter) + Number(formatFilter !== 'All') + Number(oversFilter !== 'All');
   const followLock = useRef(false);
 
   const followedIds = useMemo(() => follows.value?.tournamentIds ?? [], [follows.value]);
@@ -128,12 +128,13 @@ function Page({ token }: { token: string }) {
 
   return (
     <Screen>
-      <Back title="Tournaments" />
-      <View style={s.row}>
-        <TournamentAction icon="add" primary label={draft ? 'Resume draft' : 'Create'} onPress={() => router.push('/tournaments/create')} />
-        <TournamentAction icon="phone-portrait-outline" label="On device" onPress={() => router.push('/tournaments')} />
-      </View>
-
+      <Back title="Tournaments" right={
+        <Pressable accessibilityRole="button" accessibilityLabel={draft?'Resume draft':'Create tournament'}
+          onPress={()=>router.push('/tournaments/create')}
+          style={{width:42,height:42,borderRadius:21,backgroundColor:palette.accent,alignItems:'center',justifyContent:'center'}}>
+          <Ionicons name={draft?'create-outline':'add'} size={23} color="#fff"/>
+        </Pressable>
+      } />
       <View accessibilityRole="tablist" style={{ flexDirection: 'row', borderBottomWidth: 1, borderColor: palette.divider }}>
         {([['Discover','Discover','compass-outline'], ['My tournaments','Mine','trophy-outline'],
           ['Following','Following','bookmark-outline'], ['Registrations','Register','people-outline']] as const).map(([key,label,icon]) => {
@@ -153,6 +154,10 @@ function Page({ token }: { token: string }) {
 
       {hubTab === 'My tournaments' ? (
         <View style={{ gap: 10 }}>
+          <View style={s.row}>
+            <TournamentAction icon="add" primary label={draft ? 'Resume draft' : 'Create'} onPress={() => router.push('/tournaments/create')} />
+            <TournamentAction icon="phone-portrait-outline" label="On device" onPress={() => router.push('/tournaments')} />
+          </View>
           {mine.loading && <ActivityIndicator color={palette.accent} />}
           {!!mine.error && <ErrorBanner message={mine.error} onRetry={() => void mine.refresh()} />}
           {([['Created by me', owned], ['Scoring assignments', scoring]] as const).map(([label, events]) =>
@@ -236,12 +241,6 @@ function Page({ token }: { token: string }) {
             </Pressable>
           </View>
 
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-            {(['All', 'Registration open', 'Upcoming', 'Live', 'Completed'] as const).map((f) => (
-              <Chip key={f} label={f} selected={statusFilter === f} onPress={() => setStatusFilter(f)} />
-            ))}
-          </ScrollView>
-
           {filtersOpen && (
             <Card style={{gap:10}}>
               <View style={s.between}>
@@ -251,6 +250,10 @@ function Page({ token }: { token: string }) {
                 }}>
                   <Text style={{color:palette.accent,fontWeight:'700'}}>Clear all</Text>
                 </Pressable>
+              </View>
+              <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>
+                {(['All','Registration open','Upcoming','Live','Completed'] as const).map(f =>
+                  <Chip key={f} label={f==='All'?'All stages':f} selected={statusFilter===f} onPress={()=>setStatusFilter(f)} />)}
               </View>
               {(locations.length > 0 || !!locationFilter) && <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>
                 <Chip label="All locations" selected={!locationFilter} onPress={() => setLocationFilter('')} />
@@ -286,7 +289,7 @@ function Page({ token }: { token: string }) {
               title={hubTab === 'Following' ? 'No followed tournaments' : 'No matching tournaments'}
               detail={
                 hubTab === 'Following'
-                  ? 'Tap Follow on any tournament to track it across devices.'
+                  ? 'Tap the bookmark on a tournament to follow it across devices.'
                   : 'Adjust your search or filters to see more competitions.'
               }
             />
@@ -299,67 +302,59 @@ function Page({ token }: { token: string }) {
             const isRegOpen = registration && (!t.registrationState || t.registrationState==='open');
             const isLive = t.phase.toLowerCase() === 'live' || t.phase.toLowerCase() === 'published';
             const isDone = t.phase.toLowerCase() === 'completed';
-            const statusText = isRegOpen ? 'Registration open' : t.registrationState==='closed'?'Registration closed':isLive ? 'Live' : isDone ? 'Completed' : 'Upcoming';
+            const statusText = isRegOpen ? 'Registration open' : registration && t.registrationState==='closed'
+              ? 'Registration closed' : isLive ? 'Live' : isDone ? 'Completed' : t.phase==='cancelled' ? 'Cancelled' : t.phase==='paused' ? 'Paused' : 'Upcoming';
             const dotColor = isRegOpen ? palette.green : isLive ? palette.pink : isDone ? palette.sub : palette.accent;
             return (
-              <Card key={t.id} style={{ gap: 10 }}>
-                <View style={s.between}>
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Heading>{t.name}</Heading>
-                    <Body muted>
-                      {(t.ground ? t.ground + ' · ' : '')}T{t.overs} · {formatLabel(t.format)}
-                    </Body>
+              <Card key={t.id} style={{gap:14,padding:16,borderRadius:22}}>
+                <View style={{flexDirection:'row',alignItems:'center',gap:10}}>
+                  <View style={{width:44,height:48,borderRadius:14,alignItems:'center',justifyContent:'center',backgroundColor:palette.accentSoft}}>
+                    <Ionicons name="trophy" size={22} color={palette.accent}/>
                   </View>
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => void toggleFollow(t.id)}
-                    style={{
-                      paddingHorizontal: 11,
-                      paddingVertical: 6,
-                      borderRadius: 12,
-                      backgroundColor: isFollowing ? palette.accentSoft : palette.chipBg,
-                    }}
-                  >
-                    <Text style={{ fontSize: 11.5, fontWeight: '800', color: palette.accent }}>
-                      {isFollowing ? 'Following' : 'Follow'}
-                    </Text>
+                  <View style={{flex:1,gap:4}}>
+                    <Text style={{fontWeight:'800',fontSize:18,color:palette.ink}}>{t.name}</Text>
+                    <Text style={{fontWeight:'600',fontSize:12.5,color:palette.sub}}>{formatLabel(t.format)} · {t.overs} overs</Text>
+                  </View>
+                  <Pressable accessibilityRole="button" accessibilityLabel={isFollowing?'Unfollow '+t.name:'Follow '+t.name}
+                    accessibilityState={{selected:isFollowing}} onPress={()=>void toggleFollow(t.id)}
+                    style={{width:40,height:44,alignItems:'center',justifyContent:'center'}}>
+                    <Ionicons name={isFollowing?'bookmark':'bookmark-outline'} size={23} color={palette.accent}/>
                   </Pressable>
                 </View>
-
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dotColor }} />
-                  <Text style={{ fontSize: 12.5, fontWeight: '800', color: dotColor }}>{statusText}</Text>
+                <View style={{gap:8,paddingVertical:12,borderColor:palette.divider,borderTopWidth:1,borderBottomWidth:1}}>
+                  <View style={{flexDirection:'row',alignItems:'center',gap:7}}>
+                    <Ionicons name="location-outline" size={16} color={palette.sub}/>
+                    <Text style={{color:palette.ink,fontSize:13,flex:1}}>{t.ground||'Venue pending'}</Text>
+                    <Ionicons name="people-outline" size={16} color={palette.sub}/>
+                    <Text style={{color:palette.ink,fontSize:13}}>{t.count} {t.count===1?'team':'teams'}{registration?' approved':''}</Text>
+                  </View>
+                  <View style={{flexDirection:'row',alignItems:'center',gap:8,paddingLeft:4}}>
+                    <View style={{width:8,height:8,borderRadius:4,backgroundColor:dotColor}}/>
+                    <Text style={{fontSize:13,fontWeight:'700',color:dotColor}}>{statusText}</Text>
+                  </View>
                 </View>
-
-                <Body muted>
-                  {t.count} {t.count === 1 ? 'team' : 'teams'} approved
-                  {!registration ? ' · Registration closed' : ''}
-                </Body>
-
                 <View style={s.row}>
                   <View style={{ flex: 1 }}>
-                    <Action
+                    <Action secondary={creator||scorer||isRegOpen||isLive}
                       label="View details"
                       onPress={() => router.push({ pathname: '/tournaments/public', params: { id: t.id } })}
                     />
                   </View>
                   {creator || scorer ? (
                     <View style={{flex:1}}>
-                      <Action secondary label={creator ? 'Manage' : 'My fixtures'}
+                      <Action label={creator ? 'Manage' : 'My fixtures'}
                         onPress={() => router.push({ pathname: creator ? '/tournaments/manage' : '/tournaments/online', params:{id:t.id} })} />
                     </View>
                   ) : isRegOpen ? (
                     <View style={{ flex: 1 }}>
                       <Action
-                        secondary
-                        label={'Register team'}
+                        label="Register team"
                         onPress={() => router.push({pathname:'/tournaments/public',params:{id:t.id,apply:'1'}})}
                       />
                     </View>
                   ) : isLive && (
                     <View style={{ flex: 1 }}>
                       <Action
-                        secondary
                         label="Watch live"
                         onPress={() => router.push({ pathname: '/live-matches', params: { tournamentId: t.id, name: t.name } })}
                       />

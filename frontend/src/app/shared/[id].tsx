@@ -117,7 +117,7 @@ function AccountMatch({id,session,initialInvite}:{id:string;session:Session;init
  <MatchBoard match={{config:snap.config,events:snap.events}} busy={busy||!outboxReady||!!error||!!pending} canScore={active} mode={active?'Active scorer':'Representative'}
  activeScorerTeam={activeSide===0||activeSide===1?snap.config.teams[activeSide].name:undefined}
  representatives={[snap.access.representativeAConnected,snap.access.representativeBConnected]}
- notice={!outboxReady?(outboxError?'Unable to read saved updates. Reopen the match.':'Checking saved scoring updates…'):pending?(busy?'Saving your update…':'Last update is not confirmed. Scoring paused.'):error?'Connection unavailable. Scoring paused until synced.':active?'You can update the scorecard.':'You have read-only access for now.'}
+ notice={!outboxReady?(outboxError?'Unable to read saved updates. Reopen the match.':'Checking saved scoring updates…'):pending?(busy?'Saving your update…':'Last update is not confirmed. Scoring paused.'):error?'Connection unavailable. Scoring paused until synced.':active?undefined:'You have read-only access for now.'}
  firstInningsConfirmed={snap.access.firstInningsConfirmed} confirmed={snap.access.confirmed} verified={snap.access.verified}
  correctionCount={snap.access.correctionCount}
  onUndo={snap.access.canUndo?correct:undefined}

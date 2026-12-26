@@ -108,6 +108,9 @@ test('registration supports changes-requested resubmission, waitlist, withdraw, 
   assert.equal(a1.status, 200);
   assert.equal(a1.body.snapshotVersion, 1);
 
+  const pending = await request(app).get('/api/v1/public/tournaments/'+id).expect(200);
+  assert.deepEqual(pending.body.teamNames, []);
+  assert.equal(pending.body.squadCount, 0);
   // Organizer requests changes
   let d = await request(app).get(`/api/v1/live-tournaments/${id}`).set(auth('org'));
   const cr = await request(app)
@@ -157,6 +160,10 @@ test('registration supports changes-requested resubmission, waitlist, withdraw, 
     .set(auth('owner2'))
     .send({ team: t2.clubId, players: t2.members });
   assert.equal(b1.status, 200);
+  const listed = await request(app).get('/api/v1/public/tournaments/'+id).expect(200);
+  assert.deepEqual(listed.body.teamNames, ['OMR']);
+  assert.equal(listed.body.squadCount, 1);
+  assert.equal(listed.body.fixtures.length, 0);
   // Withdraw team 2 cleanly
   const wd = await request(app)
     .post(`/api/v1/live-tournaments/${id}/applications/withdraw`)

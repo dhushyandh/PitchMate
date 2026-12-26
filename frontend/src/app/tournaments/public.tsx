@@ -1,3 +1,4 @@
+import { registrationSquad } from '../../lib/registration-squad';
 import { useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -81,6 +82,7 @@ function DetailBody({ id, token }: { id: string; token: string }) {
 
   const teamNames = useMemo(() => {
     if (!d) return [];
+    if (d.teamNames) return d.teamNames;
     const set = new Set<string>();
     for (const row of d.table) set.add(row.teamName);
     for (const f of d.fixtures) {
@@ -162,7 +164,7 @@ function DetailBody({ id, token }: { id: string; token: string }) {
         </Text>
         <Heading>{d.name}</Heading>
         <Body muted>
-          {d.squadCount} {d.phase === 'registration' ? 'approved teams' : 'teams'} · {d.overs} overs
+          {d.squadCount} {d.phase === 'registration' ? 'approved ' : ''}{d.squadCount === 1 ? 'team' : 'teams'} · {d.overs} overs
           {d.total > 0 ? ` · ${d.completed}/${d.total} matches resolved` : ''}
         </Body>
         {d.champion && (
@@ -174,7 +176,7 @@ function DetailBody({ id, token }: { id: string; token: string }) {
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
         {TABS.map((t) => (
-          <Chip key={t} label={t} selected={tab === t} onPress={() => setTab(t)} />
+          <Chip key={t} label={t} selected={tab === t} onPress={() => { setTab(t); if (t === 'Teams') void detail.refresh(); }} />
         ))}
       </ScrollView>
 
@@ -185,7 +187,7 @@ function DetailBody({ id, token }: { id: string; token: string }) {
             {d.registration?.state==='upcoming' ? <Body>Opens {d.registration.regStartDate} · {d.registration.timeZone || 'UTC'}</Body> :
              d.registration?.state==='closed' ? <Body>Applications have closed.</Body> :
              <Body muted>{d.registration?.registrationDeadline?'Apply by '+new Date(d.registration.registrationDeadline).toLocaleString():'Open until the organizer closes registration'}</Body>}
-            <Body>{d.registration?.squadSize===11?'11 starters · No reserves':'11 starters · Reserve places per team '+((d.registration?.squadSize??15)-11)}</Body>
+            <Body muted>Register your full team for approval. You need {d.registration?.squadSize===11?'11':'11–'+(d.registration?.squadSize??15)} players, including a captain and wicketkeeper. Both are placed in the starting XI automatically.</Body>
             {!!d.registration?.eligibility&&<Body>{d.registration.eligibility}</Body>}
             {!!d.registration?.instructions&&<Body>{d.registration.instructions}</Body>}
             <Action label={entering?'Hide registration':d.registration&&d.registration.state!=='open'?'View my entries':'Register team'} onPress={()=>setEntering(!entering)}/>
@@ -218,14 +220,15 @@ function DetailBody({ id, token }: { id: string; token: string }) {
 
       {tab === 'Teams' && (
         <Card style={{ gap: 8 }}>
-          <Heading>Teams ({teamNames.length})</Heading>
+          <Heading>{d.phase==='registration'?'Approved teams':'Teams'} ({d.squadCount})</Heading>
           {teamNames.length === 0 ? (
-            <Body muted>Teams will appear once registration closes.</Body>
+            <Body muted>{d.squadCount ? 'Team names are currently unavailable.' : 'Teams appear here as soon as they are approved.'}</Body>
           ) : (
             teamNames.map((t) => (
               <View key={t} style={{ ...s.row, borderBottomWidth: 1, borderBottomColor: palette.divider, paddingVertical: 6 }}>
                 <Ionicons name="shield-outline" size={18} color={palette.accent} />
-                <Text style={{ fontSize: 14, fontWeight: '700', color: palette.ink }}>{t}</Text>
+                <Text style={{ flex:1, fontSize: 14, fontWeight: '700', color: palette.ink }}>{t}</Text>
+                {d.phase==='registration' && <Ionicons name="checkmark-circle" size={18} color={palette.green} />}
               </View>
             ))
           )}
@@ -381,8 +384,8 @@ function Entry({ token, id, cap, accepting }: { token: string; id: string; cap:n
   const entries = useLiveResource<
     { teamId: string; team: string; status: string; reason?: string; snapshotVersion?: number; playerCount?: number }[]
   >(livePath(id) + '/applications', token);
-  const [team, setTeam] = useState<ClubTeamDetail>();
-  const [ids, select] = useState<string[]>([]);
+  const submitting = useRef(false);
+  const [fixTeam, setFixTeam] = useState<string>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -394,29 +397,28 @@ function Entry({ token, id, cap, accepting }: { token: string; id: string; cap:n
     return { bg: palette.accentSoft, fg: palette.accent };
   };
 
-  const captainSelected = !!team?.captain && ids.slice(0, 11).some((mid) => team.members?.find((m) => m.id === mid)?.scoreName === team.captain);
-  const keeperSelected = !!team?.keeper && ids.slice(0, 11).some((mid) => team.members?.find((m) => m.id === mid)?.scoreName === team.keeper);
-
   async function act(teamId?: string, withdrawTeamId?: string) {
-    if (busy) return;
+    if (submitting.current) return;
+    submitting.current = true;
     setBusy(true);
     setError('');
+    setFixTeam(undefined);
     try {
       if (withdrawTeamId) {
         await api(livePath(id) + '/applications/withdraw', { token, method: 'POST', body: { team: withdrawTeamId } });
-        await entries.refresh();
-      } else if (teamId) {
-        const next = await api<ClubTeamDetail>('/cricket/teams/' + encodeURIComponent(teamId), { token });
-        setTeam(next);
-        select([]);
-      } else {
-        await api(livePath(id) + '/apply', { token, method: 'POST', body: { team: team?.id, players: ids } });
-        setTeam(undefined);
-        await entries.refresh();
+      } else if (teamId && accepting) {
+        const team = await api<ClubTeamDetail>('/cricket/teams/' + encodeURIComponent(teamId), { token });
+        if (team.id !== teamId) throw new Error('Team changed. Refresh and try again.');
+        let players: string[];
+        try { players = registrationSquad(team, cap); }
+        catch (e) { setFixTeam(teamId); throw e; }
+        await api(livePath(id) + '/apply', { token, method: 'POST', body: { team: teamId, players } });
       }
+      await entries.refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }
@@ -442,7 +444,7 @@ function Entry({ token, id, cap, accepting }: { token: string; id: string; cap:n
             <View style={s.row}>
               {canEdit && (
                 <View style={{ flex: 1 }}>
-                  <Action secondary label={x.status === 'changes-requested' ? 'Resubmit squad' : 'Update squad'} disabled={busy} onPress={() => void act(x.teamId)} />
+                  <Action secondary label="Resubmit team" disabled={busy} onPress={() => void act(x.teamId)} />
                 </View>
               )}
               {canWithdraw && (
@@ -456,54 +458,14 @@ function Entry({ token, id, cap, accepting }: { token: string; id: string; cap:n
       })}
       {!accepting && !entries.loading && !entries.value?.length && <Body muted>No entries for this account.</Body>}
       {accepting && !clubs.loading && !owned.length && <><Body>Only registered team owners can apply. Create a team or ask your team owner to submit the squad.</Body><Action secondary label="Create registered team" onPress={()=>router.push('/club-team')}/></>}
-      {accepting && entries.value && owned.filter(t=>!entries.value?.some(x=>x.teamId===t.id)).map((t) => (
-        <Action secondary key={t.id} label={`Select ${t.name}`} disabled={busy} onPress={() => void act(t.id)} />
+      {accepting && entries.value && owned.filter(t=>!entries.value?.some(x=>x.teamId===t.id)).map(t => (
+        <Action secondary key={t.id} label={'Register ' + t.name} disabled={busy} onPress={() => void act(t.id)} />
       ))}
-      {accepting && team && (
-        <Card style={{ gap: 8 }}>
-          <Heading>{team.name} · {ids.length}/{cap}</Heading>
-          {(!team.captain||!team.keeper||(team.members?.length??0)<11)&&<>
-            <Body>Complete your team first. You need 11 players, a captain and a wicketkeeper.</Body>
-            <Action secondary label="Manage team" onPress={()=>router.push({pathname:'/club-team',params:{id:team.id}})}/>
-          </>}
-          <Body muted>
-            Select the captain and wicketkeeper in the first 11.{cap>11?' Then choose up to '+(cap-11)+' reserves.':''}
-          </Body>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7 }}>
-            {team.members?.map((m) => {
-              const pos = ids.indexOf(m.id);
-              return (
-                <Chip
-                  key={m.id}
-                  selected={pos >= 0}
-                  label={
-                    (pos < 0 ? '' : pos < 11 ? pos + 1 + ' · ' : 'Reserve · ') +
-                    m.scoreName +
-                    (team.captain === m.scoreName ? ' C' : '') +
-                    (team.keeper === m.scoreName ? ' WK' : '')
-                  }
-                  onPress={() => {
-                    if (!busy)
-                      select((xs) =>
-                        xs.includes(m.id) ? xs.filter((x) => x !== m.id) : xs.length < cap ? [...xs, m.id] : xs
-                      );
-                  }}
-                />
-              );
-            })}
-          </View>
-          {ids.length >= 11 && (!captainSelected || !keeperSelected) && (
-            <Body muted>Include both registered captain and wicketkeeper in the first 11 players.</Body>
-          )}
-          <Action
-            label="Submit for approval"
-            disabled={busy || ids.length < 11 || ids.length > cap || !captainSelected || !keeperSelected}
-            onPress={() => void act()}
-          />
-        </Card>
-      )}
       {!!(error || clubs.error || entries.error) && (
         <ErrorBanner message={error || clubs.error || entries.error} />
+      )}
+      {fixTeam && (
+        <Action secondary label="Manage team" onPress={()=>router.push({pathname:'/club-team',params:{id:fixTeam}})} />
       )}
     </View>
   );
