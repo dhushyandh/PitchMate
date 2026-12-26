@@ -221,7 +221,7 @@ function Detail({ id, token }: { id: string; token: string }) {
               Discover while this tournament is public.
             </Body>
             <Body muted>Review applications and close registration to generate fixtures.</Body>
-            {d.role==='owner'&&<Action label="Organizer dashboard" icon="grid-outline" onPress={()=>router.push({pathname:'/tournaments/manage',params:{id}})}/>}
+            {d.role==='owner'&&<Action label="Organizer dashboard" icon="options-outline" onPress={()=>router.push({pathname:'/tournaments/manage',params:{id}})}/>}
           </Card>
         </ScrollView>
       ) : tab === 'Overview' ? (
@@ -273,7 +273,7 @@ function Detail({ id, token }: { id: string; token: string }) {
             </Card>
           )}
           {d.role === 'owner' && (
-            <Action label="Organizer dashboard" icon="grid-outline" onPress={() => router.push({pathname:'/tournaments/manage',params:{id}})} />
+            <Action label="Organizer dashboard" icon="options-outline" onPress={() => router.push({pathname:'/tournaments/manage',params:{id}})} />
           )}
         </ScrollView>
       ) : tab === 'Teams' ? (

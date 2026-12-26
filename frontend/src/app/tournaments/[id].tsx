@@ -318,7 +318,7 @@ function TournamentDetail({ t, view }: { t: Tournament; view: TournamentView }) 
         right={!viewer&&<Pressable accessibilityRole="button" accessibilityLabel="Organizer dashboard"
           onPress={()=>router.push({pathname:'/tournaments/manage',params:{id:t.id,local:'1'}})}
           style={{flexDirection:'row',gap:5,alignItems:'center',borderRadius:22,backgroundColor:palette.circleBg,paddingHorizontal:12,minHeight:44}}>
-          <Ionicons name="grid-outline" size={16} color={palette.accent}/>
+          <Ionicons name="options-outline" size={16} color={palette.accent}/>
           <Text style={{color:palette.accent,fontWeight:'700'}}>Manage</Text>
         </Pressable>}
       />

@@ -86,23 +86,26 @@ export default function Home() {
         </Card>
       )}
 
-      <View style={{ marginHorizontal: -14, marginTop: -14, paddingHorizontal: 14, paddingTop: 14, gap: 12 }}>
-        <View pointerEvents="none" accessible={false} style={[StyleSheet.absoluteFill, { bottom: -12 }]}>
+      {/* Size the stadium to the full header, including the Tournaments card. */}
+      <View style={styles.hero}>
+        <View pointerEvents="none" accessible={false} style={styles.backdrop}>
           <Image
             source={require('../../../assets/cricket/home-stadium.jpg')}
             accessible={false}
-            resizeMode="stretch"
-            style={{ width: '100%', height: '100%' }}
+            fadeDuration={0}
+            resizeMode="cover"
+            style={styles.stadium}
           />
           <LinearGradient
-            colors={isDark ? ['#181024FF', '#211432F5', '#21143255'] : ['#FCF6FACC', '#F3EBFF99', '#F3EBFF00']}
-            locations={[0, 0.49, 0.84]}
-            start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
+            colors={isDark ? ['#181024FA', '#211432DA', '#21143244'] : ['#FCF6FADA', '#F3EBFF88', '#F3EBFF00']}
+            locations={[0, 0.44, 0.88]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
             style={StyleSheet.absoluteFill}
           />
           <LinearGradient
             colors={isDark ? ['#181024', '#18102400', '#18102400', '#201331'] : ['#F6EDFC', '#F6EDFC00', '#F6EDFC00', '#EEE3FA']}
-            locations={[0, 0.22, 0.63, 1]}
+            locations={[0, 0.16, 0.78, 1]}
             style={StyleSheet.absoluteFill}
           />
         </View>
@@ -157,31 +160,31 @@ export default function Home() {
         ) : (
           <Action label="Start local match" icon="add" onPress={() => router.push('/create-match')} />
         )}
-      </View>
 
-      {/* Tournaments button — prominent create/view entry right under primary actions */}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Tournaments"
-        onPress={() => router.push('/tournaments')}
-      >
-        <Card style={{ padding: 14 }}>
-          <View style={s.row}>
-            <CricketArt kind="ground" size={62} />
-            <View style={{ flex: 1, gap: 2 }}>
-              <Heading>Tournaments</Heading>
-              <Body muted>
-                {data.tournaments.length
-                  ? `${data.tournaments.length} saved · create or view fixtures`
-                  : canDiscover
-                    ? 'Create, manage & view public leagues'
-                    : 'Create fixtures and track your local league'}
-              </Body>
+        {/* Tournaments button — prominent create/view entry inside top hero section */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Tournaments"
+          onPress={() => router.push('/tournaments')}
+        >
+          <Card style={{ padding: 14 }}>
+            <View style={s.row}>
+              <CricketArt kind="ground" size={62} />
+              <View style={{ flex: 1, gap: 2 }}>
+                <Heading>Tournaments</Heading>
+                <Body muted>
+                  {data.tournaments.length
+                    ? `${data.tournaments.length} saved · create or view fixtures`
+                    : canDiscover
+                      ? 'Create, manage & view public leagues'
+                      : 'Create fixtures and track your local league'}
+                </Body>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color={palette.accent} />
             </View>
-            <Ionicons name="chevron-forward" size={20} color={palette.accent} />
-          </View>
-        </Card>
-      </Pressable>
+          </Card>
+        </Pressable>
+      </View>
 
       {/* Online quick entry to discover public tournaments */}
       {canDiscover && canManageOnline && (
@@ -348,3 +351,26 @@ export default function Home() {
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  hero: {
+    marginHorizontal: -14,
+    marginTop: -14,
+    paddingHorizontal: 14,
+    paddingTop: 14,
+    gap: 12,
+  },
+  backdrop: {
+    ...StyleSheet.absoluteFill,
+    // Fade into the gap before the next row without adding extra spacing.
+    bottom: -12,
+    overflow: 'hidden',
+    alignItems: 'flex-end',
+  },
+  stadium: {
+    // Keep the floodlights on the right when a long greeting increases the height.
+    height: '100%',
+    minWidth: '100%',
+    aspectRatio: 2,
+  },
+});
