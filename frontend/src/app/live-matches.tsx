@@ -71,6 +71,8 @@ function LiveMatchesFeed({ token,onShared }: { token: string;onShared:()=>void }
   const [query, setQuery] = useState('');
   const [format, setFormat] = useState<FormatFilter>('all');
   const [tournamentId, setTournamentId] = useState<string>(params.tournamentId ?? '');
+  const [showFilters, setShowFilters] = useState(false);
+  const activeFilterCount = (format !== 'all' ? 1 : 0) + (tournamentId ? 1 : 0);
   const [items, setItems] = useState<LiveMatchCard[]>([]);
   const [tournaments, setTournaments] = useState<{ id: string; name: string }[]>([]);
   const [recent, setRecent] = useState<RecentlyWatchedItem[]>([]);
@@ -176,54 +178,95 @@ function LiveMatchesFeed({ token,onShared }: { token: string;onShared:()=>void }
               <Chip label="Tournaments" selected onPress={()=>void load(0)}/>
               <Chip label="Shared" selected={false} onPress={onShared}/>
             </View>}
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 8,
-                backgroundColor: palette.fieldBg,
-                borderColor: palette.fieldBorder,
-                borderWidth: 1,
-                borderRadius: 16,
-                paddingHorizontal: 14,
-                minHeight: 46,
-              }}
-            >
-              <Ionicons name="search" size={18} color={palette.sub} />
-              <TextInput
-                value={query}
-                onChangeText={setQuery}
-                placeholder="Search team, match, or tournament…"
-                placeholderTextColor={palette.placeholder}
-                style={{ flex: 1, color: palette.ink, fontSize: 14.5, paddingVertical: 8 }}
-              />
-              {query.length > 0 && (
-                <Pressable onPress={() => setQuery('')} hitSlop={8}>
-                  <Ionicons name="close-circle" size={18} color={palette.sub} />
-                </Pressable>
-              )}
+            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+              <View
+                style={{
+                  flex: 1,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 8,
+                  backgroundColor: palette.fieldBg,
+                  borderColor: palette.fieldBorder,
+                  borderWidth: 1,
+                  borderRadius: 16,
+                  paddingHorizontal: 14,
+                  minHeight: 46,
+                }}
+              >
+                <Ionicons name="search" size={18} color={palette.sub} />
+                <TextInput
+                  value={query}
+                  onChangeText={setQuery}
+                  placeholder="Search team, match, or tournament…"
+                  placeholderTextColor={palette.placeholder}
+                  style={{ flex: 1, color: palette.ink, fontSize: 14.5, paddingVertical: 8 }}
+                />
+                {query.length > 0 && (
+                  <Pressable onPress={() => setQuery('')} hitSlop={8}>
+                    <Ionicons name="close-circle" size={18} color={palette.sub} />
+                  </Pressable>
+                )}
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={showFilters ? 'Hide filters' : 'Show filters'}
+                accessibilityState={{ expanded: showFilters }}
+                onPress={() => setShowFilters((v) => !v)}
+                style={({ pressed }) => ({
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 5,
+                  minHeight: 46,
+                  paddingHorizontal: 13,
+                  borderRadius: 16,
+                  borderWidth: 1,
+                  borderColor: showFilters || activeFilterCount > 0 ? palette.accent : palette.fieldBorder,
+                  backgroundColor: showFilters || activeFilterCount > 0 ? palette.accentSoft : palette.card,
+                  opacity: pressed ? 0.8 : 1,
+                })}
+              >
+                <Ionicons name="options-outline" size={18} color={showFilters || activeFilterCount > 0 ? palette.accent : palette.ink} />
+                <Text style={{ fontSize: 13, fontWeight: '700', color: showFilters || activeFilterCount > 0 ? palette.accent : palette.ink }}>
+                  Filter{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}
+                </Text>
+              </Pressable>
             </View>
 
-            {/* Format Filters */}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-              {FORMAT_CHIPS.map((c) => (
-                <Chip key={c.key} label={c.label} selected={format === c.key} onPress={() => setFormat(c.key)} />
-              ))}
-            </ScrollView>
-
-            {/* Tournament Filters */}
-            {tournaments.length > 0 && (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-                <Chip label="All tournaments" selected={!tournamentId} onPress={() => setTournamentId('')} />
-                {tournaments.map((t) => (
-                  <Chip
-                    key={t.id}
-                    label={t.name}
-                    selected={tournamentId === t.id}
-                    onPress={() => setTournamentId(tournamentId === t.id ? '' : t.id)}
-                  />
-                ))}
-              </ScrollView>
+            {showFilters && (
+              <Card style={{ gap: 10, padding: 12 }}>
+                <View style={s.between}>
+                  <Text style={{ fontSize: 12, fontWeight: '800', color: palette.sub, letterSpacing: 0.4 }}>FILTERS</Text>
+                  {activeFilterCount > 0 && (
+                    <Pressable onPress={() => { setFormat('all'); setTournamentId(''); }}>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: palette.accent }}>Clear all</Text>
+                    </Pressable>
+                  )}
+                </View>
+                <View style={{ gap: 6 }}>
+                  <Text style={{ fontSize: 11.5, fontWeight: '700', color: palette.sub }}>Match format</Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                    {FORMAT_CHIPS.map((c) => (
+                      <Chip key={c.key} label={c.label} selected={format === c.key} onPress={() => setFormat(c.key)} />
+                    ))}
+                  </ScrollView>
+                </View>
+                {tournaments.length > 0 && (
+                  <View style={{ gap: 6 }}>
+                    <Text style={{ fontSize: 11.5, fontWeight: '700', color: palette.sub }}>Tournament</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                      <Chip label="All tournaments" selected={!tournamentId} onPress={() => setTournamentId('')} />
+                      {tournaments.map((t) => (
+                        <Chip
+                          key={t.id}
+                          label={t.name}
+                          selected={tournamentId === t.id}
+                          onPress={() => setTournamentId(tournamentId === t.id ? '' : t.id)}
+                        />
+                      ))}
+                    </ScrollView>
+                  </View>
+                )}
+              </Card>
             )}
 
             {/* Recently Watched */}
