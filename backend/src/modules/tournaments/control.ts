@@ -148,7 +148,13 @@ export async function transition(t:Stored,view:TournamentView,p:z.infer<typeof c
   check(cricket,'Registered teams unavailable.');
   const approved=t.applications?.filter(entry=>entry.status==='approved')??[];
   for(const entry of approved){
-   const current=await snapshot(cricket,entry.owner,entry.team.id,entry.ids);
+   let current:Entry;
+   try{
+    current=await snapshot(cricket,entry.owner,entry.team.id,entry.ids);
+   }catch(e){
+    const detail=e instanceof Error?e.message:'Roster changed.';
+    throw new ApiError(409,`${entry.team.name}: ${detail} Remove and re-approve this team to refresh its squad.`);
+   }
    check(JSON.stringify(current.team.players)===JSON.stringify(entry.team.players)&&current.team.name===entry.team.name&&current.team.captain===entry.team.captain&&current.team.keeper===entry.team.keeper,entry.team.name+' changed. Return the application for review.');
   }
   next.applicationHistory=[...(t.applicationHistory??[]),...(t.applications??[])];

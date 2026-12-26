@@ -193,7 +193,7 @@ function Panel({d,online,localTools,errorMessage,send}:{online?:LiveTournamentDe
    setDecision(undefined);setError('');
    if(kind==='close'&&online)router.replace({pathname:'/tournaments/manage',params:{id:online.id,area:'home'}});
    else if(kind==='redraw'||kind==='cancel')router.back();
-  }catch(e){setError(String(e))}finally{setBusy(false)}
+  }catch(e){setError(e instanceof Error?e.message:String(e))}finally{setBusy(false)}
  }
  type Area='home'|'teams'|'draw'|'schedule'|'tools'|'history';
  const [teamQuery,setTeamQuery]=useState('');
@@ -235,7 +235,11 @@ function Panel({d,online,localTools,errorMessage,send}:{online?:LiveTournamentDe
    {decision.kind==='waitlist'&&<Body>Moves this application to the waitlist until a slot opens or you promote it.</Body>}
    {decision.kind==='redraw'&&<Body>All rounds will use the revised team positions. Schedule times and assigned scorers stay with their slots.</Body>}
    {needsReason&&<Field label={decision.kind==='request-changes'?'Instructions for manager':'Reason'} value={reason} onChangeText={setReason} maxLength={200}/>}
-   {!!error&&<Body>{error}</Body>}
+   {!!error&&(
+    <View style={{padding:11,borderRadius:13,borderWidth:1,borderColor:isDark?'#8E3E52':'#E28AA0',backgroundColor:isDark?'#3F1F2E':'#FBE7EC'}}>
+     <Text style={{fontSize:13,fontWeight:'700',color:isDark?'#F6A4B7':'#A52343'}}>{error}</Text>
+    </View>
+   )}
    <Action label="Confirm" disabled={busy||!!errorMessage||(needsReason&&reason.trim().length<3)} onPress={()=>void confirm()}/>
    <Action secondary label="Go back" disabled={busy} onPress={()=>setDecision(undefined)}/>
   </Card>:<>
