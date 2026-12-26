@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Platform, Text } from 'react-native';
 import { Action, Back, Body, Card, Heading, Loading, Screen } from '../components/ui';
+import { DangerButton } from '../components/AccountControls';
 import { EmailSupport, Sections } from '../components/Info';
 import { Panel, Kicker } from '../components/Highlights';
 import { deletion } from '../../../shared/policies';
@@ -122,14 +123,14 @@ function AccountDeletion() {
                   your mind.
                 </Body>
                 <Action label="Keep my account" secondary disabled={busy} onPress={() => setConfirm(false)} />
-                <Action
+                <DangerButton confirm
                   label={busy ? 'Submitting…' : 'Confirm deletion request'}
                   disabled={busy}
                   onPress={() => void submit()}
                 />
               </>
             ) : (
-              <Action label="Review deletion request" secondary onPress={() => setConfirm(true)} />
+              <DangerButton label="Review deletion request" onPress={() => setConfirm(true)} />
             )}
           </>
         ) : (

@@ -102,7 +102,7 @@ export function PlayerCareerView({
       <View style={s.between}>
         <Heading>My career</Heading>
         <Pressable accessibilityRole="button" accessibilityState={{expanded}} onPress={()=>setExpanded(!expanded)}
-          style={{maxWidth:'56%',minHeight:44,flexDirection:'row',alignItems:'center',gap:6}}>
+          style={{maxWidth:'56%',minHeight:40,paddingHorizontal:12,borderRadius:20,backgroundColor:palette.card,flexDirection:'row',alignItems:'center',gap:6}}>
           <Ionicons name="options-outline" size={17} color={palette.accent}/>
           <Text numberOfLines={1} style={{flexShrink:1,fontSize:13,fontWeight:'700',color:palette.accent}}>{filter}</Text>
           <Ionicons name={expanded?'chevron-up':'chevron-down'} size={14} color={palette.accent}/>
@@ -112,8 +112,8 @@ export function PlayerCareerView({
       <View
         style={{
           flexDirection:'row',
-          borderBottomWidth:1,borderBottomColor:palette.divider,
-          gap:2,
+          backgroundColor:palette.card,borderRadius:20,borderWidth:1,borderColor:palette.cardBorder,
+          padding:4,gap:2,
         }}
       >
         {tabs.map(t=>{
@@ -127,7 +127,7 @@ export function PlayerCareerView({
               style={{
                 flex:1,
                 minHeight:44,alignItems:'center',justifyContent:'center',
-                borderBottomWidth:3,borderBottomColor:active?palette.accent:'transparent',
+                borderRadius:16,backgroundColor:active?palette.accentSoft:'transparent',
                 paddingHorizontal:2,
               }}
             >
@@ -194,11 +194,17 @@ export function PlayerCareerView({
       {/* Tab Content */}
       {stats.matches===0&&tab!=='Teams'?(
         <Card>
-          <Body muted>
+          <View style={s.row}>
+           <CricketArt kind="chart" size={56}/>
+           <View style={{flex:1,gap:5}}>
+            <Heading>Career stats</Heading>
+            <Body muted>
             {!trimmed&&!playerLinks.length?'Add your name or link your player in a squad to track your career.':team||source!=='all'||playerLinks.length
               ?'No completed performances match this filter yet.'
               :`No completed matches found yet for “${trimmed}”. Use the same player name inside your local squad or link it with “This is me”.`}
           </Body>
+           </View>
+          </View>
           <Action secondary label="My teams" onPress={()=>router.push('/(tabs)/teams')}/>
         </Card>
       ):tab==='Overview'?(

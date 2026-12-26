@@ -93,7 +93,7 @@ function AccountMatch({id,session,initialInvite}:{id:string;session:Session;init
     notify({title:'Update preserved for review',detail:e.message,tone:'warning'});
     void refresh();
    }
-   else {notify({title:'Update not confirmed',detail:'Check the last update before adding another ball.',tone:'warning'});void refresh()}
+   else void refresh()
    return false
   }finally{writeLock.current=false;setBusy(false)}
  }
@@ -117,11 +117,11 @@ function AccountMatch({id,session,initialInvite}:{id:string;session:Session;init
  <MatchBoard match={{config:snap.config,events:snap.events}} busy={busy||!outboxReady||!!error||!!pending} canScore={active} mode={active?'Active scorer':'Representative'}
  activeScorerTeam={activeSide===0||activeSide===1?snap.config.teams[activeSide].name:undefined}
  representatives={[snap.access.representativeAConnected,snap.access.representativeBConnected]}
- notice={!outboxReady?(outboxError?'Unable to read saved updates. Reopen the match.':'Checking saved scoring updates…'):pending?(busy?'Saving your update…':'Last update is not confirmed. Scoring paused.'):error?'Connection unavailable. Scoring paused until synced.':active?undefined:'You have read-only access for now.'}
+ notice={!outboxReady?(outboxError?'Unable to read saved updates. Reopen the match.':'Checking saved scoring updates…'):pending?undefined:error?'Connection unavailable. Scoring paused until synced.':active?undefined:'You have read-only access for now.'}
  firstInningsConfirmed={snap.access.firstInningsConfirmed} confirmed={snap.access.confirmed} verified={snap.access.verified}
  correctionCount={snap.access.correctionCount}
  onUndo={snap.access.canUndo?correct:undefined}
- syncAction={pending?()=>void submitPending(pending):undefined} syncRetrying={busy}
+ sync={pending?{kind:'update',working:busy,retry:()=>submitPending(pending),delivery:pending.command?.type==='delivery'}:undefined}
  autoCelebration={!showInvite} onCommand={command} onConfirmInnings={()=>void mutate('/confirm-innings',body).then(ok=>{if(ok)notify({title:'Innings confirmed',detail:'Scoring access has been updated.',tone:'success'})})}
  onFallback={snap.access.canFallback?()=>Alert.alert('Fallback scoring','Take control only if the next representative is unavailable.',[{text:'Cancel',style:'cancel'},{text:'Continue',onPress:()=>void mutate('/fallback-scorer',body)}]):undefined}
  onConfirmResult={()=>void mutate('/confirm-result',{expectedVersion:snap.version}).then(ok=>{if(ok)notify({title:'Result confirmed',tone:'success'})})}

@@ -4,7 +4,7 @@ import {ActivityIndicator,Image,Pressable,Text,View} from 'react-native';
 import {router,useFocusEffect} from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {LinearGradient} from 'expo-linear-gradient';
-import Svg,{Circle,Path} from 'react-native-svg';
+import {DangerButton, Divider, MenuCard, MenuLink, SectionTitle} from '../../components/AccountControls';
 import {oversText,runRate} from '../../../../shared/scoring-engine/index';
 import type {CareerStats,PlayerPage} from '../../../../shared/cricket/types';
 import {api,ApiHttpError,useCloud} from '../../lib/cloud';
@@ -29,36 +29,37 @@ function Avatar({name,photo}:{name:string;photo?:string}){
 }
 
 function PlayerCard({name,photo,details,stats,edit,source}:{name:string;photo?:string;details:string[];stats:Totals;edit:string;source:string}){
- return <LinearGradient colors={['#211331','#422065','#7542A8']} start={{x:0,y:0}} end={{x:1,y:1}}
-  style={{borderRadius:26,padding:18,gap:16,overflow:'hidden'}}>
-  <View pointerEvents="none" style={{position:'absolute',right:-80,top:-98}}>
-   <Svg width={240} height={240} viewBox="0 0 240 240">
-    <Circle cx="120" cy="120" r="118" fill="#CE95FF15" stroke="#F4DFFF3D"/>
-    {[-12,-6,0,6,12].map(i=><Path key={i} d="M14 70 Q130 95 175 226" transform={`translate(${i} ${-i})`}
-     stroke="#F0D8FF4D" strokeWidth={i===0?2:1} strokeDasharray={i===0?undefined:'4 5'} fill="none"/>)}
-   </Svg>
-  </View>
-  <View style={[s.row,{gap:13}]}>
-   <Avatar key={photo} name={name} photo={photo}/>
-   <View style={{flex:1,gap:4}}>
-    <Text style={{color:'white',fontFamily:'PlusJakartaSans_800ExtraBold',fontSize:21,letterSpacing:-.6}}>{name||'Your profile'}</Text>
-    <Text style={{color:'#EFDDFF',fontSize:13,lineHeight:19}}>{details.filter(Boolean).join(' · ')||'Add your playing role'}</Text>
+ return (
+  <View style={{borderRadius:26,overflow:'hidden',backgroundColor:'#251336'}}>
+   <View style={{minHeight:150,padding:17,justifyContent:'center',gap:13}}>
+    <Image accessible={false} source={require('../../../assets/cricket/stadium.jpg')} resizeMode="cover"
+     style={{position:'absolute',top:0,left:0,width:'100%',height:'100%'}}/>
+    <LinearGradient colors={['#1C102DF5','#211132DF','#31174B16']} locations={[0,.49,1]}
+     start={{x:0,y:0}} end={{x:1,y:0}} style={{position:'absolute',top:0,left:0,right:0,bottom:0}}/>
+    <View style={[s.row,{gap:12,paddingRight:'18%'}]}>
+     <Avatar key={photo} name={name} photo={photo}/>
+     <View style={{flex:1,gap:4}}>
+      <Text style={{color:'white',fontFamily:'PlusJakartaSans_800ExtraBold',fontSize:21,letterSpacing:-.6}}>{name||'Your profile'}</Text>
+      <Text style={{color:'#EFDDFF',fontSize:12.5,lineHeight:18}}>{[details.slice(0,2),details.slice(2)].map(group=>group.filter(Boolean).join(' · ')).filter(Boolean).join('\n')||'Add your playing role'}</Text>
+     </View>
+    </View>
+    <Pressable accessibilityRole="button" hitSlop={4} onPress={()=>router.push('/player-editor')}
+     style={({pressed})=>({alignSelf:'flex-start',flexDirection:'row',gap:6,alignItems:'center',minHeight:38,paddingHorizontal:15,backgroundColor:pressed?'white':'#EAD6FF',borderRadius:20})}>
+     <Ionicons name="pencil-outline" color="#37194E" size={15}/><Text style={{color:'#37194E',fontSize:13,fontWeight:'700'}}>{edit}</Text>
+    </Pressable>
    </View>
+   <LinearGradient colors={['#392056','#49246B']} start={{x:0,y:0}} end={{x:1,y:1}}
+    style={{paddingVertical:14,paddingHorizontal:8,borderTopWidth:1,borderColor:'#FFFFFF25',flexDirection:'row'}}>
+    {(['matches','runs','wickets','wins'] as const).map((key,i)=>(
+     <View key={key} accessible accessibilityLabel={source+', '+stats[key]+' '+key}
+      style={{flex:1,alignItems:'center',borderLeftWidth:i?1:0,borderColor:'#FFFFFF26',gap:3}}>
+      <Text numberOfLines={1} adjustsFontSizeToFit style={{color:'white',fontSize:22,fontFamily:'PlusJakartaSans_800ExtraBold'}}>{stats[key]}</Text>
+      <Text style={{color:'#EFDDFF',fontSize:12,textTransform:'capitalize'}}>{key}</Text>
+     </View>
+    ))}
+   </LinearGradient>
   </View>
-  <View style={{flexDirection:'row',alignItems:'center',flexWrap:'wrap',justifyContent:'space-between',gap:6}}>
-   <Text style={{color:'#E6CCFF',fontSize:12,fontWeight:'600',flexShrink:1}}>{source}</Text>
-   <Pressable accessibilityRole="button" hitSlop={5} onPress={()=>router.push('/player-editor')}
-    style={({pressed})=>({flexDirection:'row',gap:6,alignItems:'center',minHeight:36,paddingHorizontal:13,backgroundColor:pressed?'white':'#EAD6FF',borderRadius:22})}>
-    <Ionicons name="pencil-outline" color="#37194E" size={15}/><Text style={{color:'#37194E',fontSize:13,fontWeight:'700'}}>{edit}</Text>
-   </Pressable>
-  </View>
-  <View style={{flexDirection:'row',paddingTop:16,borderTopWidth:1,borderColor:'#FFFFFF35'}}>
-   {(['matches','runs','wickets','wins'] as const).map((key,i)=><View key={key} style={{flex:1,alignItems:'center',borderLeftWidth:i?1:0,borderColor:'#FFFFFF26',gap:3}}>
-    <Text numberOfLines={1} adjustsFontSizeToFit style={{color:'white',fontSize:23,fontFamily:'PlusJakartaSans_800ExtraBold'}}>{stats[key]}</Text>
-    <Text style={{color:'#EFDDFF',fontSize:12,textTransform:'capitalize'}}>{key}</Text>
-   </View>)}
-  </View>
- </LinearGradient>;
+ );
 }
 
 function Verified({page}:{page:PlayerPage}){
@@ -84,13 +85,16 @@ function LocalName({name}:{name:string}){
  const {commit}=useData();
  const {notify}=useFeedback();
  const [draft,setDraft]=useState<string|null>(null);
+ const [editing,setEditing]=useState(false);
+ if(!editing)return <MenuCard><MenuLink icon="people-outline" tone="teal" label="Name in local matches" detail={name||'Set your name'} onPress={()=>setEditing(true)}/></MenuCard>;
  return <Card>
   <Heading>Local squad name</Heading>
   <Body muted>We use this name to find your scores in unlinked squads. Changing it won’t affect verified matches.</Body>
   <Field label="Name in local matches" value={draft??name} onChangeText={setDraft}/>
   <Action label="Save local name" secondary disabled={!draft?.trim()} onPress={()=>void commit(d=>({...d,name:(draft??name).trim()})).then(()=>{
-   setDraft(null);notify({title:'Local name saved',tone:'success'});
+   setDraft(null);setEditing(false);notify({title:'Local name saved',tone:'success'});
   }).catch(()=>notify({title:'Could not save your local name',tone:'error'}))}/>
+  <Action label="Cancel" secondary onPress={()=>{setDraft(null);setEditing(false)}}/>
  </Card>;
 }
 
@@ -138,12 +142,12 @@ function PlayerScreen(){
   <PlayerCard name={name} photo={typeof photo==='string'?photo:undefined} details={details} stats={stats}
    edit={profile||session&&!page?'Edit profile':'Create profile'} source={source}/>
   {session&&<View style={{gap:10}}>
-   <View style={{flexDirection:'row',borderRadius:18,padding:4,backgroundColor:palette.card}}>
+   <View style={{flexDirection:'row',borderRadius:24,padding:4,backgroundColor:palette.card,borderWidth:1,borderColor:palette.cardBorder}}>
     {(['On device','Verified'] as const).map((label,i)=>{
      const active=verified===Boolean(i);
      return <Pressable key={label} accessibilityRole="tab" accessibilityState={{selected:active}}
       onPress={()=>{setVerified(Boolean(i));if(i&&!page&&!pending)retry()}}
-      style={{flex:1,minHeight:44,alignItems:'center',justifyContent:'center',gap:6,flexDirection:'row',borderRadius:15,backgroundColor:active?palette.accent:'transparent'}}>
+      style={{flex:1,minHeight:40,alignItems:'center',justifyContent:'center',gap:6,flexDirection:'row',borderRadius:21,backgroundColor:active?palette.accent:'transparent'}}>
       {i===1&&pending?<ActivityIndicator size="small" color={active?'white':palette.accent}/>:<Ionicons name={i?'shield-checkmark-outline':'phone-portrait-outline'} size={16} color={active?'white':palette.sub}/>}
       <Text style={{fontSize:13,fontWeight:'700',color:active?'white':palette.sub}}>{label}</Text>
      </Pressable>;
@@ -152,17 +156,22 @@ function PlayerScreen(){
    {!!failure&&<ErrorBanner title="Couldn’t refresh" message={failure} onRetry={retry} retryLabel={pending?'Retrying…':'Retry'}/>}
   </View>}
  </>;
- return <Screen>
+ return <Screen compact>
   <View style={s.between}><Title>Profile</Title><View style={s.row}>
    {session&&(pending?<View style={{width:44,height:44,borderRadius:22,backgroundColor:palette.circleBg,alignItems:'center',justifyContent:'center'}}><ActivityIndicator size="small" color={palette.accent}/></View>:<IconButton icon="refresh-outline" label="Refresh statistics" onPress={retry}/>)}
    <IconButton icon="settings-outline" label="Settings" onPress={()=>router.push('/settings')}/>
   </View></View>
   {verified&&page?<>{hero(page.stats,'Verified matches')}<Verified page={page}/></>:
    <PlayerCareerView matches={data.matches} teams={data.teams} playerName={trackedName} playerLinks={data.playerLinks} hero={hero}/>}
-  {session?<>{!verified&&<LocalName name={trackedName}/>}<Card><Heading>Account</Heading><Body muted>{session.user.email}</Body>
-   <Action label="Career analytics" icon="bar-chart-outline" onPress={()=>router.push('/career-analytics')}/>
-<Action label="Account settings" icon="settings-outline" secondary onPress={()=>router.push('/settings')}/>
-  </Card></>:<Card><Heading>Connect your account</Heading><Body muted>Sign in to join registered teams and track verified matches separately.</Body>
+  {session?<><SectionTitle>My account</SectionTitle>
+   <MenuCard>
+    <MenuLink label="Career analytics" icon="bar-chart-outline" tone="blue" onPress={()=>router.push('/career-analytics')}/>
+    <Divider/>
+    <MenuLink label="Account settings" icon="settings-outline" detail={session.user.email} onPress={()=>router.push('/settings')}/>
+   </MenuCard>
+   {!verified&&<LocalName name={trackedName}/>}
+   <DangerButton label="Delete your account" onPress={()=>router.push('/delete-account')}/>
+  </>:<Card><Heading>Connect your account</Heading><Body muted>Sign in to join registered teams and track verified matches separately.</Body>
    <Action label={signingIn?'Connecting…':'Continue with Google'} icon="logo-google" disabled={!configured||signingIn} onPress={()=>void signIn().then(result=>{
     if(result==='cancelled')notify({title:'Sign-in cancelled',tone:'info'});
    }).catch(()=>notify({title:'Sign-in failed',detail:'Please try again.',tone:'error'}))}/>

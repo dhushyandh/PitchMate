@@ -126,3 +126,34 @@ test('tournament creator and account-specific drafts survive a SQLite restart',a
  assert.equal(draftFor(loaded,'creator')?.name,'Next cup');
  db.close();
 });
+
+test('a confirmed clear removes local cricket records in SQLite and keeps settings and shared links',async()=>{
+ const {clearRecords}=await import('../src/lib/clear-records.ts');
+ const {authorizeTournamentChanges}=await import('../src/lib/tournament-access.ts');
+ const {enableBackup,markLocalChanges}=await import('../src/lib/backup-state.ts');
+ const db=new DatabaseSync(':memory:');
+ const sql=adapter(db,[]);
+ await sql.execAsync(schema);
+ const source=normalizeData({
+  matches:[legacyMatch],teams:legacyMatch.config.teams,name:'Aarav',
+  playerLinks:linkLocalPlayer([],'a','Aarav'),
+  sharedMatches:[{id:'s',userId:'me',teams:['A','B']}],
+ });
+ const saved=enableBackup(source,'me');
+ await writeRows(sql,saved,null);
+ const cleared=markLocalChanges(saved,authorizeTournamentChanges(saved,clearRecords(saved,'me'),'me'));
+ await writeRows(sql,cleared,saved);
+ const reopened=await migrateRows(sql);
+ assert.equal(reopened.name,'');
+ assert.deepEqual(reopened.matches,[]);
+ assert.deepEqual(reopened.teams,[]);
+ assert.deepEqual(reopened.playerLinks,[]);
+ assert.deepEqual(reopened.preferences,saved.preferences);
+ assert.deepEqual(reopened.sharedMatches,saved.sharedMatches);
+ assert.equal(reopened.backup.enabled,false);
+ assert.deepEqual(reopened.backup.markers,{});
+ assert.deepEqual(db.prepare('select * from pm_events').all(),[]);
+ assert.throws(()=>clearRecords(saved,'other'),/Sign in/);
+ assert.throws(()=>clearRecords(saved,undefined),/sign-in/);
+ db.close();
+});

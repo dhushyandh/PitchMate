@@ -93,3 +93,18 @@ test('scorers only see their assignments, including paused fixtures and older AP
   assert.deepEqual(assignedFixtures(d).map(f=>f.key),['mine','legacy']);
   assert.deepEqual(assignedFixtures({...d,role:'owner'}),[]);
 });
+
+test('clearing data preserves tournaments, fixtures and drafts held by other organizers',async()=>{
+ const {clearRecords}=await import('../src/lib/clear-records.ts');
+ const other={...cup,id:'other'};
+ const fixture=createFixtureMatch(other,[],generateFixtures(other)[0].key,0,'now');
+ const draft:TournamentDraft={name:'Draft',step:0,format:'league',overs:'6',ground:'',selected:[],roster:'',quick:'',open:false,manual:false,deadline:''};
+ const data={...saved,tournaments:[cup,other],matches:[match,fixture],
+  tournamentOwners:{[cup.id]:'creator',other:'second'},tournamentDrafts:{creator:draft,second:draft}};
+ const after=authorizeTournamentChanges(data,clearRecords(data,'creator'),'creator');
+ assert.deepEqual(after.tournaments,[other]);
+ assert.deepEqual(after.matches,[fixture]);
+ assert.equal(draftFor(after,'creator'),undefined);
+ assert.deepEqual(draftFor(after,'second'),draft);
+ assert.equal(canOrganizeLocal(after,other.id,'second'),true);
+});

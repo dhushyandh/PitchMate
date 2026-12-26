@@ -1,6 +1,6 @@
 import {useMemo,useState} from 'react';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {Modal,Pressable,Text,View,useWindowDimensions} from 'react-native';
+import {ActivityIndicator,Modal,Pressable,Text,View,useWindowDimensions} from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {LinearGradient} from 'expo-linear-gradient';
 import {derive,oversText,pendingSelection,runRate,recordedTotal,type Command,type Dismissal,type Extra,type Innings,type Match,type MatchConfig,type ScoreState} from '../../../shared/scoring-engine/index';
@@ -130,8 +130,87 @@ export function ScoreSummary({match,state,mode,compact=false,onCelebrate}:{match
  {state.phase==='scoring'&&i&&<><View style={{height:1,backgroundColor:palette.divider}}/><View style={s.between}><View style={{flexDirection:'row',alignItems:'baseline',gap:6}}><Text style={sm}>CRR</Text><Text style={{fontSize:compact?15:18,fontWeight:'700',color:palette.ink}}>{runRate(i.runs,i.balls)}</Text></View><View style={{flex:1,maxWidth:158,gap:3}}><Text style={{...sm,fontSize:11,textAlign:'right'}}>{i.balls} / {cfg.overs*6} balls</Text><View style={{height:5,borderRadius:4,backgroundColor:isDark?'#33224A':'#E4D3F3',overflow:'hidden'}}><LinearGradient colors={['#925ACB','#C77CDD']} start={{x:0,y:0}} end={{x:1,y:0}} style={{width:`${Math.min(100,i.balls/(cfg.overs*6)*100)}%`,height:5}}/></View></View></View></>}
  </LinearGradient></View>
 }
-type Props={posterOrigin?:'local'|'shared'|'tournament';match:Match;busy:boolean;canScore:boolean;mode:string;onCommand:(c:Command)=>Promise<boolean>;onUndo?:(targetEventId:string)=>void;correctionCount?:number;syncAction?:()=>void;syncRetrying?:boolean;onInvite?:()=>void;onConfirmInnings?:()=>void;onFallback?:()=>void;onConfirmResult?:()=>void;firstInningsConfirmed?:boolean;confirmed?:boolean;verified?:boolean;notice?:string;activeScorerTeam?:string;representatives?:[boolean,boolean];autoCelebration?:boolean};
-export function MatchBoard({posterOrigin,match,busy,canScore,mode,onCommand,onUndo,correctionCount,syncAction,syncRetrying,onInvite,onConfirmInnings,onFallback,onConfirmResult,firstInningsConfirmed,confirmed,verified,notice,activeScorerTeam,representatives,autoCelebration=true}:Props){
+type ScoreSync =
+ | {kind:'update'; working:boolean; retry:()=>Promise<boolean>; delivery:boolean}
+ | {kind:'connection'; working:boolean; retry:()=>Promise<void>};
+
+function SyncStatus({sync,onSaved}:{sync:ScoreSync;onSaved:()=>void}){
+ const {palette,isDark}=useTheme();
+ const reconnect=sync.kind==='connection';
+ if(sync.working){
+  return (
+   <View style={{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:6,minHeight:20}}>
+    <ActivityIndicator size="small" color={palette.accent}/>
+    <Text style={{fontSize:12,fontWeight:'700',color:palette.ink}}>
+     {reconnect?'Reconnecting…':'Saving…'}
+    </Text>
+   </View>
+  );
+ }
+ const message=reconnect?'Connection lost':'Update unconfirmed';
+ const action=reconnect?'Reconnect':'Retry';
+ return (
+  <Pressable
+   accessibilityRole="button"
+   accessibilityLabel={message+'. '+action}
+   accessibilityHint={reconnect?'Refreshes the match score':'Resends the same update without scoring twice'}
+   accessibilityLiveRegion="polite"
+   onPress={async()=>{
+    if(sync.kind==='connection') return sync.retry();
+    if(await sync.retry() && sync.delivery) onSaved();
+   }}
+   style={({pressed})=>({
+    flexDirection:'row',alignItems:'center',gap:8,minHeight:48,paddingHorizontal:12,
+    borderRadius:14,backgroundColor:palette.accentSoft,opacity:pressed?0.75:1
+   })}
+  >
+   <Ionicons name="cloud-offline-outline" size={18} color={palette.ink}/>
+   <Text style={{flex:1,fontSize:13,fontWeight:'600',color:palette.ink}}>{message}</Text>
+   <Ionicons name="refresh" size={17} color={isDark?'#DCC2FF':palette.accent}/>
+   <Text style={{fontSize:14,fontWeight:'800',color:isDark?'#DCC2FF':palette.accent}}>{action}</Text>
+  </Pressable>
+ );
+}
+
+const extraLabels:Record<Extra,string>={'wide':'Wide','no-ball':'No-ball','bye':'Bye','leg-bye':'Leg-bye'};
+function ExtraKeys({selected,disabled,onChange}:{
+ selected:Extra|null;disabled:boolean;onChange:(value:Extra|null)=>void;
+}){
+ const {palette,isDark}=useTheme();
+ const {width,fontScale}=useWindowDimensions();
+ const twoRows=width<350 || fontScale>1.2;
+ return (
+  <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>
+   {(['wide','no-ball','bye','leg-bye'] as const).map(value=>{
+    const chosen=selected===value;
+    return (
+     <Pressable
+      key={value}
+      accessibilityRole="button"
+      accessibilityState={{selected:chosen,disabled}}
+      accessibilityHint={chosen?'Tap to clear this extra':'Select this extra, then choose runs'}
+      disabled={disabled}
+      onPress={()=>onChange(chosen?null:value)}
+      style={({pressed})=>({
+       flexBasis:twoRows?'45%':'21%',flexGrow:1,minHeight:48,paddingVertical:6,
+       justifyContent:'center',alignItems:'center',borderRadius:13,borderWidth:1,
+       borderColor:chosen?palette.accent:palette.divider,
+       backgroundColor:chosen?palette.accent:pressed?palette.accentSoft:palette.secondaryBg,
+       opacity:disabled?0.65:pressed?0.78:1
+      })}
+     >
+      <Text style={{fontSize:14,fontWeight:'700',textAlign:'center',color:chosen?(isDark?'#190F29':'#FFFFFF'):palette.ink}}>
+       {extraLabels[value]}
+      </Text>
+     </Pressable>
+    );
+   })}
+  </View>
+ );
+}
+
+type Props={posterOrigin?:'local'|'shared'|'tournament';match:Match;busy:boolean;canScore:boolean;mode:string;onCommand:(c:Command)=>Promise<boolean>;onUndo?:(targetEventId:string)=>void;correctionCount?:number;sync?:ScoreSync;onInvite?:()=>void;onConfirmInnings?:()=>void;onFallback?:()=>void;onConfirmResult?:()=>void;firstInningsConfirmed?:boolean;confirmed?:boolean;verified?:boolean;notice?:string;activeScorerTeam?:string;representatives?:[boolean,boolean];autoCelebration?:boolean};
+export function MatchBoard({posterOrigin,match,busy,canScore,mode,onCommand,onUndo,correctionCount,sync,onInvite,onConfirmInnings,onFallback,onConfirmResult,firstInningsConfirmed,confirmed,verified,notice,activeScorerTeam,representatives,autoCelebration=true}:Props){
  const {palette,isDark}=useTheme();
  const {data:localData}=useData();
  const [dismissedKey,setDismissedKey]=useState<string|null>(null);
@@ -161,20 +240,43 @@ export function MatchBoard({posterOrigin,match,busy,canScore,mode,onCommand,onUn
  const promptVisible=!!needSelection&&!!selectionKey&&dismissedKey!==selectionKey;
  const blocked=busy||!i?.striker||!i.nonStriker||!i.bowler||!!i.vacancy;
  async function start(){if(await onCommand({type:'start',striker,nonStriker,bowler})){setStriker('');setNonStriker('');setBowler('');setTab('Scoring')}}
- async function delivery(runs:number){if(await onCommand({type:'delivery',runs,...(extra?{extra}:{})})){setExtra(null);setWicket(false);setRunOutMode(false)}}
+ function clearDelivery(){
+  setExtra(null);setWicket(false);setRunOutMode(false);setRunOutRuns(0);setRunOutBatter('');setCrossed(false);
+ }
+ async function delivery(runs:number){
+  if(await onCommand({type:'delivery',runs,...(extra?{extra}:{})}))clearDelivery();
+ }
  async function dismiss(dismissal:Dismissal){
   if(dismissal==='run-out'){setRunOutRuns(0);setRunOutBatter(i?.striker??'');setCrossed(false);setRunOutMode(true);return}
-  if(await onCommand({type:'delivery',runs:0,dismissal})){setWicket(false);setRunOutMode(false);}
+  if(await onCommand({type:'delivery',runs:0,dismissal}))clearDelivery();
  }
  async function confirmRunOut(){
   const ok=await onCommand({type:'delivery',runs:runOutRuns,dismissal:'run-out',dismissedBatter:runOutBatter,crossed,...(extra?{extra}:{})});
-  if(ok){setWicket(false);setRunOutMode(false);setRunOutRuns(0);setRunOutBatter('');setCrossed(false);setExtra(null);}
+  if(ok)clearDelivery();
  }
- const footer=active&&i&&!i.vacancy&&i.bowler?<Card style={{padding:9,gap:6,backgroundColor:isDark?'#1D132B':'#FCF7FD',borderColor:palette.cardBorder,borderRadius:22}}>{wicket?(runOutMode?<><View style={s.between}><Heading>Run-out details</Heading><Text style={small}>{runOutRuns?`${runOutRuns}+W`:'W'}</Text></View><Text style={small}>Runs completed before run-out</Text><View style={{flexDirection:'row',gap:6}}>{[0,1,2,3,4,5,6].map(r=><Pressable key={r} accessibilityRole="button" onPress={()=>setRunOutRuns(r)} style={{flex:1,minHeight:38,borderRadius:12,alignItems:'center',justifyContent:'center',backgroundColor:runOutRuns===r?palette.accent:palette.chipBg}}><Text style={{fontSize:15,fontWeight:'800',color:runOutRuns===r?'white':palette.ink}}>{r}</Text></Pressable>)}</View><Text style={small}>Batter out</Text><View style={{flexDirection:'row',gap:6}}>{([i.striker,i.nonStriker].filter((n):n is string=>!!n)).map(labelName=><Pressable key={labelName} accessibilityRole="button" onPress={()=>setRunOutBatter(labelName)} style={{flex:1,minHeight:36,borderRadius:12,paddingHorizontal:8,alignItems:'center',justifyContent:'center',backgroundColor:runOutBatter===labelName?'#A52343':palette.chipBg}}><Text numberOfLines={1} style={{fontSize:13,fontWeight:'700',color:runOutBatter===labelName?'white':palette.ink}}>{labelName}</Text></Pressable>)}</View><Chip label="Crossed on unfinished run" selected={crossed} onPress={()=>setCrossed(v=>!v)}/>{extra&&<Text style={small}>Extra: {extra} · enter completed runs only</Text>}<View style={s.row}><View style={{flex:1}}><Action label="Back" secondary onPress={()=>setRunOutMode(false)}/></View><View style={{flex:1}}><Action label="Record run-out" disabled={busy||!runOutBatter} onPress={()=>void confirmRunOut()}/></View></View></>:<><Heading>Dismissal</Heading><View style={[s.row,{flexWrap:'wrap',gap:6}]}>{(['bowled','caught','lbw','run-out','stumped','hit-wicket'] as const).filter(d=>!extra||d==='run-out').map(d=><Chip key={d} label={d} selected={false} onPress={()=>void dismiss(d)}/>)}</View><Action label="Cancel wicket" secondary onPress={()=>{setWicket(false);setRunOutMode(false)}}/></>):<><View style={s.between}><Text style={small}>{extra?extra==='wide'?'Wide: additional runs':extra==='no-ball'?'No-ball: bat runs':extra==='bye'?'Bye runs':'Leg-bye runs':'Add runs'}</Text><Text style={small}>{i.striker} on strike</Text></View><View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{[0,1,2,3,4,5,6,'W'].map(n=><Pressable key={n} accessibilityRole="button" accessibilityLabel={n==='W'?'Wicket':'Score '+n+' runs'} disabled={blocked} onPress={()=>n==='W'?setWicket(true):void delivery(n as number)} style={({pressed})=>({width:'23%',flexGrow:1,minHeight:39,backgroundColor:n==='W'?(isDark?'#4E1E31':'#F8D4DF'):n===4||n===6?'#9560C9':palette.chipBg,borderRadius:13,alignItems:'center',justifyContent:'center',opacity:blocked?0.5:pressed?0.72:1,transform:[{scale:pressed?0.96:1}]})}><Text style={{fontSize:20,fontWeight:'800',color:n==='W'?(isDark?'#FF9AB4':'#A52343'):n===4||n===6?'white':palette.ink}}>{n}</Text></Pressable>)}</View><View style={{flexDirection:'row',gap:5}}>{(['wide','no-ball','bye','leg-bye'] as const).map(e=><Pressable accessibilityRole="button" key={e} onPress={()=>{if(!blocked)setExtra(extra===e?null:e)}} style={{flex:1,paddingVertical:7,borderRadius:12,alignItems:'center',backgroundColor:extra===e?palette.accent:palette.chipBg}}><Text style={{fontSize:11.5,fontWeight:'700',color:extra===e?'white':palette.ink}}>{e}</Text></Pressable>)}</View></>}<View style={{flexDirection:'row',gap:6}}>{onUndo&&<Pressable accessibilityRole="button" accessibilityLabel="Undo" disabled={busy||!match.events.length} onPress={askUndo} style={({pressed})=>({flex:1,minHeight:38,borderRadius:13,borderWidth:1,borderColor:palette.secondaryBorder,backgroundColor:palette.secondaryBg,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:5,opacity:busy||!match.events.length?0.45:pressed?0.75:1})}><Ionicons name="arrow-undo-outline" size={16} color={palette.ink}/><Text style={{fontSize:13,fontWeight:'700',color:palette.ink}}>Undo</Text></Pressable>}<Pressable accessibilityRole="button" accessibilityLabel="Swap strike" disabled={blocked||wicket} onPress={()=>void onCommand({type:'swap'})} style={({pressed})=>({flex:1,minHeight:38,borderRadius:13,borderWidth:1,borderColor:palette.secondaryBorder,backgroundColor:palette.secondaryBg,alignItems:'center',justifyContent:'center',opacity:blocked||wicket?0.45:pressed?0.75:1})}><Text style={{fontSize:13,fontWeight:'700',color:palette.ink}}>Swap strike</Text></Pressable></View></Card>:undefined;
+ // Reuse the keypad heading while saving so every ball leaves the keys in place.
+ const syncStatus=sync?<SyncStatus sync={sync} onSaved={clearDelivery}/>:null;
+ const footer=active&&i&&!i.vacancy&&i.bowler?<Card style={{padding:9,gap:6,backgroundColor:isDark?'#1D132B':'#FCF7FD',borderColor:palette.cardBorder,borderRadius:22}}>
+  {syncStatus}
+  {wicket?(runOutMode?<><View style={s.between}><Heading>Run-out details</Heading><Text style={small}>{runOutRuns?`${runOutRuns}+W`:'W'}</Text></View><Text style={small}>Runs completed before run-out</Text><View style={{flexDirection:'row',gap:6}}>{[0,1,2,3,4,5,6].map(r=><Pressable key={r} accessibilityRole="button" onPress={()=>setRunOutRuns(r)} style={{flex:1,minHeight:38,borderRadius:12,alignItems:'center',justifyContent:'center',backgroundColor:runOutRuns===r?palette.accent:palette.chipBg}}><Text style={{fontSize:15,fontWeight:'800',color:runOutRuns===r?'white':palette.ink}}>{r}</Text></Pressable>)}</View><Text style={small}>Batter out</Text><View style={{flexDirection:'row',gap:6}}>{([i.striker,i.nonStriker].filter((n):n is string=>!!n)).map(labelName=><Pressable key={labelName} accessibilityRole="button" onPress={()=>setRunOutBatter(labelName)} style={{flex:1,minHeight:36,borderRadius:12,paddingHorizontal:8,alignItems:'center',justifyContent:'center',backgroundColor:runOutBatter===labelName?'#A52343':palette.chipBg}}><Text numberOfLines={1} style={{fontSize:13,fontWeight:'700',color:runOutBatter===labelName?'white':palette.ink}}>{labelName}</Text></Pressable>)}</View><Chip label="Crossed on unfinished run" selected={crossed} onPress={()=>setCrossed(v=>!v)}/>{extra&&<Text style={small}>Extra: {extra} · enter completed runs only</Text>}<View style={s.row}><View style={{flex:1}}><Action label="Back" secondary onPress={()=>setRunOutMode(false)}/></View><View style={{flex:1}}><Action label="Record run-out" disabled={busy||!runOutBatter} onPress={()=>void confirmRunOut()}/></View></View></>:<><Heading>Dismissal</Heading><View style={[s.row,{flexWrap:'wrap',gap:6}]}>{(['bowled','caught','lbw','run-out','stumped','hit-wicket'] as const).filter(d=>!extra||d==='run-out').map(d=><Chip key={d} label={d} selected={false} onPress={()=>void dismiss(d)}/>)}</View><Action label="Cancel wicket" secondary onPress={()=>{setWicket(false);setRunOutMode(false)}}/></>):<>
+  {!syncStatus&&(
+   <View style={[s.between,{minHeight:20,gap:8}]}>
+    <Text style={small}>
+     {extra==='wide'?'Wide +1 · Add runs':extra==='no-ball'?'No-ball +1 · Bat runs':extra?extraLabels[extra]+' runs':'Add runs'}
+    </Text>
+    <Text style={[small,{flexShrink:1}]} numberOfLines={1}>{i.striker} on strike</Text>
+   </View>
+  )}
+  <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{[0,1,2,3,4,5,6,'W'].map(n=><Pressable key={n} accessibilityRole="button" accessibilityLabel={n==='W'?'Wicket':'Score '+n+' runs'} disabled={blocked} onPress={()=>n==='W'?setWicket(true):void delivery(n as number)} style={({pressed})=>({width:'23%',flexGrow:1,minHeight:39,backgroundColor:n==='W'?(isDark?'#4E1E31':'#F8D4DF'):n===4||n===6?'#9560C9':palette.chipBg,borderRadius:13,alignItems:'center',justifyContent:'center',opacity:blocked?0.5:pressed?0.72:1,transform:[{scale:pressed?0.96:1}]})}><Text style={{fontSize:20,fontWeight:'800',color:n==='W'?(isDark?'#FF9AB4':'#A52343'):n===4||n===6?'white':palette.ink}}>{n}</Text></Pressable>)}</View>
+  <ExtraKeys selected={extra} disabled={blocked} onChange={setExtra}/>
+ </>}
+ <View style={{flexDirection:'row',gap:6}}>{onUndo&&<Pressable accessibilityRole="button" accessibilityLabel="Undo" disabled={busy||!match.events.length} onPress={askUndo} style={({pressed})=>({flex:1,minHeight:38,borderRadius:13,borderWidth:1,borderColor:palette.secondaryBorder,backgroundColor:palette.secondaryBg,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:5,opacity:busy||!match.events.length?0.45:pressed?0.75:1})}><Ionicons name="arrow-undo-outline" size={16} color={palette.ink}/><Text style={{fontSize:13,fontWeight:'700',color:palette.ink}}>Undo</Text></Pressable>}<Pressable accessibilityRole="button" accessibilityLabel="Swap strike" disabled={blocked||wicket} onPress={()=>void onCommand({type:'swap'})} style={({pressed})=>({flex:1,minHeight:38,borderRadius:13,borderWidth:1,borderColor:palette.secondaryBorder,backgroundColor:palette.secondaryBg,alignItems:'center',justifyContent:'center',opacity:blocked||wicket?0.45:pressed?0.75:1})}><Text style={{fontSize:13,fontWeight:'700',color:palette.ink}}>Swap strike</Text></Pressable></View></Card>:undefined;
  // Keep the live table above the keypad. Only routine connection details
  // move below the over log. Sync failures and pending updates stay up top.
  const deferAccess = active && !!i && !!representatives && !notice;
- const accessPanel = (notice||representatives)&&(
+ const accessPanel = posterOrigin==='tournament' ? (
+  notice?<Text style={[small,{paddingHorizontal:6}]}>{notice}</Text>:null
+ ) : (notice||representatives)&&(
   <View
    style={{
     backgroundColor:palette.card,
@@ -272,7 +374,7 @@ export function MatchBoard({posterOrigin,match,busy,canScore,mode,onCommand,onUn
  {state.phase==='innings-break'&&cfg.battingOnly&&<Card><Heading>Record match result</Heading><Body muted>Your batting innings is saved. Enter the opposition’s final score when the match ends.</Body><Field label="Opposition total" value={opponentTotal} onChangeText={setOpponentTotal} keyboardType="number-pad" placeholder="Enter score"/><Action label="Complete match" disabled={busy||!opponentTotal.trim()||!Number.isInteger(Number(opponentTotal))||Number(opponentTotal)<0||Number(opponentTotal)>2000} onPress={()=>void onCommand({type:'record-opponent',runs:Number(opponentTotal)}).then(ok=>{if(ok)setOpponentTotal('')})}/></Card>}
  {state.phase==='innings-break'&&!cfg.battingOnly&&<Card style={{gap:10}}><View style={s.row}><View style={{width:39,height:39,borderRadius:20,backgroundColor:palette.accentSoft,alignItems:'center',justifyContent:'center'}}><Ionicons name="swap-horizontal-outline" size={23} color={palette.accent}/></View><View style={{flex:1}}><Heading>{firstInningsConfirmed?'Second innings ready':'Innings break'}</Heading><Text style={small}>{bat.name} to chase · Target {state.target}</Text></View></View>{onConfirmInnings&&!firstInningsConfirmed&&<Text style={{fontSize:13,color:palette.sub,lineHeight:19}}>{representatives?.[state.batting]?`Confirm the first innings to give ${bat.name}'s representative scoring access.`:'The current scorer can continue if the next representative has not joined.'}</Text>}{canScore&&onConfirmInnings&&!firstInningsConfirmed&&<Action label="Confirm & hand over" disabled={busy} onPress={onConfirmInnings}/>}</Card>}
  {state.phase==='innings-break'&&firstInningsConfirmed&&!canScore&&onFallback&&<Action label="Continue as fallback scorer" secondary disabled={busy} onPress={onFallback}/>}
- {syncAction&&<Card style={{padding:13,gap:8,backgroundColor:isDark?'#362814':'#FFF5E6',borderColor:palette.cardBorder}}><Text style={{fontSize:13,fontWeight:'700',color:palette.ink}}>Check the last update before scoring again.</Text><Text style={small}>The original action will be retried with the same ID — it cannot add a second ball.</Text><Action label={syncRetrying?'Checking…':'Retry last update'} icon="refresh-outline" secondary disabled={!!syncRetrying} onPress={syncAction}/></Card>}
+ {!footer&&syncStatus}
  {!notice&&!representatives&&!!correctionCount&&<View style={{flexDirection:'row',alignItems:'center',gap:6,paddingHorizontal:8}}><Ionicons name="arrow-undo-outline" size={15} color={palette.sub}/><Text style={small}>{correctionCount} {correctionCount===1?'correction':'corrections'} recorded</Text></View>}
  {!!i&&<MatchTabs tabs={tabs} selected={selectedTab} onChange={setTab}/>}
  {inlineKeys&&footer}

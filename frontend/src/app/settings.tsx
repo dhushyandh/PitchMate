@@ -1,11 +1,12 @@
-import { PlayerIdentity } from '../components/PlayerIdentity';
+import { DangerButton, Divider, MenuCard, MenuIcon, MenuLink, SectionTitle } from '../components/AccountControls';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useRef, useState, type ComponentProps } from 'react';
 import { Platform, Pressable, Switch, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Constants from 'expo-constants';
 import * as Updates from 'expo-updates';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Action, Back, Body, Card, Heading, Loading, Screen, s } from '../components/ui';
+import { Action, Back, Body, Loading, Screen, s } from '../components/ui';
 
 import { useFeedback } from '../components/Feedback';
 import { useCloud } from '../lib/cloud';
@@ -14,24 +15,6 @@ import { useTheme } from '../lib/theme';
 import type { Preferences, ThemeMode } from '../lib/preferences';
 
 type Icon = ComponentProps<typeof Ionicons>['name'];
-
-function Leading({ icon }: { icon: Icon }) {
-  const { palette } = useTheme();
-  return (
-    <View
-      style={{
-        width: 34,
-        height: 34,
-        borderRadius: 12,
-        backgroundColor: palette.accentSoft,
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
-    >
-      <Ionicons name={icon} color={palette.accent} size={18} />
-    </View>
-  );
-}
 
 function ToggleRow({
   icon,
@@ -50,8 +33,8 @@ function ToggleRow({
 }) {
   const { palette } = useTheme();
   return (
-    <View style={[s.row, { minHeight: 54 }]}>
-      <Leading icon={icon} />
+    <View style={[s.row, { minHeight: 66, paddingVertical: 10 }]}>
+      <MenuIcon icon={icon} tone={icon === 'trophy-outline' ? 'amber' : icon === 'phone-portrait-outline' ? 'teal' : 'violet'} />
       <View style={{ flex: 1, gap: 3 }}>
         <Text style={[s.label, { color: palette.ink }]}>{label}</Text>
         {detail && <Text style={{ fontSize: 12, lineHeight: 17, color: palette.sub }}>{detail}</Text>}
@@ -67,40 +50,6 @@ function ToggleRow({
       />
     </View>
   );
-}
-
-function LinkRow({
-  icon,
-  label,
-  detail,
-  onPress,
-}: {
-  icon: Icon;
-  label: string;
-  detail?: string;
-  onPress: () => void;
-}) {
-  const { palette } = useTheme();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={({ pressed }) => [s.row, { minHeight: 46, opacity: pressed ? 0.65 : 1 }]}
-    >
-      <Leading icon={icon} />
-      <View style={{ flex: 1, gap: 3 }}>
-        <Text style={[s.label, { color: palette.ink }]}>{label}</Text>
-        <Text style={{ color: palette.sub, fontSize: 12, lineHeight: 17 }}>{detail}</Text>
-      </View>
-      <Ionicons name="chevron-forward" size={17} color={palette.sub} />
-    </Pressable>
-  );
-}
-
-function Line() {
-  const { palette } = useTheme();
-  return <View style={{ height: 1, backgroundColor: palette.divider }} />;
 }
 
 const themeOptions: { value: ThemeMode; label: string; icon: Icon }[] = [
@@ -230,121 +179,49 @@ export default function Settings() {
   return (
     <Screen compact>
       <Back title="Settings" />
-      <PlayerIdentity
-        name={name}
-        detail={session ? session.user.email || 'Connected with Google' : 'Local profile · On this device'}
-        action={
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Edit profile"
-            onPress={() => router.push('/player-editor')}
-            style={{
-              width: 44,
-              height: 44,
-              alignItems: 'center',
-              justifyContent: 'center',
-              backgroundColor: '#FFFFFF25',
-              borderRadius: 22,
-            }}
-          >
-            <Ionicons name="pencil-outline" size={20} color="white" />
-          </Pressable>
-        }
-      />
-      <Heading>Appearance</Heading>
-      <View style={{ flexDirection: 'row', gap: 9 }}>
-        {themeOptions.map((opt) => {
-          const selected = p.theme === opt.value;
+      <MenuCard>
+        <MenuLink icon="person-outline" label={name || 'Player profile'}
+          detail={session?.user.email || 'Edit your local profile'} onPress={() => router.push('/player-editor')} />
+      </MenuCard>
+
+      <SectionTitle>Appearance</SectionTitle>
+      <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', gap: 9 }}>
+        {themeOptions.map(({ value, label, icon }) => {
+          const selected = p.theme === value;
           return (
-            <Pressable
-              key={opt.value}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: selected }}
-              accessibilityLabel={opt.label}
-              disabled={busy}
-              onPress={() => void changeTheme(opt.value)}
-              style={{
-                flex: 1,
-                gap: 9,
-                borderWidth: 2,
-                borderColor: selected ? palette.accent : palette.cardBorder,
-                backgroundColor: palette.card,
-                padding: 8,
-                borderRadius: 20,
-              }}
-            >
-              <View style={{ height: 56, borderRadius: 12, overflow: 'hidden', flexDirection: 'row' }}>
-                {(opt.value === 'system' ? [false, true] : [opt.value === 'dark']).map((dark, i) => (
-                  <View
-                    key={i}
-                    style={{ flex: 1, overflow: 'hidden', backgroundColor: dark ? '#261935' : '#F2E7FC' }}
-                  >
-                    <View
-                      style={{
-                        position: 'absolute',
-                        top: 8,
-                        left: i ? '-100%' : 0,
-                        width: opt.value === 'system' ? '200%' : '100%',
-                        paddingHorizontal: 8,
-                        gap: 5,
-                      }}
-                    >
-                      <View
-                        style={{
-                          backgroundColor: dark ? '#C39AF8' : '#713BAE',
-                          width: '52%',
-                          borderRadius: 4,
-                          height: 5,
-                        }}
-                      />
-                      <View
-                        style={{ height: 15, borderRadius: 5, backgroundColor: dark ? '#624481' : '#D9BBF7' }}
-                      />
-                      <View style={{ height: 9, borderRadius: 4, backgroundColor: dark ? '#463455' : 'white' }} />
-                    </View>
-                  </View>
-                ))}
-              </View>
-              <View
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 4,
-                  paddingBottom: 3,
-                }}
-              >
-                <Ionicons
-                  name={selected ? 'checkmark-circle' : opt.icon}
-                  color={selected ? palette.accent : palette.sub}
-                  size={16}
-                />
-                <Text
-                  style={{
-                    fontSize: 13,
-                    fontWeight: '700',
-                    flexShrink: 1,
-                    color: selected ? palette.accent : palette.ink,
-                  }}
-                >
-                  {opt.label}
-                </Text>
+            <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: selected }}
+              accessibilityLabel={label} disabled={busy} onPress={() => void changeTheme(value)}
+              style={({ pressed }) => ({
+                flex: 1, gap: 8, alignItems: 'center', padding: 5, paddingBottom: 10, borderRadius: 19,
+                borderWidth: 2, borderColor: selected ? palette.accent : palette.cardBorder,
+                backgroundColor: palette.card, opacity: pressed ? 0.7 : 1,
+              })}>
+              <LinearGradient
+                colors={value === 'light' ? ['#FFF2D9', '#FFC5AC'] : value === 'dark' ? ['#493979', '#191432'] : ['#DBC0FF', '#A684DE', '#423060', '#2C1D45']}
+                locations={value === 'system' ? [0, 0.49, 0.5, 1] : [0, 1]}
+                start={{x:0,y:0}} end={{x:1,y:1}}
+                style={{height:52, width:'100%', alignItems:'center', justifyContent:'center', borderRadius:13}}>
+                <Ionicons name={value === 'system' ? 'contrast' : icon} size={25} color={value === 'light' ? '#9F4D13' : 'white'} />
+              </LinearGradient>
+              <View style={[s.row, {gap: 4, justifyContent: 'center'}]}>
+                {selected && <Ionicons name="checkmark-circle" size={15} color={palette.accent} />}
+                <Text style={{fontSize:13, fontWeight:'700', flexShrink:1, color:selected ? palette.accent : palette.ink}}>{label}</Text>
               </View>
             </Pressable>
           );
         })}
       </View>
-      <Heading>Scoring</Heading>
-      <Card style={{ gap: 10 }}>
+      <SectionTitle>Scoring</SectionTitle>
+      <MenuCard>
         <ToggleRow
           icon="sparkles-outline"
           label="Scoring highlights"
-          detail="Boundaries, milestones, wickets and over summaries"
+          detail="Show boundaries, wickets and milestones"
           disabled={busy}
           value={p.scoringHighlights}
           onChange={(v) => void change('scoringHighlights', v)}
         />
-        <Line />
+        <Divider />
         <ToggleRow
           icon="trophy-outline"
           label="Victory screen"
@@ -355,7 +232,7 @@ export default function Settings() {
         />
         {Platform.OS === 'android' && (
           <>
-            <Line />
+            <Divider />
             <ToggleRow
               icon="phone-portrait-outline"
               label="Vibrate on score"
@@ -366,61 +243,41 @@ export default function Settings() {
             />
           </>
         )}
-      </Card>
-      <Heading>Account & storage</Heading>
-      <Card style={{ gap: 9 }}>
-        <LinkRow
-          icon="person-outline"
-          label={session ? 'Player profile' : 'Profile & sign-in'}
-          onPress={() => router.navigate('/(tabs)/profile')}
-        />
-        <Line />
-        <LinkRow
-          icon="cloud-outline"
-          label="Cloud backup"
-          detail={
-            session && data.backup.enabled && data.backup.ownerId === session.user.id
-              ? 'Backup enabled'
-              : 'Back up or restore your scores'
-          }
-          onPress={() => router.push('/backup')}
-        />
-        <Line />
-        <LinkRow
-          icon="server-outline"
-          label="On this device"
-          detail={[
-            count(data.matches.length, 'match'),
-            count(data.teams.length, 'squad'),
-            count(data.tournaments.length, 'tournament'),
-          ].join(' · ')}
-          onPress={() => router.push('/data-info')}
-        />
-      </Card>
-      <Heading>Help & information</Heading>
-      <Card style={{ gap: 7 }}>
-        <LinkRow icon="chatbubbles-outline" label="Help & support" onPress={() => router.push('/support')} />
-        <Line />
-        <LinkRow icon="book-outline" label="Getting started" onPress={() => router.push('/onboarding')} />
-        <Line />
-        <LinkRow icon="help-circle-outline" label="Scoring guide" onPress={() => router.push('/help')} />
-        <Line />
-        <LinkRow icon="information-circle-outline" label="About us" onPress={() => router.push('/about')} />
-        <Line />
-        <LinkRow
-          icon="cloud-download-outline"
+      </MenuCard>
+      <SectionTitle>Account & storage</SectionTitle>
+      <MenuCard>
+        <MenuLink icon="server-outline" tone="blue" label="Data & storage"
+          detail={[count(data.matches.length, 'match'), count(data.teams.length, 'team'), count(data.tournaments.length, 'tournament')].join(' · ')}
+          onPress={() => router.push('/data-info')} />
+        <Divider />
+        <MenuLink icon="cloud-outline" tone="teal" label="Cloud backup"
+          detail={session && data.backup.enabled && data.backup.ownerId === session.user.id ? 'Automatic backup on' : 'Back up or restore your scores'}
+          onPress={() => router.push('/backup')} />
+        <Divider />
+        <MenuLink icon="person-circle-outline" label={session ? 'View profile' : 'Profile & sign-in'} onPress={() => router.navigate('/(tabs)/profile')} />
+      </MenuCard>
+
+      <SectionTitle>Help & information</SectionTitle>
+      <MenuCard>
+        <MenuLink icon="chatbubbles-outline" tone="teal" label="Help & support" onPress={() => router.push('/support')} />
+        <Divider />
+        <MenuLink icon="compass-outline" tone="blue" label="Getting started" onPress={() => router.push('/onboarding')} />
+        <Divider />
+        <MenuLink icon="book-outline" tone="amber" label="Scoring guide" onPress={() => router.push('/help')} />
+        <Divider />
+        <MenuLink icon="information-circle-outline" label="About us" onPress={() => router.push('/about')} />
+        <Divider />
+        <MenuLink icon="cloud-download-outline" tone="blue" disabled={checkingUpdate}
           label={checkingUpdate ? 'Checking…' : 'Check for updates'}
-          detail={'Version ' + (Constants.expoConfig?.version ?? 'Unknown')}
-          onPress={() => void checkForUpdates()}
-        />
-      </Card>
-      <Heading>Privacy & account controls</Heading>
-      <Card style={{ gap: 7 }}>
-        <LinkRow icon="lock-closed-outline" label="Privacy policy" onPress={() => router.push('/privacy')} />
-        <Line />
-        <LinkRow icon="document-text-outline" label="Terms & conditions" onPress={() => router.push('/terms')} />
-        <Line />
-        <LinkRow icon="trash-outline" label="Delete account" onPress={() => router.push('/delete-account')} />
+          detail={'Version ' + (Constants.expoConfig?.version ?? 'Unknown')} onPress={() => void checkForUpdates()} />
+      </MenuCard>
+
+      <SectionTitle>Privacy & account</SectionTitle>
+      <MenuCard>
+        <MenuLink icon="lock-closed-outline" label="Privacy policy" onPress={() => router.push('/privacy')} />
+        <Divider />
+        <MenuLink icon="document-text-outline" tone="blue" label="Terms & conditions" onPress={() => router.push('/terms')} />
+      </MenuCard>
         {session ? (
           <>
             {confirm ? (
@@ -444,7 +301,7 @@ export default function Settings() {
             )}
           </>
         ) : null}
-      </Card>
+      <DangerButton label="Delete your account" onPress={() => router.push('/delete-account')} />
     </Screen>
   );
 }

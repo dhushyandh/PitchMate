@@ -1,3 +1,5 @@
+import type {Data} from './local-data';
+import {clearRecords} from './clear-records';
 import {captureFailure} from './monitoring';
 import {createContext,useCallback,useContext,useEffect,useRef,useState,type ReactNode} from 'react';
 import {AppState} from 'react-native';
@@ -8,7 +10,7 @@ import {resolveBackup,syncBackups,type BackupConflict,type BackupTransport} from
 import type {BackupItem,BackupPage} from '../../../shared/backup/types';
 
 type Status='idle'|'syncing'|'synced'|'pending'|'attention'|'unavailable';
-type BackupContext={status:Status;message:string;conflicts:BackupConflict[];syncNow:()=>Promise<void>;enable:()=>Promise<void>;pause:()=>Promise<void>;resolve:(conflict:BackupConflict,choice:'local'|'cloud')=>Promise<void>};
+type BackupContext={clearDevice:(review:Data)=>Promise<void>;status:Status;message:string;conflicts:BackupConflict[];syncNow:()=>Promise<void>;enable:()=>Promise<void>;pause:()=>Promise<void>;resolve:(conflict:BackupConflict,choice:'local'|'cloud')=>Promise<void>};
 const Context=createContext<BackupContext|null>(null);
 function transport(token:string):BackupTransport{
  return {
@@ -18,7 +20,7 @@ function transport(token:string):BackupTransport{
  };
 }
 export function BackupProvider({children}:{children:ReactNode}){
- const {session}=useCloud();const {data,ready,getCurrent,commitBackup}=useData();
+ const {session}=useCloud();const {data,ready,getCurrent,commitBackup,commit,actor}=useData();
  const [status,setStatus]=useState<Status>('idle'),[message,setMessage]=useState(''),[conflicts,setConflicts]=useState<BackupConflict[]>([]);
  const current=useRef(session),lock=useRef(false),cursor=useRef<string|null>(null),owner=session?.user.id??null;
  useEffect(()=>{current.current=session;return()=>{current.current=null}},[session]);
@@ -64,12 +66,24 @@ export function BackupProvider({children}:{children:ReactNode}){
   await commitBackup(d=>enableBackup(d,s.user.id));
  },[commitBackup]);
  const pause=useCallback(async()=>{await commitBackup(d=>({...d,backup:{...d.backup,enabled:false}}));setStatus('idle');setMessage('')},[commitBackup]);
+ const clearDevice=useCallback(async(review:Data)=>{
+  if(lock.current)throw new Error('Wait for backup to finish.');
+  lock.current=true;
+  try{
+   await commit(d=>{
+    if(d!==review)throw new Error('Your records changed. Review the latest counts and try again.');
+    return clearRecords(d,actor);
+   });
+   cursor.current=null;
+   setStatus('idle');setConflicts([]);setMessage('');
+  }finally{lock.current=false}
+ },[actor,commit]);
  const resolve=useCallback(async(conflict:BackupConflict,choice:'local'|'cloud')=>{
   const s=current.current;if(!s||lock.current)throw new Error('Wait for backup to finish.');
   const user=s.user.id,active=()=>current.current?.user.id===user&&permitted(getCurrent(),user);
   lock.current=true;setStatus('syncing');
   try{await resolveBackup(user,conflict,choice,transport(s.access_token),{get:getCurrent,commit:commitBackup,active});if(active()){setConflicts(c=>c.filter(x=>x.key!==conflict.key));setStatus('pending');setMessage('Version saved. Sync again to check remaining records.')}}catch(e){if(active())setStatus('attention');throw e}finally{lock.current=false}
  },[commitBackup,getCurrent]);
- return <Context.Provider value={{status,message,conflicts,syncNow,enable,pause,resolve}}>{children}</Context.Provider>
+ return <Context.Provider value={{status,message,conflicts,syncNow,enable,pause,resolve,clearDevice}}>{children}</Context.Provider>
 }
 export function useBackup(){const c=useContext(Context);if(!c)throw new Error('BackupProvider missing');return c}
