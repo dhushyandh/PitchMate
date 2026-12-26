@@ -3,6 +3,7 @@ import { View, Pressable, Text } from 'react-native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { PlayerIdentity } from '../components/PlayerIdentity';
+import { pickPlayerAvatar, renamePlayerAvatar, setPlayerAvatar, usePlayerAvatar } from '../lib/player-avatars';
 import { useTheme } from '../lib/theme';
 import { router } from 'expo-router';
 import { battingHands, playerRoles, type CricketProfile, type PlayerPage } from '../../../shared/cricket/types';
@@ -51,9 +52,43 @@ function ProfileForm({
   const set = <K extends keyof CricketProfile>(k: K, v: CricketProfile[K]) => setDraft((d) => ({ ...d, [k]: v }));
 
   const { palette } = useTheme();
+  const { notify } = useFeedback();
   const [open, setOpen] = useState(false);
   const name = draft.displayName.trim();
+  const uploadedPhoto = usePlayerAvatar(name || initial.displayName);
   const icons = ['cricket', 'baseball', 'lightning-bolt-outline', 'hand-back-left-outline'] as const;
+
+  async function handlePickPhoto() {
+    const targetName = name || initial.displayName.trim();
+    if (!targetName) {
+      notify({ title: 'Enter your name first', detail: 'Add a player name before uploading a photo.', tone: 'warning' });
+      return;
+    }
+    const res = await pickPlayerAvatar();
+    if (res.status === 'denied') {
+      notify({ title: 'Photo access needed', detail: 'Allow gallery permission to upload your player photo.', tone: 'warning' });
+      return;
+    }
+    if (res.status === 'picked') {
+      await setPlayerAvatar(targetName, res.uri);
+      notify({ title: 'Photo updated', detail: 'Visible across your scorecards, awards, and stats.', tone: 'success' });
+    }
+  }
+
+  async function handleRemovePhoto() {
+    const targetName = name || initial.displayName.trim();
+    if (!targetName) return;
+    await setPlayerAvatar(targetName, null);
+    notify({ title: 'Photo removed', tone: 'info' });
+  }
+
+  async function handleSave() {
+    if (initial.displayName.trim() && name && initial.displayName.trim().toLowerCase() !== name.toLowerCase()) {
+      await renamePlayerAvatar(initial.displayName, name);
+    }
+    onSave(draft);
+  }
+
   return (
     <Screen
       compact
@@ -62,12 +97,36 @@ function ProfileForm({
           label={busy ? 'Saving…' : 'Save changes'}
           icon="checkmark-outline"
           disabled={busy || !name}
-          onPress={() => onSave(draft)}
+          onPress={() => void handleSave()}
         />
       }
     >
       <Back title="Edit profile" />
-      <PlayerIdentity name={name} detail={[draft.role, draft.location.trim()].filter(Boolean).join(' · ')} />
+      <PlayerIdentity
+        name={name}
+        detail={[draft.role, draft.location.trim()].filter(Boolean).join(' · ')}
+        onPressAvatar={() => void handlePickPhoto()}
+      />
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <View style={{ flex: 1 }}>
+          <Action
+            label={uploadedPhoto ? 'Change photo' : 'Upload photo'}
+            icon="camera-outline"
+            secondary
+            onPress={() => void handlePickPhoto()}
+          />
+        </View>
+        {!!uploadedPhoto && (
+          <View style={{ flex: 1 }}>
+            <Action
+              label="Remove photo"
+              icon="trash-outline"
+              secondary
+              onPress={() => void handleRemovePhoto()}
+            />
+          </View>
+        )}
+      </View>
       <Card style={{ gap: 14 }}>
         <Field
           label="Player name"

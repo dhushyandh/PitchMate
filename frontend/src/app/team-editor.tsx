@@ -8,7 +8,37 @@ import {Action,Back,Badge,Body,Card,Chip,Field,Heading,IconButton,Loading,Screen
 import {useTheme} from '../lib/theme';
 import {useFeedback} from '../components/Feedback';
 import {linkLocalPlayer} from '../lib/local-data';
+import {PlayerAvatar} from '../components/PlayerAvatar';
+import {pickPlayerAvatar,renamePlayerAvatar,setPlayerAvatar,usePlayerAvatar} from '../lib/player-avatars';
 const norm=(value:string)=>value.trim().toLowerCase();
+function EditPlayerPhotoRow({name,onNotify}:{name:string;onNotify:(m:{title:string;detail?:string;tone:'success'|'warning'|'info'})=>void}){
+ const {palette}=useTheme();
+ const photo=usePlayerAvatar(name);
+ async function pick(){
+  const res=await pickPlayerAvatar();
+  if(res.status==='denied'){onNotify({title:'Photo access needed',detail:'Allow gallery permission to upload a player photo.',tone:'warning'});return}
+  if(res.status==='picked'){await setPlayerAvatar(name,res.uri);onNotify({title:'Player photo updated',tone:'success'})}
+ }
+ return (
+  <View style={{flexDirection:'row',alignItems:'center',gap:10}}>
+   <Pressable accessibilityRole="button" accessibilityLabel={`Change photo for ${name}`} onPress={()=>void pick()} style={({pressed})=>({opacity:pressed?0.78:1})}>
+    <PlayerAvatar name={name} size={46} borderColor={palette.accent} borderWidth={1.5}/>
+   </Pressable>
+   <View style={{flex:1,gap:2}}>
+    <Text style={{fontSize:13,fontWeight:'700',color:palette.ink}}>Player photo</Text>
+    <Text style={{fontSize:11.5,color:palette.sub}}>Shown on scorecards, awards & stats</Text>
+   </View>
+   <View style={{flexDirection:'row',gap:6}}>
+    <Pressable accessibilityRole="button" onPress={()=>void pick()} style={({pressed})=>({paddingHorizontal:11,minHeight:34,borderRadius:12,backgroundColor:palette.accentSoft,alignItems:'center',justifyContent:'center',opacity:pressed?0.75:1})}>
+     <Text style={{fontSize:12,fontWeight:'700',color:palette.accent}}>{photo?'Change':'Upload'}</Text>
+    </Pressable>
+    {!!photo&&<Pressable accessibilityRole="button" accessibilityLabel={`Remove photo for ${name}`} onPress={()=>{void setPlayerAvatar(name,null);onNotify({title:'Photo removed',tone:'info'})}} style={({pressed})=>({width:34,height:34,borderRadius:12,backgroundColor:palette.card,borderWidth:1,borderColor:palette.cardBorder,alignItems:'center',justifyContent:'center',opacity:pressed?0.75:1})}>
+     <Ionicons name="trash-outline" size={15} color={palette.sub}/>
+    </Pressable>}
+   </View>
+  </View>
+ );
+}
 export default function TeamEditor(){
  const {ready,error}=useData();
  if(error)return <Screen><Body>{error}</Body></Screen>;
@@ -43,6 +73,7 @@ function Editor(){
   if(!editing||!next||next.length>100)return notify({title:'Enter a valid player name',tone:'warning'});
   if(players.some(p=>p!==editing&&norm(p)===norm(next)))return notify({title:'Player already added',tone:'warning'});
   if(roles[editing])setRoles(prev=>({...prev,[next]:prev[editing]}));
+  void renamePlayerAvatar(editing,next);
   setPlayers(list=>list.map(p=>p===editing?next:p));if(captain===editing)setCaptain(next);if(keeper===editing)setKeeper(next);if(me===editing)setMe(next);setEditing(null);
  }
  async function save(){
@@ -63,6 +94,7 @@ function Editor(){
      <Ionicons name="close" size={20} color={palette.sub}/>
     </Pressable>
    </View>
+   <EditPlayerPhotoRow name={p} onNotify={notify}/>
    <Field label="Player name" value={rename} onChangeText={setRename} onClear={()=>setRename('')} maxLength={100} placeholder="Enter player name"/>
    <View style={{gap:6}}>
     <Text style={{fontSize:12.5,fontWeight:'700',color:palette.ink}}>Role</Text>
@@ -137,7 +169,7 @@ function Editor(){
     </View>
    </View>
   </View>
- ):<View style={[s.row,{gap:5}]}><View style={{width:36,height:36,borderRadius:18,backgroundColor:palette.accentSoft,alignItems:'center',justifyContent:'center'}}><Text style={{fontWeight:'800',color:palette.accent}}>{p.charAt(0).toUpperCase()}</Text></View><View style={{flex:1,gap:4}}><Text style={[s.label,{color:palette.ink}]}>{p}</Text>{me===p?<Body muted>✓ Linked to me</Body>:<Pressable onPress={()=>setMe(p)}><Text style={{fontSize:12,fontWeight:'700',color:palette.accent}}>This is me</Text></Pressable>}</View><SquadRoles name={p} captain={captain} keeper={keeper} onChange={(role,remove)=>(role==='captain'?setCaptain:setKeeper)(remove?undefined:p)}/><IconButton label={'Edit '+p} icon="create-outline" onPress={()=>{setEditing(p);setRename(p);setRoleOpen(false);setRemoving(null)}}/></View>}
+ ):<View style={[s.row,{gap:7}]}><PlayerAvatar name={p} size={36}/><View style={{flex:1,gap:4}}><Text style={[s.label,{color:palette.ink}]}>{p}</Text>{me===p?<Body muted>✓ Linked to me</Body>:<Pressable onPress={()=>setMe(p)}><Text style={{fontSize:12,fontWeight:'700',color:palette.accent}}>This is me</Text></Pressable>}</View><SquadRoles name={p} captain={captain} keeper={keeper} onChange={(role,remove)=>(role==='captain'?setCaptain:setKeeper)(remove?undefined:p)}/><IconButton label={'Edit '+p} icon="create-outline" onPress={()=>{setEditing(p);setRename(p);setRoleOpen(false);setRemoving(null)}}/></View>}
  {removing===p&&<><Body>Remove {p} from future squad selections? Past scorecards stay unchanged.</Body><View style={s.row}><View style={{flex:1}}><Action label="Remove player" onPress={()=>{setPlayers(list=>list.filter(x=>x!==p));setRemoving(null);if(captain===p)setCaptain(undefined);if(keeper===p)setKeeper(undefined);if(me===p)setMe('')}}/></View><View style={{flex:1}}><Action label="Cancel" secondary onPress={()=>setRemoving(null)}/></View></View></>}</View>)}
  {!players.length&&<Body muted>Add your teammates now or enter their names while scoring.</Body>}{players.length>0&&!players.some(p=>norm(p).includes(norm(search)))&&<Body muted>No matching players.</Body>}
  {!!me&&<Body muted>{me} is linked to your profile on save. Previous linked names remain in your local career history.</Body>}</Card>

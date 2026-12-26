@@ -1,4 +1,4 @@
-import {CricketArt} from '../../components/CricketArt';
+import {PlayerAvatar} from '../../components/PlayerAvatar';
 import {useCallback,useState} from 'react';
 import {ActivityIndicator,Image,Pressable,Text,View} from 'react-native';
 import {router,useFocusEffect} from 'expo-router';
@@ -18,14 +18,7 @@ import {PlayerCareerView,SkillSummary} from '../../components/PlayerCareerView';
 type Totals=Pick<CareerStats,'matches'|'runs'|'wickets'|'wins'>;
 
 function Avatar({name,photo}:{name:string;photo?:string}){
- const [failed,setFailed]=useState(false);
- const initials=name.trim().split(/\s+/).slice(0,2).map(part=>part.charAt(0)).join('').toUpperCase();
- return <View style={{width:64,height:64,borderRadius:32,alignItems:'center',justifyContent:'center',backgroundColor:'#E6CCFF',borderColor:'#FFFFFFB0',borderWidth:2}}>
-  {photo?.startsWith('https://')&&!failed
-   ?<Image source={{uri:photo}} accessibilityLabel="Profile photo" onError={()=>setFailed(true)} style={{width:60,height:60,borderRadius:30}}/>
-   :initials?<Text style={{fontFamily:'PlusJakartaSans_800ExtraBold',fontSize:21,color:'#402262'}}>{initials}</Text>
-   :<View style={{borderRadius:30,overflow:"hidden"}}><CricketArt kind="helmet" size={60}/></View>}
- </View>;
+ return <PlayerAvatar name={name} size={64} photo={photo} borderColor="#FFFFFFB0" borderWidth={2} bg="#E6CCFF" fg="#402262"/>;
 }
 
 function PlayerCard({name,photo,details,stats,edit,source}:{name:string;photo?:string;details:string[];stats:Totals;edit:string;source:string}){

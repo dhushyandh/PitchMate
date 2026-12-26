@@ -10,6 +10,7 @@ import {PlayerPickerField} from './PlayerPickerModal';
 import {ScoringPromptSheet} from './ScoringPromptSheet';
 import {useVictory,VictoryDialog} from './Victory';
 import {PlayerOfTheMatchCard} from './PlayerOfTheMatchCard';
+import {PlayerAvatar} from './PlayerAvatar';
 import {useFeedback} from './Feedback';
 import {useShareStudio} from '../lib/share-studio';
 import {useTheme} from '../lib/theme';
@@ -37,17 +38,19 @@ export function ScoreTable({
   const role:'striker'|'nonStriker'|null=b.name===i.striker?'striker':b.name===i.nonStriker?'nonStriker':null;
   const canTap=!!onReplaceBatter&&!!role&&!i.vacancy;
   const nameRow=(
-   <View style={{flexDirection:'row',alignItems:'center',gap:5}}>
+   <View style={{flexDirection:'row',alignItems:'center',gap:6}}>
+    <PlayerAvatar name={b.name} size={compact?26:28}/>
     <Text style={{fontSize:13,fontWeight:'700',color:palette.ink,flexShrink:1}} numberOfLines={1}>{b.name}{b.name===i.striker?' *':''}</Text>
     {([['C',team?.captain],['WK',team?.keeper]] as const).map(([tag,name])=>name===b.name?<Text key={tag} style={{fontSize:9.5,fontWeight:'800',color:'white',backgroundColor:tag==='C'?'#6634AA':'#036E70',paddingHorizontal:5,paddingVertical:1,borderRadius:8,overflow:'hidden'}}>{tag}</Text>:null)}
     {canTap&&<Ionicons name="swap-horizontal-outline" size={13} color={palette.accent}/>}
    </View>
   );
-  return <View key={b.name} style={[s.row,{gap:3}]}><View style={{flex:1}}>{canTap?<Pressable accessibilityRole="button" accessibilityLabel={`Replace ${b.name} (retired hurt)`} onPress={()=>onReplaceBatter(role,b.name)} style={({pressed})=>({opacity:pressed?0.6:1,paddingVertical:2})}>{nameRow}</Pressable>:nameRow}{!compact&&<Text style={sm}>{b.dismissal||(b.retiredHurt?'retired hurt':'not out')}</Text>}</View>{[b.runs,b.balls,b.fours,b.sixes,b.balls?(b.runs*100/b.balls).toFixed(1):'0.0'].map((v,n)=><Text key={n} style={{...cl,width:n===4?48:28}}>{v}</Text>)}</View>;
+  return <View key={b.name} style={[s.row,{gap:3}]}><View style={{flex:1}}>{canTap?<Pressable accessibilityRole="button" accessibilityLabel={`Replace ${b.name} (retired hurt)`} onPress={()=>onReplaceBatter(role,b.name)} style={({pressed})=>({opacity:pressed?0.6:1,paddingVertical:2})}>{nameRow}</Pressable>:nameRow}{!compact&&<Text style={[sm,{paddingLeft:34}]}>{b.dismissal||(b.retiredHurt?'retired hurt':'not out')}</Text>}</View>{[b.runs,b.balls,b.fours,b.sixes,b.balls?(b.runs*100/b.balls).toFixed(1):'0.0'].map((v,n)=><Text key={n} style={{...cl,width:n===4?48:28}}>{v}</Text>)}</View>;
  })}<View style={{height:1,backgroundColor:palette.divider,marginVertical:2}}/><View style={[s.row,{gap:3}]}><Text style={{...sm,flex:1}}>Bowling</Text>{['O','R','W','Econ'].map(x=><Text key={x} style={{...cl,...sm,width:x==='Econ'?48:38}}>{x}</Text>)}</View>{bowls.map(b=>{
   const canTap=!!onChangeBowler&&b.name===i.bowler;
   const bowlRow=(
-   <View style={{flexDirection:'row',alignItems:'center',gap:5,flex:1}}>
+   <View style={{flexDirection:'row',alignItems:'center',gap:6,flex:1}}>
+    <PlayerAvatar name={b.name} size={compact?26:28}/>
     <Text style={{fontSize:13,fontWeight:'700',color:palette.ink,flexShrink:1}} numberOfLines={1}>{b.name}</Text>
     {canTap&&<Ionicons name="swap-horizontal-outline" size={13} color={palette.accent}/>}
    </View>

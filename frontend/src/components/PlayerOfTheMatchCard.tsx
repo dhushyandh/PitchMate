@@ -5,6 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { oversText, type MatchConfig, type ScoreState } from '../../../shared/scoring-engine/index';
 import { readPending, writePending } from '../lib/scoring-outbox';
 import { useTheme } from '../lib/theme';
+import { PlayerAvatar } from './PlayerAvatar';
 import { Action, Heading, s } from './ui';
 
 type Candidate = {
@@ -148,22 +149,14 @@ export function PlayerOfTheMatchCard({
                       {w.team} · {w.statLine}
                     </Text>
                   </View>
-                  <View
-                    style={{
-                      width: 44,
-                      height: 44,
-                      borderRadius: 22,
-                      backgroundColor: '#FFFFFF24',
-                      borderWidth: 1.5,
-                      borderColor: '#FFFFFF66',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    <Text style={{ fontSize: 16, fontWeight: '800', color: '#FFFFFF' }}>
-                      {w.name.charAt(0).toUpperCase()}
-                    </Text>
-                  </View>
+                  <PlayerAvatar
+                    name={w.name}
+                    size={44}
+                    borderColor="#FFFFFF66"
+                    borderWidth={1.5}
+                    bg="#FFFFFF24"
+                    fg="#FFFFFF"
+                  />
                 </View>
               ))}
             </View>
@@ -252,20 +245,12 @@ export function PlayerOfTheMatchCard({
                       opacity: disabled ? 0.45 : 1,
                     }}
                   >
-                    <View
-                      style={{
-                        width: 34,
-                        height: 34,
-                        borderRadius: 17,
-                        backgroundColor: isPicked ? palette.accent : palette.chipBg,
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
-                    >
-                      <Text style={{ fontSize: 13, fontWeight: '800', color: isPicked ? '#FFFFFF' : palette.ink }}>
-                        {c.name.charAt(0).toUpperCase()}
-                      </Text>
-                    </View>
+                    <PlayerAvatar
+                      name={c.name}
+                      size={36}
+                      bg={isPicked ? palette.accent : palette.chipBg}
+                      fg={isPicked ? '#FFFFFF' : palette.ink}
+                    />
                     <View style={{ flex: 1, gap: 1 }}>
                       <Text style={{ fontSize: 13.5, fontWeight: '800', color: palette.ink }} numberOfLines={1}>
                         {c.name}
