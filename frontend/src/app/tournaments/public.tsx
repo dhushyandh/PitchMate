@@ -249,6 +249,27 @@ function DetailBody({ id, token }: { id: string; token: string }) {
               ))}
             </View>
             <View style={{ gap: 8, borderTopWidth: 1, borderTopColor: palette.divider, paddingTop: 10 }}>
+              {(() => {
+                const dates = d.fixtures.map((f) => f.date).filter((x): x is string => !!x).sort();
+                const startDate = dates[0];
+                const endDate = dates.length > 1 ? dates[dates.length - 1] : undefined;
+                return (
+                  <>
+                    {!!startDate && (
+                      <View style={{ gap: 2 }}>
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: palette.sub }}>Start date</Text>
+                        <Text style={{ fontSize: 13, fontWeight: '600', color: palette.ink }}>{startDate}</Text>
+                      </View>
+                    )}
+                    {!!endDate && (
+                      <View style={{ gap: 2 }}>
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: palette.sub }}>End date</Text>
+                        <Text style={{ fontSize: 13, fontWeight: '600', color: palette.ink }}>{endDate}</Text>
+                      </View>
+                    )}
+                  </>
+                );
+              })()}
               {!!d.registration?.regStartDate && (
                 <View style={{ gap: 2 }}>
                   <Text style={{ fontSize: 11, fontWeight: '700', color: palette.sub }}>Registration opens</Text>
@@ -285,12 +306,6 @@ function DetailBody({ id, token }: { id: string; token: string }) {
                 <Text style={{ fontSize: 11, fontWeight: '700', color: palette.sub }}>Points system</Text>
                 <Text style={{ fontSize: 13, fontWeight: '600', color: palette.ink }}>
                   Win 2 · Tie / NR 1 · Loss 0 · Ranked by NRR
-                </Text>
-              </View>
-              <View style={{ gap: 2 }}>
-                <Text style={{ fontSize: 11, fontWeight: '700', color: palette.sub }}>Visibility</Text>
-                <Text style={{ fontSize: 13, fontWeight: '600', color: palette.ink }}>
-                  Public (discoverable by signed-in users)
                 </Text>
               </View>
             </View>

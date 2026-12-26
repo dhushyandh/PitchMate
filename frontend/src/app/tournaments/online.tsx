@@ -226,7 +226,7 @@ function Detail({ id, token }: { id: string; token: string }) {
       {t.phase === 'registration' ? (
         <ScrollView {...pull} contentContainerStyle={{ gap: 12, paddingBottom: 25 }}>
           {header}
-          <TournamentDetailsCard t={t} approvedCount={t.entries?.filter((e) => e.status === 'approved').length ?? 0} />
+          <TournamentDetailsCard t={t} approvedCount={t.entries?.filter((e) => e.status === 'approved').length ?? 0} fixtures={d.fixtures} />
         </ScrollView>
       ) : tab === 'Overview' ? (
         <ScrollView {...pull} contentContainerStyle={{ gap: 12, paddingBottom: 28 }}>
@@ -249,7 +249,7 @@ function Detail({ id, token }: { id: string; token: string }) {
             </View>
             <Body muted>{t.teams.length} teams · {t.overs} overs · Public</Body>
           </Card>
-          <TournamentDetailsCard t={t} approvedCount={t.teams.length} />
+          <TournamentDetailsCard t={t} approvedCount={t.teams.length} fixtures={d.fixtures} />
           {d.fixtures.some((f) => f.status === 'live') && (
             <Card style={{ gap: 8 }}>
               <Heading>Live now</Heading>
@@ -441,7 +441,7 @@ function Detail({ id, token }: { id: string; token: string }) {
   );
 }
 
-function TournamentDetailsCard({ t, approvedCount }: { t: Tournament; approvedCount: number }) {
+function TournamentDetailsCard({ t, approvedCount, fixtures }: { t: Tournament; approvedCount: number; fixtures: LiveFixture[] }) {
   const { palette } = useTheme();
   const tiles: [React.ComponentProps<typeof Ionicons>['name'], string, string][] = [
     ['trophy-outline', 'Format', formatLabel(t.format)],
@@ -449,15 +449,20 @@ function TournamentDetailsCard({ t, approvedCount }: { t: Tournament; approvedCo
     ['people-outline', 'Squad size', `11–${t.squadSize ?? 15} players`],
     ['shield-checkmark-outline', 'Teams', t.maxTeams ? `${approvedCount} / ${t.maxTeams}` : `${approvedCount} teams`],
   ];
+  const d = { fixtures };
+  const scheduledDates = d.fixtures.map((f) => f.edit.date).filter((x): x is string => !!x).sort();
+  const startDateLabel = (t as Tournament & { startDate?: string }).startDate || scheduledDates[0];
+  const endDateLabel = (t as Tournament & { endDate?: string }).endDate || (scheduledDates.length > 1 ? scheduledDates[scheduledDates.length - 1] : undefined);
   const rows: [string, string][] = [];
   if (t.ground) rows.push(['Venue', t.ground]);
+  if (startDateLabel) rows.push(['Start date', startDateLabel]);
+  if (endDateLabel) rows.push(['End date', endDateLabel]);
   if (t.timeZone) rows.push(['Time zone', t.timeZone]);
   if (t.regStartDate) rows.push(['Registration opens', t.regStartDate]);
   if (t.registrationDeadline) rows.push(['Registration closes', new Date(t.registrationDeadline).toLocaleDateString()]);
   if (t.eligibility) rows.push(['Eligibility', t.eligibility]);
   if (t.instructions) rows.push(['Instructions', t.instructions]);
   rows.push(['Points system', 'Win 2 · Tie / NR 1 · Loss 0 · Ranked by NRR']);
-  rows.push(['Visibility', 'Public (discoverable by signed-in users)']);
 
   return (
     <Card style={{ gap: 12, padding: 14 }}>
