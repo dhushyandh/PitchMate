@@ -1,6 +1,8 @@
 import { useCallback, useContext, useMemo, useRef, useState } from 'react';
-import { FlatList, View } from 'react-native';
+import { FlatList, Pressable, Text, View } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useTheme } from '../../lib/theme';
 import { derive } from '../../../../shared/scoring-engine/index';
 import type { MatchFilter } from '../../../../shared/cricket/shared-match';
 import { IllustratedEmpty } from '../../components/CricketArt';
@@ -20,8 +22,10 @@ export default function Matches() {
   const canShared = can('shared_matches');
   const shared = canShared && source === 'shared';
 
+  const { palette } = useTheme();
   const { data, ready, error } = useData();
   const [filter, setFilter] = useState<MatchFilter>('All');
+  const [showFilters, setShowFilters] = useState(false);
   const clearance = useContext(TabClearance);
   const listRef = useRef<FlatList<{ match: typeof data.matches[number]; state: ReturnType<typeof derive> }>>(null);
 
@@ -79,27 +83,17 @@ export default function Matches() {
               <IconButton label="Create match" icon="add" onPress={() => router.push('/create-match')} />
             </View>
 
-            {/* Primary actions adapted cleanly to account capabilities */}
+            {/* Primary actions — Create lives in top-right + button (no duplicate) */}
             {canShared ? (
-              <View style={{ gap: 8 }}>
-                <View style={s.row}>
-                  <View style={{ flex: 1 }}>
-                    <Action label="Create match" icon="add" onPress={() => router.push('/create-match')} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Action label="Join match" icon="qr-code-outline" secondary onPress={() => router.push('/join')} />
-                  </View>
+              <View style={s.row}>
+                <View style={{ flex: 1 }}>
+                  <Action label="Join match" icon="qr-code-outline" secondary onPress={() => router.push('/join')} />
                 </View>
-                <Action
-                  label="Watch live matches"
-                  icon="radio-outline"
-                  secondary
-                  onPress={() => router.push('/live-matches')}
-                />
+                <View style={{ flex: 1 }}>
+                  <Action label="Watch live" icon="radio-outline" secondary onPress={() => router.push('/live-matches')} />
+                </View>
               </View>
-            ) : (
-              <Action label="Create local match" icon="add" onPress={() => router.push('/create-match')} />
-            )}
+            ) : null}
 
             {/* Quick resume card when user has an unfinished local match */}
             {!shared && resumeLocal && filter === 'All' && (
@@ -109,19 +103,48 @@ export default function Matches() {
               </View>
             )}
 
-            {/* Local / Shared source toggle shown only when signed in & online */}
-            {canShared && (
-              <View style={s.row}>
-                <Chip label="On device" selected={!shared} onPress={() => router.setParams({ source: 'local' })} />
-                <Chip label="Shared" selected={shared} onPress={() => router.setParams({ source: 'shared' })} />
+            {/* Source toggle + collapsible Filter trigger on one clean row */}
+            <View style={s.between}>
+              {canShared ? (
+                <View style={{ flexDirection: 'row', gap: 6 }}>
+                  <Chip label="On device" selected={!shared} onPress={() => router.setParams({ source: 'local' })} />
+                  <Chip label="Shared" selected={shared} onPress={() => router.setParams({ source: 'shared' })} />
+                </View>
+              ) : (
+                <View />
+              )}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={showFilters ? 'Hide filters' : 'Show filters'}
+                accessibilityState={{ expanded: showFilters }}
+                onPress={() => setShowFilters((v) => !v)}
+                style={({ pressed }) => ({
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 5,
+                  minHeight: 34,
+                  paddingHorizontal: 12,
+                  borderRadius: 17,
+                  borderWidth: 1,
+                  borderColor: showFilters || filter !== 'All' ? palette.accent : palette.cardBorder,
+                  backgroundColor: showFilters || filter !== 'All' ? palette.accentSoft : palette.card,
+                  opacity: pressed ? 0.78 : 1,
+                })}
+              >
+                <Ionicons name="options-outline" size={15} color={showFilters || filter !== 'All' ? palette.accent : palette.ink} />
+                <Text style={{ fontSize: 12.5, fontWeight: '700', color: showFilters || filter !== 'All' ? palette.accent : palette.ink }}>
+                  {filter !== 'All' ? filter : 'Filter'}
+                </Text>
+              </Pressable>
+            </View>
+
+            {showFilters && (
+              <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+                {(['All', 'Live', 'Completed'] as const).map((f) => (
+                  <Chip key={f} label={f} selected={filter === f} onPress={() => { setFilter(f); setShowFilters(false); }} />
+                ))}
               </View>
             )}
-
-            <View style={[s.row, { gap: 6, flexWrap: 'wrap' }]}>
-              {(['All', 'Live', 'Completed'] as const).map((f) => (
-                <Chip key={f} label={f} selected={filter === f} onPress={() => setFilter(f)} />
-              ))}
-            </View>
 
             {shared ? (
               <SharedList filter={filter} />
