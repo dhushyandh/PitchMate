@@ -1,7 +1,6 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { FlatList, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { derive } from '../../../../shared/scoring-engine/index';
 import type { MatchFilter } from '../../../../shared/cricket/shared-match';
 import { IllustratedEmpty } from '../../components/CricketArt';
@@ -9,7 +8,7 @@ import { CompactScoreCard } from '../../components/HomeCards';
 import { RecentRow } from '../../components/Highlights';
 import { usePull } from '../../components/Refresh';
 import { SharedList } from '../../components/SharedList';
-import { Action, Body, Chip, Heading, IconButton, Loading, Screen, Title, s } from '../../components/ui';
+import { Action, Body, Chip, Heading, IconButton, Loading, Screen, TabClearance, Title, s } from '../../components/ui';
 import { useCapabilities } from '../../lib/capabilities';
 import { useData } from '../../lib/data';
 import { recentMatches } from '../../lib/recent';
@@ -23,7 +22,7 @@ export default function Matches() {
 
   const { data, ready, error } = useData();
   const [filter, setFilter] = useState<MatchFilter>('All');
-  const { bottom } = useSafeAreaInsets();
+  const clearance = useContext(TabClearance);
   const listRef = useRef<FlatList<{ match: typeof data.matches[number]; state: ReturnType<typeof derive> }>>(null);
 
   useFocusEffect(
@@ -72,7 +71,7 @@ export default function Matches() {
         windowSize={5}
         removeClippedSubviews
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ gap: 12, paddingBottom: 112 + bottom }}
+        contentContainerStyle={{ gap: 12, paddingBottom: clearance + 20 }}
         ListHeaderComponent={
           <View style={{ gap: 12 }}>
             <View style={s.between}>

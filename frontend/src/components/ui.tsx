@@ -11,8 +11,12 @@ import {useTheme} from '../lib/theme';
 
 export const colors={ink:'#241C32',sub:'#74667F',accent:'#7642B9',line:'#FFFFFF',card:'rgba(255,255,255,0.66)',green:'#16834A',pink:'#C84267'};
 
+// Distance from the screen bottom to the top of the floating tab controls.
+export const TabClearance=React.createContext(0);
+
 export function Screen({children,scroll=true,footer,compact=false}:{children:ReactNode;scroll?:boolean;footer?:ReactNode;compact?:boolean}){
   const pull=usePull(scroll);
+  const clearance=React.useContext(TabClearance);
   const {bottom}=useSafeAreaInsets();
   const {palette}=useTheme();
   const scrollRef=useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -30,9 +34,9 @@ export function Screen({children,scroll=true,footer,compact=false}:{children:Rea
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <LinearGradient colors={palette.gradient} locations={[0,.35,.72,1]} start={{x:0,y:0}} end={{x:1,y:1}} style={StyleSheet.absoluteFill}/>
     </View>
-    <SafeAreaView style={{flex:1}} edges={footer?['top','left','right','bottom']:['top','left','right']}>
+    <SafeAreaView style={{flex:1}} edges={footer||(!scroll&&!clearance)?['top','left','right','bottom']:['top','left','right']}>
       <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':'height'} keyboardVerticalOffset={Platform.OS==='ios'?0:12}>
-        {scroll?<ScrollView ref={scrollRef} {...pull} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false} contentContainerStyle={{padding:compact?14:20,paddingBottom:footer?Math.max(24,kbPadding?96:24):compact?Math.max(40+bottom,kbPadding):Math.max(112+bottom,kbPadding),gap:compact?12:18}}>{children}</ScrollView>:<View style={{flex:1,padding:20,gap:12}}>{children}</View>}
+        {scroll?<ScrollView ref={scrollRef} {...pull} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false} contentContainerStyle={{padding:compact?14:20,paddingBottom:footer?Math.max(24,kbPadding?96:24):Math.max(clearance?clearance+20:(compact?40:112)+bottom,kbPadding),gap:compact?12:18}}>{children}</ScrollView>:<View style={{flex:1,padding:20,gap:12}}>{children}</View>}
         {footer&&<View style={{paddingHorizontal:12,paddingBottom:keyboardHeight>0?10:8,paddingTop:5}}>{footer}</View>}
       </KeyboardAvoidingView>
     </SafeAreaView>

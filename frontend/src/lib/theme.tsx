@@ -1,5 +1,6 @@
 import React, {createContext, useContext, useMemo, type ReactNode} from 'react';
 import {useColorScheme} from 'react-native';
+import {NavigationBar} from 'expo-navigation-bar';
 import {StatusBar} from 'expo-status-bar';
 import {useData} from './data';
 import type {ThemeMode} from './preferences';
@@ -140,6 +141,7 @@ export function ThemeProvider({children}: {children: ReactNode}) {
   return (
     <ThemeContext.Provider value={value}>
       <StatusBar style={isDark ? 'light' : 'dark'} />
+      <NavigationBar style={isDark ? 'light' : 'dark'} />
       {children}
     </ThemeContext.Provider>
   );

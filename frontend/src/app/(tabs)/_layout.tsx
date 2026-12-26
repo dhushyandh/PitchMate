@@ -4,6 +4,7 @@ import {usePathname} from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Svg,{Circle,Line,Path,Rect} from 'react-native-svg';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {TabClearance} from '../../components/ui';
 import {TabPager,type TabPagerHandle} from '../../components/TabPager';
 import {useTheme} from '../../lib/theme';
 import HomeScreen from './index';
@@ -138,10 +139,12 @@ export default function TabLayout(){
   const activeIconColor='#1E1624';
   const inactiveIconColor='#FFFFFF';
   const barHeight=68;
+  const barBottom=Math.max(insets.bottom,8)+10;
   const activeSize=50;
 
   return (
     <View style={{flex:1,backgroundColor:palette.bg}}>
+      <TabClearance.Provider value={keyboardOpen?0:barBottom+barHeight}>
       <TabPager
         ref={pagerRef}
         initialPage={routeIndex}
@@ -149,11 +152,12 @@ export default function TabLayout(){
         pages={pages}
       />
 
+      </TabClearance.Provider>
       {!keyboardOpen&&(
         <View
           style={{
             position:'absolute',
-            bottom:Math.max(insets.bottom,8)+10,
+            bottom:barBottom,
             left:14,
             right:14,
             flexDirection:'row',

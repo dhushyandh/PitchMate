@@ -4,7 +4,8 @@ import {useState} from 'react';
 import {RescueStart} from '../components/RescueStart';
 import {RecoveryBoundary} from '../components/RecoveryBoundary';
 import {SeamReveal} from '../components/SeamReveal';
-import {View} from 'react-native';
+import {Platform,View} from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Stack} from 'expo-router';
 import {useFonts} from 'expo-font';
 import {PlusJakartaSans_400Regular} from '@expo-google-fonts/plus-jakarta-sans/400Regular';
@@ -30,7 +31,13 @@ function onRootLayout(){
 
 function RootStack(){
   const {palette}=useTheme();
-  return <Stack screenOptions={{headerShown:false,contentStyle:{backgroundColor:palette.bg}}}/>;
+  const {bottom}=useSafeAreaInsets();
+  return <View style={{flex:1,backgroundColor:palette.bg}}>
+    <Stack screenOptions={{headerShown:false,contentStyle:{backgroundColor:palette.bg}}}/>
+    {Platform.OS==='android'&&bottom>0&&(
+      <View pointerEvents="none" style={{position:'absolute',bottom:0,left:0,right:0,height:bottom,backgroundColor:palette.bg}}/>
+    )}
+  </View>;
 }
 
 export default function Root(){
