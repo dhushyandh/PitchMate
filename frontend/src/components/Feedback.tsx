@@ -1,3 +1,4 @@
+import { userError } from '../lib/user-error';
 import {CricketMotion} from './CricketMotion';
 import type {Highlight} from '../lib/cricket-events';
 import {createContext,useCallback,useContext,useEffect,useMemo,useRef,useState,type ReactNode,type ComponentProps} from 'react';
@@ -97,7 +98,11 @@ export function FeedbackProvider({children}:{children:ReactNode}){
  const notify=useCallback((message:ToastMessage)=>{
   if(timer.current)clearTimeout(timer.current);
   const id=++sequence.current;
-  setEntry({...message,id});
+  const failure=message.tone==='error'||message.tone==='warning';
+  setEntry({...message,id,
+   title:failure?userError(message.title):message.title,
+   detail:failure&&message.detail?userError(message.detail):message.detail,
+  });
   timer.current=setTimeout(()=>{setEntry(current=>current?.id===id?null:current);timer.current=null},message.duration??(message.tone==='error'?4500:2600));
  },[]);
  useEffect(()=>()=>{if(timer.current)clearTimeout(timer.current)},[]);

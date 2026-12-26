@@ -1,3 +1,4 @@
+import { userError } from './user-error';
 import {useOnPull} from '../components/Refresh';
 import {useCallback,useRef,useState} from 'react';
 import {AppState} from 'react-native';
@@ -13,7 +14,7 @@ export function useLiveResource<T>(path:string,token:string,interval=8000,equal?
  const refresh=useCallback(async()=>{
   if(!active.current||reading.current!==null)return;const seq=++generation.current;reading.current=seq;
   try{const next=await api<T>(path,{token});if(active.current&&seq===generation.current){if(!current.current||!equal?.(current.current,next)){current.current=next;setValue(next)}setError('');setLoading(false)}}
-  catch(e){if(active.current&&seq===generation.current){if(e instanceof ApiHttpError&&[401,403,404].includes(e.status)){setValue(null);current.current=null}setError(e instanceof Error?e.message:String(e));setLoading(false)}}
+  catch(e){if(active.current&&seq===generation.current){if(e instanceof ApiHttpError&&[401,403,404].includes(e.status)){setValue(null);current.current=null}setError(userError(e));setLoading(false)}}
   finally{if(reading.current===seq)reading.current=null}
  },[path,token,equal]);
  useOnPull(refresh);

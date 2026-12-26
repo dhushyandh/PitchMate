@@ -1,3 +1,4 @@
+import { userError } from './user-error';
 import {recoveryBuild} from './build-mode';
 import 'react-native-url-polyfill/auto';
 import Constants from 'expo-constants';
@@ -92,11 +93,11 @@ export class ApiHttpError extends Error {
   super(message);
   this.name='ApiHttpError';
  }
+ override toString(){
+  return this.message;
+ }
 }
 function formatApiError(json:unknown,status:number):string{
- if(status===401)return 'Your session expired. Please sign in again.';
- if(status===429)return 'Too many requests. Please wait a moment and try again.';
- if(status>=500)return 'Something went wrong on the server. Please try again.';
  if(json&&typeof json==='object'){
   const obj=json as Record<string,unknown>;
   const raw=
@@ -108,13 +109,17 @@ function formatApiError(json:unknown,status:number):string{
   const clean=raw.trim();
   // Never expose internal route paths or other-service details to end users.
   if(clean&&!/route\s+(get|post|put|delete|patch)\s+\/|south\s*click|stack|unexpected/i.test(clean)){
-   return clean;
+   return userError(clean,status);
   }
  }
- return 'Could not load right now. Please try again.';
+ return userError('',status);
 }
 export async function api<T>(path:string,options:{method?:'GET'|'POST'|'PUT'|'DELETE';body?:unknown;token?:string;viewerCredential?:string}={}):Promise<T>{
  if(!apiURL)throw new Error('Cloud API is not configured');
  const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),12000);
- try{const response=await fetch(apiURL+'/api/v1'+path,{method:options.method||'GET',headers:{'Content-Type':'application/json',...(options.token?{Authorization:'Bearer '+options.token}:{}),...(options.viewerCredential?{'X-Viewer-Credential':options.viewerCredential}:{})},...(options.body!==undefined?{body:JSON.stringify(options.body)}:{}),signal:controller.signal});const json=await response.json().catch(()=>null);if(!response.ok)throw new ApiHttpError(response.status,formatApiError(json,response.status));if(json===null)throw new Error('Invalid server response');return json as T}finally{clearTimeout(timeout)}
+ try{const response=await fetch(apiURL+'/api/v1'+path,{method:options.method||'GET',headers:{'Content-Type':'application/json',...(options.token?{Authorization:'Bearer '+options.token}:{}),...(options.viewerCredential?{'X-Viewer-Credential':options.viewerCredential}:{})},...(options.body!==undefined?{body:JSON.stringify(options.body)}:{}),signal:controller.signal});const json=await response.json().catch(()=>null);if(!response.ok)throw new ApiHttpError(response.status,formatApiError(json,response.status));if(json===null)throw new Error('Invalid server response');return json as T}
+ catch(error){
+  if(error instanceof ApiHttpError)throw error;
+  throw new Error(userError(controller.signal.aborted ? 'timeout' : error), {cause:error});
+ }finally{clearTimeout(timeout)}
 }

@@ -1,3 +1,4 @@
+import { userError } from '../lib/user-error';
 import {Skeleton,usePull} from './Refresh';
 import React, {useCallback,useEffect,useRef,useState,type ReactNode} from 'react';
 import {Keyboard,View,Text,StyleSheet,Pressable,TextInput,ScrollView,KeyboardAvoidingView,Platform,type TextInputProps,type ViewStyle} from 'react-native';
@@ -145,12 +146,7 @@ export function ErrorBanner({
   retryLabel?:string;
 }){
   const {isDark}=useTheme();
-  const raw=message
-    .replace(/^ApiHttpError:\s*/i,'')
-    .replace(/^Error:\s*/i,'')
-    .trim();
-  const looksTechnical=!raw||/\[object Object\]|route\s+(get|post|put|delete|patch)\s+\/|south\s*click|aborted|fetch failed|network request failed/i.test(raw);
-  const clean=looksTechnical?'Please check your connection and try again.':raw;
+  const clean=userError(message);
   const border=isDark?'#B9385C':'#DC4C64';
   const bg=isDark?'#321623':'#FFF2F4';
   const iconBg=isDark?'#4E1E32':'#FDE0E5';
