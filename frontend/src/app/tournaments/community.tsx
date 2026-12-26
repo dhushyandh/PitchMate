@@ -1,3 +1,4 @@
+import { useTournamentFollows } from '../../lib/tournament-follows';
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
@@ -57,9 +58,9 @@ function Hub({ token, base, name, id }: { token: string; base: string; name: str
   const { tab: initial } = useLocalSearchParams<{tab?:Tab}>();
   const [tab, setTab] = useState<Tab>(initial ?? 'announcements');
   const feed = useLiveResource<Feed>(base + '/announcements', token, 60000);
-  const follows = useLiveResource<{ tournamentIds: string[] }>('/tournaments/following', token, 120000);
+  const follows = useTournamentFollows(token);
   const owner = !feed.error && feed.value?.role === 'OWNER';
-  const following = follows.value?.tournamentIds.includes(id);
+  const following = follows.ready ? follows.ids.has(id) : undefined;
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
@@ -68,16 +69,12 @@ function Hub({ token, base, name, id }: { token: string; base: string; name: str
     : ['announcements', 'awards'];
   const active = tabs.includes(tab) ? tab : 'announcements';
   async function change(path: string, body?: unknown, remove = false) {
-    if (lock.current || (!owner && path !== 'follow')) return false;
+    if (lock.current || !owner) return false;
     lock.current = true;
     setBusy(true);
     setError('');
     try {
       await api(base + '/' + path, { method: remove ? 'DELETE' : 'POST', token, body });
-      if (path === 'follow' && follows.value)
-        follows.apply({
-          tournamentIds: [...follows.value.tournamentIds.filter((v) => v !== id), ...(remove ? [] : [id])],
-        });
       return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save.');
@@ -95,8 +92,8 @@ function Hub({ token, base, name, id }: { token: string; base: string; name: str
         <Action
           label={following ? 'Following · Unfollow' : 'Follow tournament'}
           secondary={following}
-          disabled={busy}
-          onPress={() => void change('follow', undefined, following)}
+          disabled={follows.pending.has(id)}
+          onPress={() => void follows.toggle(id)}
         />
       )}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>

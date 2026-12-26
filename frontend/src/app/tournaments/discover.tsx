@@ -1,13 +1,14 @@
+import { useTournamentFollows } from '../../lib/tournament-follows';
 import { TournamentAction } from '../../components/TournamentLayout';
 import { useData } from '../../lib/data';
 import { draftFor } from '../../lib/tournament-access';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Action, Back, Body, Card, Chip, Empty, ErrorBanner, Heading, Screen, s } from '../../components/ui';
 import { useCapabilities } from '../../lib/capabilities';
-import { api, useCloud } from '../../lib/cloud';
+import { useCloud } from '../../lib/cloud';
 import { useLiveResource } from '../../lib/live-tournament';
 import { formatLabel } from '../../../../shared/tournament/index';
 import type { Listing, LiveListItem } from '../../../../shared/live-tournament/types';
@@ -57,7 +58,7 @@ function Page({ token }: { token: string }) {
   const { palette } = useTheme();
   const [hubTab, setHubTab] = useState<HubTab>('Discover');
   const list = useLiveResource<Listing[]>('/public/tournaments?offset=' + offset, token, 20000);
-  const follows = useLiveResource<{ tournamentIds: string[] }>('/tournaments/following', token, 60000);
+  const follows = useTournamentFollows(token);
   const mine = useLiveResource<LiveListItem[]>('/live-tournaments?offset=0', token, 30000);
   const owned = mine.value?.filter(t => t.role === 'owner') ?? [];
   const scoring = mine.value?.filter(t => t.role === 'scorer') ?? [];
@@ -69,9 +70,7 @@ function Page({ token }: { token: string }) {
   const [oversFilter, setOversFilter] = useState<OversFilter>('All');
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filterCount = Number(statusFilter !== 'All') + Number(!!locationFilter) + Number(formatFilter !== 'All') + Number(oversFilter !== 'All');
-  const followLock = useRef(false);
-
-  const followedIds = useMemo(() => follows.value?.tournamentIds ?? [], [follows.value]);
+  const followedIds = follows.ids;
   const locations = useMemo(() => {
     const set = new Set<string>();
     for (const t of list.value ?? []) {
@@ -81,31 +80,10 @@ function Page({ token }: { token: string }) {
     return [...set].slice(0, 8);
   }, [list.value]);
 
-  async function toggleFollow(id: string) {
-    if (followLock.current) return;
-    followLock.current = true;
-    const isFollowing = followedIds.includes(id);
-    try {
-      await api('/tournaments/' + encodeURIComponent(id) + '/follow', {
-        method: isFollowing ? 'DELETE' : 'POST',
-        token,
-      });
-      if (follows.value) {
-        follows.apply({
-          tournamentIds: [...followedIds.filter((x) => x !== id), ...(isFollowing ? [] : [id])],
-        });
-      }
-    } catch {
-      // Next poll reconciles.
-    } finally {
-      followLock.current = false;
-    }
-  }
-
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (list.value ?? []).filter((t) => {
-      if (hubTab === 'Following' && !followedIds.includes(t.id)) return false;
+      if (hubTab === 'Following' && !followedIds.has(t.id)) return false;
       const p = t.phase.toLowerCase();
       if (statusFilter === 'Registration open' && (p !== 'registration'||(t.registrationState&&t.registrationState!=='open'))) return false;
       if (statusFilter === 'Upcoming' && !['registration', 'scheduled', 'draft'].includes(p)) return false;
@@ -271,6 +249,7 @@ function Page({ token }: { token: string }) {
             </Card>
           )}
 
+          {!!follows.error && <ErrorBanner message={follows.error} onRetry={follows.refresh} />}
           {list.error ? (
             <ErrorBanner
               title="Could not load tournaments"
@@ -295,7 +274,7 @@ function Page({ token }: { token: string }) {
             />
           )}
           {filtered.map((t) => {
-            const isFollowing = followedIds.includes(t.id);
+            const isFollowing = followedIds.has(t.id);
             const creator = owned.some(item => item.id === t.id);
             const scorer = scoring.some(item => item.id === t.id);
             const registration = t.phase.toLowerCase() === 'registration';
@@ -316,7 +295,8 @@ function Page({ token }: { token: string }) {
                     <Text style={{fontWeight:'600',fontSize:12.5,color:palette.sub}}>{formatLabel(t.format)} · {t.overs} overs</Text>
                   </View>
                   <Pressable accessibilityRole="button" accessibilityLabel={isFollowing?'Unfollow '+t.name:'Follow '+t.name}
-                    accessibilityState={{selected:isFollowing}} onPress={()=>void toggleFollow(t.id)}
+                    disabled={!follows.ready || follows.pending.has(t.id)}
+                    accessibilityState={{selected:isFollowing, busy:follows.pending.has(t.id)}} onPress={()=>void follows.toggle(t.id)}
                     style={{width:40,height:44,alignItems:'center',justifyContent:'center'}}>
                     <Ionicons name={isFollowing?'bookmark':'bookmark-outline'} size={23} color={palette.accent}/>
                   </Pressable>

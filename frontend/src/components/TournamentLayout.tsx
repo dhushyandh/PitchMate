@@ -12,7 +12,10 @@ export function TournamentBanner({
   summary,
   role,
 }: {
-  event: Tournament;
+  event: Pick<Tournament, 'name' | 'format' | 'overs'> & {
+    archived?: boolean;
+    phase?: string;
+  } & ({ teams: Tournament['teams'] } | { squadCount: number });
   summary: Summary;
   role?: string;
 }) {
@@ -68,7 +71,7 @@ export function TournamentBanner({
           {event.name}
         </Text>
         <Text style={{ fontSize: 13, lineHeight: 18, color: '#F1E2FF' }}>
-          {formatLabel(event.format)} · {event.teams.length} teams · {event.overs}
+          {formatLabel(event.format)} · {'teams' in event ? event.teams.length : event.squadCount} teams · {event.overs}
           {'\u00a0'}
           {event.overs === 1 ? 'over' : 'overs'}
         </Text>

@@ -1,3 +1,7 @@
+import { TournamentBanner } from '../../components/TournamentLayout';
+import { Standings, LeaderCard } from '../../components/TournamentStats';
+
+import { useTournamentFollows } from '../../lib/tournament-follows';
 import { registrationSquad } from '../../lib/registration-squad';
 import { useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
@@ -5,13 +9,15 @@ import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { formatLabel } from '../../../../shared/tournament/index';
 import type { PublicTournament } from '../../../../shared/live-tournament/types';
-import { Action, Back, Body, Card, Chip, Empty, ErrorBanner, Heading, Screen, s } from '../../components/ui';
+import { Action, Back, Badge, Body, Card, Chip, Empty, ErrorBanner, Heading, Screen, s } from '../../components/ui';
 import { useCapabilities } from '../../lib/capabilities';
 import { api, useCloud } from '../../lib/cloud';
 import { useClubTeams } from '../../lib/cricket';
 import type { ClubTeamDetail } from '../../../../shared/cricket/types';
 import { livePath, useLiveResource } from '../../lib/live-tournament';
 import { useTheme } from '../../lib/theme';
+
+const publicTeam = (name: string) => ({ name, id: name, players: [] });
 
 type PublicTab = 'Overview' | 'Teams' | 'Matches' | 'Standings' | 'Stats' | 'Updates' | 'Awards';
 const TABS: PublicTab[] = ['Overview', 'Teams', 'Matches', 'Standings', 'Stats', 'Updates', 'Awards'];
@@ -69,16 +75,10 @@ function DetailBody({ id, token }: { id: string; token: string }) {
   const { apply } = useLocalSearchParams<{apply?:string}>();
   const [entering, setEntering] = useState(apply==='1');
   const [tab, setTab] = useState<PublicTab>('Overview');
-  const [followBusy, setFollowBusy] = useState(false);
-  const lock = useRef(false);
-
   const detail = useLiveResource<PublicTournament>('/public/tournaments/' + encodeURIComponent(id), token, 15000);
-  const follows = useLiveResource<{ tournamentIds: string[] }>('/tournaments/following', token, 60000);
-  const updates = useLiveResource<AnnouncementsResp>('/tournaments/' + encodeURIComponent(id) + '/announcements', token, 60000);
-  const awards = useLiveResource<AwardsResp>('/tournaments/' + encodeURIComponent(id) + '/awards', token, 60000);
-
+  const follows = useTournamentFollows(token);
   const d = detail.value;
-  const following = follows.value?.tournamentIds.includes(id) ?? false;
+  const following = follows.ids.has(id);
 
   const teamNames = useMemo(() => {
     if (!d) return [];
@@ -91,31 +91,6 @@ function DetailBody({ id, token }: { id: string; token: string }) {
     }
     return [...set];
   }, [d]);
-
-  async function toggleFollow() {
-    if (lock.current) return;
-    lock.current = true;
-    setFollowBusy(true);
-    try {
-      await api('/tournaments/' + encodeURIComponent(id) + '/follow', {
-        method: following ? 'DELETE' : 'POST',
-        token,
-      });
-      if (follows.value) {
-        follows.apply({
-          tournamentIds: [
-            ...follows.value.tournamentIds.filter((x) => x !== id),
-            ...(following ? [] : [id]),
-          ],
-        });
-      }
-    } catch {
-      // Non-fatal; next refresh reconciles.
-    } finally {
-      lock.current = false;
-      setFollowBusy(false);
-    }
-  }
 
   if (!d) {
     return (
@@ -137,13 +112,14 @@ function DetailBody({ id, token }: { id: string; token: string }) {
   return (
     <Screen compact>
       <Back
-        title={d.name}
+        title="Tournament"
         right={
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={following ? 'Unfollow tournament' : 'Follow tournament'}
-            disabled={followBusy}
-            onPress={() => void toggleFollow()}
+            disabled={!follows.ready || follows.pending.has(id)}
+            accessibilityState={{ selected: following, busy: follows.pending.has(id) }}
+            onPress={() => void follows.toggle(id)}
             style={{
               paddingHorizontal: 12,
               paddingVertical: 7,
@@ -152,27 +128,14 @@ function DetailBody({ id, token }: { id: string; token: string }) {
             }}
           >
             <Text style={{ fontSize: 12, fontWeight: '800', color: following ? palette.accent : '#FFFFFF' }}>
-              {following ? 'Following' : 'Follow'}
+              {!follows.ready ? '…' : following ? 'Following' : 'Follow'}
             </Text>
           </Pressable>
         }
       />
 
-      <Card style={{ gap: 6 }}>
-        <Text style={{ fontSize: 11, fontWeight: '800', color: palette.accent, letterSpacing: 0.6 }}>
-          {(d.phase ?? 'LIVE').toUpperCase()} · {formatLabel(d.format)}
-        </Text>
-        <Heading>{d.name}</Heading>
-        <Body muted>
-          {d.squadCount} {d.phase === 'registration' ? 'approved ' : ''}{d.squadCount === 1 ? 'team' : 'teams'} · {d.overs} overs
-          {d.total > 0 ? ` · ${d.completed}/${d.total} matches resolved` : ''}
-        </Body>
-        {d.champion && (
-          <Text style={{ fontSize: 13.5, fontWeight: '800', color: palette.green }}>
-            🏆 Champion: {d.champion}
-          </Text>
-        )}
-      </Card>
+      <TournamentBanner event={d} summary={{ ...d, champion: d.champion ? { name: d.champion } : null }} />
+      {!!follows.error && <ErrorBanner message={follows.error} onRetry={follows.refresh} />}
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
         {TABS.map((t) => (
@@ -200,21 +163,6 @@ function DetailBody({ id, token }: { id: string; token: string }) {
               onPress={() => router.push({ pathname: '/live-matches', params: { tournamentId: id, name: d.name } })}
             />
           )}
-          {d.phase !== 'registration' && <Card style={{ gap: 6 }}>
-            <Heading>Progress</Heading>
-            <View style={{ height: 8, backgroundColor: palette.chipBg, borderRadius: 6, overflow: 'hidden' }}>
-              <View
-                style={{
-                  height: 8,
-                  width: `${Math.round((d.completed / Math.max(1, d.total)) * 100)}%`,
-                  backgroundColor: palette.accent,
-                }}
-              />
-            </View>
-            <Body muted>
-              {d.completed} of {d.total} fixtures completed
-            </Body>
-          </Card>}
           <Card style={{ gap: 12, padding: 14 }}>
             <View style={s.between}>
               <Heading>Tournament setup</Heading>
@@ -321,7 +269,7 @@ function DetailBody({ id, token }: { id: string; token: string }) {
           ) : (
             teamNames.map((t) => (
               <View key={t} style={{ ...s.row, borderBottomWidth: 1, borderBottomColor: palette.divider, paddingVertical: 6 }}>
-                <Ionicons name="shield-outline" size={18} color={palette.accent} />
+                <Badge team={publicTeam(t)} size={36} />
                 <Text style={{ flex:1, fontSize: 14, fontWeight: '700', color: palette.ink }}>{t}</Text>
                 {d.phase==='registration' && <Ionicons name="checkmark-circle" size={18} color={palette.green} />}
               </View>
@@ -352,9 +300,12 @@ function DetailBody({ id, token }: { id: string; token: string }) {
                       </Text>
                       {watchable && <Ionicons name="chevron-forward" size={16} color={palette.accent} />}
                     </View>
-                    <Text style={{ fontSize: 14.5, fontWeight: '800', color: palette.ink }}>
-                      {f.teams[0]} vs {f.teams[1]}
-                    </Text>
+                    {f.teams.map((team, index) => (
+                      <View key={index} style={s.row}>
+                        <Badge team={publicTeam(team)} size={32} />
+                        <Text style={{ flex: 1, fontSize: 15, fontWeight: '800', color: palette.ink }}>{team}</Text>
+                      </View>
+                    ))}
                     {f.result ? (
                       <Body muted>{f.result}</Body>
                     ) : (
@@ -369,105 +320,40 @@ function DetailBody({ id, token }: { id: string; token: string }) {
       )}
 
       {tab === 'Standings' && (
-        <Card style={{ gap: 8 }}>
+        <View style={{ gap: 10 }}>
           <Heading>Points table</Heading>
-          {d.table.length === 0 ? (
-            <Body muted>Standings appear once league matches are scored.</Body>
-          ) : (
-            <>
-              <View style={s.between}>
-                <Text style={{ flex: 1, fontSize: 11, fontWeight: '800', color: palette.sub }}>TEAM</Text>
-                <Text style={{ width: 28, textAlign: 'right', fontSize: 11, fontWeight: '800', color: palette.sub }}>P</Text>
-                <Text style={{ width: 28, textAlign: 'right', fontSize: 11, fontWeight: '800', color: palette.sub }}>W</Text>
-                <Text style={{ width: 28, textAlign: 'right', fontSize: 11, fontWeight: '800', color: palette.sub }}>L</Text>
-                <Text style={{ width: 34, textAlign: 'right', fontSize: 11, fontWeight: '800', color: palette.sub }}>PTS</Text>
-                <Text style={{ width: 52, textAlign: 'right', fontSize: 11, fontWeight: '800', color: palette.sub }}>NRR</Text>
-              </View>
-              {d.table.map((row, idx) => (
-                <View key={row.teamName} style={{ ...s.between, borderTopWidth: 1, borderTopColor: palette.divider, paddingTop: 7 }}>
-                  <Text style={{ flex: 1, fontSize: 13, fontWeight: '700', color: palette.ink }} numberOfLines={1}>
-                    {idx + 1}. {row.teamName}
-                  </Text>
-                  <Text style={{ width: 28, textAlign: 'right', fontSize: 12.5, color: palette.ink }}>{row.played}</Text>
-                  <Text style={{ width: 28, textAlign: 'right', fontSize: 12.5, color: palette.ink }}>{row.wins}</Text>
-                  <Text style={{ width: 28, textAlign: 'right', fontSize: 12.5, color: palette.ink }}>{row.losses}</Text>
-                  <Text style={{ width: 34, textAlign: 'right', fontSize: 12.5, fontWeight: '800', color: palette.accent }}>{row.points}</Text>
-                  <Text style={{ width: 52, textAlign: 'right', fontSize: 12, color: palette.sub }}>{row.nrr === null ? '—' : row.nrr.toFixed(2)}</Text>
-                </View>
-              ))}
-            </>
-          )}
-        </Card>
+          {d.table.length ? (
+            <Standings
+              rows={d.table.map((row, seed) => ({ ...row, seed, team: publicTeam(row.teamName) }))}
+              cut={['league-semis', 'league-playoffs'].includes(d.format) ? 4 : d.format === 'league' ? 1 : 2}
+            />
+          ) : <Empty title="No standings yet" detail="Standings appear once league matches are scored." />}
+        </View>
       )}
 
       {tab === 'Stats' && (
         <View style={{ gap: 10 }}>
-          <Card style={{ gap: 7 }}>
-            <Heading>Top run scorers</Heading>
-            {[...d.leaders]
-              .sort((a, b) => b.runs - a.runs)
-              .slice(0, 5)
-              .map((p, i) => (
-                <View key={`${p.name}-${p.team}-${i}`} style={s.between}>
-                  <Text style={{ flex: 1, fontSize: 13, fontWeight: '700', color: palette.ink }} numberOfLines={1}>
-                    {i + 1}. {p.name} · {p.team}
-                  </Text>
-                  <Text style={{ fontSize: 13, fontWeight: '800', color: palette.accent }}>{p.runs}</Text>
-                </View>
-              ))}
-            {d.leaders.length === 0 && <Body muted>No batting stats recorded yet.</Body>}
-          </Card>
-          <Card style={{ gap: 7 }}>
-            <Heading>Top wicket takers</Heading>
-            {[...d.leaders]
-              .sort((a, b) => b.wickets - a.wickets)
-              .slice(0, 5)
-              .map((p, i) => (
-                <View key={`w-${p.name}-${p.team}-${i}`} style={s.between}>
-                  <Text style={{ flex: 1, fontSize: 13, fontWeight: '700', color: palette.ink }} numberOfLines={1}>
-                    {i + 1}. {p.name} · {p.team}
-                  </Text>
-                  <Text style={{ fontSize: 13, fontWeight: '800', color: palette.accent }}>{p.wickets}</Text>
-                </View>
-              ))}
-            {d.leaders.length === 0 && <Body muted>No bowling stats recorded yet.</Body>}
-          </Card>
+          {(['Runs', 'Wickets'] as const).map(mode => {
+            const batting = mode === 'Runs';
+            const players = d.leaders.filter(p => batting ? p.batted : p.bowled)
+              .sort((a, b) => batting ? b.runs - a.runs : b.wickets - a.wickets).slice(0, 5);
+            return (
+              <View key={mode} style={{ gap: 8 }}>
+                <Heading>{batting ? 'Top run scorers' : 'Top wicket takers'}</Heading>
+                {!players.length && <Body muted>No stats recorded yet.</Body>}
+                {players.map((p, i) => {
+                  const key = p.team + ':' + p.name + ':' + i;
+                  return <LeaderCard key={key} mode={mode} rank={i + 1} p={{ ...p, key, team: publicTeam(p.team) }} />;
+                })}
+              </View>
+            );
+          })}
         </View>
       )}
 
-      {tab === 'Updates' && (
-        <View style={{ gap: 8 }}>
-          {!updates.value?.announcements?.length ? (
-            <Empty title="No announcements yet" detail="Organizer updates will appear here." />
-          ) : (
-            updates.value.announcements.map((a) => (
-              <Card key={a.id} style={{ gap: 4 }}>
-                <Heading>{a.title}</Heading>
-                <Body>{a.body}</Body>
-                <Body muted>{new Date(a.created_at).toLocaleString()}</Body>
-              </Card>
-            ))
-          )}
-        </View>
-      )}
+      {tab === 'Updates' && <Updates id={id} token={token} />}
 
-      {tab === 'Awards' && (
-        <View style={{ gap: 8 }}>
-          {!awards.value?.awards?.length ? (
-            <Empty title="No awards confirmed yet" detail="Tournament awards appear once finalized." />
-          ) : (
-            awards.value.awards.map((a) => (
-              <Card key={a.id} style={{ gap: 3 }}>
-                <Text style={{ fontSize: 11.5, fontWeight: '800', color: palette.accent }}>{a.title.toUpperCase()}</Text>
-                <Heading>{a.player_name}</Heading>
-                <Body muted>
-                  {a.team_name} · {a.value_label}
-                </Body>
-              </Card>
-            ))
-          )}
-        </View>
-      )}
+      {tab === 'Awards' && <Awards id={id} token={token} />}
     </Screen>
   );
 }
@@ -563,5 +449,55 @@ function Entry({ token, id, cap, accepting }: { token: string; id: string; cap:n
         <Action secondary label="Manage team" onPress={()=>router.push({pathname:'/club-team',params:{id:fixTeam}})} />
       )}
     </View>
+  );
+}
+
+
+function Updates({ id, token }: { id: string; token: string }) {
+  const { palette } = useTheme();
+  const updates = useLiveResource<AnnouncementsResp>('/tournaments/' + encodeURIComponent(id) + '/announcements', token, 60000);
+  if (updates.loading) return <ActivityIndicator />;
+  if (updates.error) return <ErrorBanner message={updates.error} onRetry={updates.refresh} />;
+  return (
+        <View style={{ gap: 8 }}>
+          <View style={s.row}><Ionicons name="megaphone-outline" size={21} color={palette.accent} /><Heading>Updates</Heading></View>
+          {!updates.value?.announcements?.length ? (
+            <Empty title="No announcements yet" detail="Organizer updates will appear here." />
+          ) : (
+            updates.value.announcements.map((a) => (
+              <Card key={a.id} style={{ gap: 4 }}>
+                <Heading>{a.title}</Heading>
+                <Body>{a.body}</Body>
+                <Body muted>{new Date(a.created_at).toLocaleString()}</Body>
+              </Card>
+            ))
+          )}
+        </View>
+  );
+}
+
+
+function Awards({ id, token }: { id: string; token: string }) {
+  const { palette } = useTheme();
+  const awards = useLiveResource<AwardsResp>('/tournaments/' + encodeURIComponent(id) + '/awards', token, 60000);
+  if (awards.loading) return <ActivityIndicator />;
+  if (awards.error) return <ErrorBanner message={awards.error} onRetry={awards.refresh} />;
+  return (
+        <View style={{ gap: 8 }}>
+          <View style={s.row}><Ionicons name="trophy" size={21} color={palette.accent} /><Heading>Awards</Heading></View>
+          {!awards.value?.awards?.length ? (
+            <Empty title="No awards confirmed yet" detail="Tournament awards appear once finalized." />
+          ) : (
+            awards.value.awards.map((a) => (
+              <Card key={a.id} style={{ gap: 3 }}>
+                <Text style={{ fontSize: 11.5, fontWeight: '800', color: palette.accent }}>{a.title.toUpperCase()}</Text>
+                <Heading>{a.player_name}</Heading>
+                <Body muted>
+                  {a.team_name} · {a.value_label}
+                </Body>
+              </Card>
+            ))
+          )}
+        </View>
   );
 }
