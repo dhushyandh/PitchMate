@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import {
-  compareCareerSummaries,
+
   deduplicatePerformances,
   filterPerformances,
   formatOversCompact,
@@ -10,10 +10,10 @@ import {
   type CareerSourceFilter,
 } from '../../../shared/scoring-engine/career-v3';
 import { localPlayerCareer } from '../../../shared/scoring-engine/analytics';
-import { derive } from '../../../shared/scoring-engine/index';
+
 import type { Performance, PlayerPage } from '../../../shared/cricket/types';
 import { CareerCharts } from '../components/CareerCharts';
-import { Back, Body, Card, Chip, Field, Empty, Heading, Screen, s } from '../components/ui';
+import { Back, Body, Card, Chip, Empty, Heading, Screen, s } from '../components/ui';
 import { api, supabase, useCloud } from '../lib/cloud';
 import { useData } from '../lib/data';
 import { useTheme } from '../lib/theme';
@@ -61,7 +61,7 @@ function CareerView() {
     return ()=>{alive=false};
   },[token,retry]));
 
-  const [tab, setTab] = useState<'Stats' | 'Charts' | 'Compare'>('Stats');
+  const [tab, setTab] = useState<'Stats' | 'Charts'>('Stats');
   const [source, setSource] = useState<CareerSourceFilter>(token?'overall':'local');
   const [team, setTeam] = useState('');
   const [formatOvers] = useState<'all' | 'short' | 'medium' | 'long'>('all');
@@ -142,41 +142,6 @@ function CareerView() {
       ? summary.economy.toFixed(2)
       : '—';
 
-  // All distinct player names seen in local completed matches for Player Comparison
-  const allLocalNames = useMemo(() => {
-    const names = new Set<string>();
-    if(tab!=='Compare')return [];
-    if(trackedName&&localPerfs.length)names.add(trackedName);
-    for (const m of data.matches) {
-      let st;
-      try {st=derive(m)} catch {continue}
-      if (st.phase !== 'completed') continue;
-      for (const inn of st.innings) {
-        inn.batters.forEach((b) => names.add(b.name));
-        inn.bowlers.forEach((b) => names.add(b.name));
-      }
-    }
-    return [...names].sort();
-  }, [data.matches,tab,trackedName,localPerfs]);
-
-  const [playerA, setPlayerA] = useState(trackedName);
-  const [playerB, setPlayerB] = useState('');
-
-  const [picker,setPicker]=useState<'A'|'B'|null>(null);
-  const [query,setQuery]=useState('');
-  const effectiveA = allLocalNames.includes(playerA)?playerA:allLocalNames[0] || '';
-  const effectiveB = playerB!==effectiveA&&allLocalNames.includes(playerB)?playerB: allLocalNames.find((n) => n !== effectiveA) || '';
-
-  const comparisonRows = useMemo(() => {
-    if (!effectiveA || !effectiveB) return [];
-    const build = (name: string) => {
-      const c = localPlayerCareer(data.matches, name, name===trackedName?data.playerLinks:[]);
-      const tagged = c.history.map((r) => ({ ...r, notOut:r.batted&&!r.dismissed, source: 'local' as const }));
-      return summarizeCareerV3(filterPerformances(tagged, { dateFrom }));
-    };
-    return compareCareerSummaries(build(effectiveA), build(effectiveB));
-  }, [data.matches, data.playerLinks, effectiveA, effectiveB, dateFrom,trackedName]);
-
   const statGrid = (items: [string, string][]) => (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
       {items.map(([label, val]) => (
@@ -206,12 +171,12 @@ function CareerView() {
       {sync==='failed' && <Chip label={verifiedPage?'Showing saved results · Retry':'Verified history unavailable · Retry'} selected={false} onPress={()=>setRetry(n=>n+1)}/>}
 
       <View style={s.row}>
-        {(['Stats', 'Charts', 'Compare'] as const).map((t) => (
+        {(['Stats', 'Charts'] as const).map((t) => (
           <Chip key={t} label={t} selected={tab === t} onPress={() => setTab(t)} />
         ))}
       </View>
 
-      {tab !== 'Compare' && (
+
         <View style={{ gap: 8 }}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
             {(['overall', 'local', 'verified'] as const).filter(src=>token||src==='local').map((src) => (
@@ -241,7 +206,6 @@ function CareerView() {
             </ScrollView>
           )}
         </View>
-      )}
 
       {tab === 'Stats' &&
         (summary.matches === 0 ? (
@@ -287,71 +251,6 @@ function CareerView() {
           <CareerCharts key={[team,source,range,summary.matches].join('|')} summary={summary} />
         ))}
 
-      {tab === 'Compare' &&
-        (allLocalNames.length < 2 ? (
-          <Empty title="Need two players" detail="Record at least one completed match with two players to compare." />
-        ) : (
-          <View style={{ gap: 10 }}>
-            <Card style={{ gap: 8 }}>
-              <Heading>Compare local players</Heading>
-              <Body muted>Completed matches · {range==='all'?'All time':'Last '+range}</Body>
-              <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>
-                {(['A','B'] as const).map(side=><Chip key={side} selected={picker===side}
-                  label={side+' · '+(side==='A'?effectiveA:effectiveB)+' ⌄'}
-                  onPress={()=>{setPicker(picker===side?null:side);setQuery('')}}/>)}
-              </View>
-              {picker&&<>
-                <Field label="Find a player" placeholder="Search by name" value={query} onChangeText={setQuery}/>
-                <ScrollView style={{maxHeight:190}} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
-                  {allLocalNames.filter(n=>n!==(picker==='A'?effectiveB:effectiveA)&&n.toLowerCase().includes(query.trim().toLowerCase())).map(n=>
-                    <Chip key={n} label={n} selected={n===(picker==='A'?effectiveA:effectiveB)}
-                      onPress={()=>{if(picker==='A')setPlayerA(n);else setPlayerB(n);setPicker(null)}}/>)}
-                </ScrollView>
-              </>}
-            </Card>
-
-            <Card style={{ gap: 8 }}>
-              <View style={s.between}>
-                <Text style={{ flex: 1, fontWeight: '800', color: palette.accent }}>{effectiveA}</Text>
-                <Text style={{ width: 96, textAlign: 'center', fontSize: 11, fontWeight: '700', color: palette.sub }}>
-                  METRIC
-                </Text>
-                <Text style={{ flex: 1, textAlign: 'right', fontWeight: '800', color: palette.accent }}>
-                  {effectiveB}
-                </Text>
-              </View>
-              {comparisonRows.map((row) => (
-                <View
-                  key={row.label}
-                  style={{ ...s.between, borderTopWidth: 1, borderTopColor: palette.divider, paddingTop: 7 }}
-                >
-                  <Text
-                    style={{
-                      flex: 1,
-                      fontWeight: row.leader === 'a' ? '800' : '600',
-                      color: row.leader === 'a' ? palette.accent : palette.ink,
-                    }}
-                  >
-                    {row.a}
-                  </Text>
-                  <Text style={{ width: 96, textAlign: 'center', fontSize: 11.5, color: palette.sub }}>
-                    {row.label}
-                  </Text>
-                  <Text
-                    style={{
-                      flex: 1,
-                      textAlign: 'right',
-                      fontWeight: row.leader === 'b' ? '800' : '600',
-                      color: row.leader === 'b' ? palette.accent : palette.ink,
-                    }}
-                  >
-                    {row.b}
-                  </Text>
-                </View>
-              ))}
-            </Card>
-          </View>
-        ))}
     </Screen>
   );
 }

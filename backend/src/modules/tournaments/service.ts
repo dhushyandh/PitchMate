@@ -1,5 +1,5 @@
 import {ABSOLUTE_MAX_FIXTURES} from '../../../../shared/tournament/limits.ts';
-import {registrationDay,snapshot,transition,visibleTournament,check,type Stored,type openSchema,type applySchema,type controlSchema} from './control.ts';
+import {registrationState,snapshot,transition,visibleTournament,check,type Stored,type openSchema,type applySchema,type controlSchema} from './control.ts';
 import type {Cricket} from '../players/service.ts';
 import {createHmac,randomBytes,randomUUID,timingSafeEqual} from 'node:crypto';
 import {z} from 'zod';
@@ -100,9 +100,10 @@ export class LiveTournaments{
  async apply(id:string,user:string,p:z.infer<typeof applySchema>){
   const b=await this.bundle(id),t:Stored=b.meta.tournament;
   assert(b.meta.published&&t.phase==='registration'&&this.cricket,409,'Registration unavailable.');
-  check(!t.regStartDate||registrationDay(t.timeZone)>=t.regStartDate,'Registration has not opened yet.');
+  const state=registrationState(t);
+  check(state!=='upcoming','Registration has not opened yet.');
   check(p.players.length<=(t.squadSize??15),'Choose at most '+(t.squadSize??15)+' players.');
-  check(!t.registrationDeadline||Date.now()<Date.parse(t.registrationDeadline),'Registration deadline has passed.');
+  check(state!=='closed','Registration deadline has passed.');
   const entries=t.applications??[],prior=entries.find(e=>e.team.id===p.team);
   const editable=!prior||['changes-requested','rejected','withdrawn'].includes(prior.status);
   check(editable,'Already registered or pending.');
@@ -234,7 +235,12 @@ export class LiveTournaments{
  }
  async public(id:string):Promise<PublicTournament>{
   const b=await this.bundle(id);assert(b.meta.published,404,'Tournament is not public');const t=b.meta.tournament,{view}=getView(b);
-  return {phase:view.finished?'completed':t.phase??'live',name:t.name,format:t.format,overs:t.overs,squadCount:(t as Stored).applications?.filter(e=>e.status==='approved').length??t.teams.length,completed:view.completed,total:view.total,finished:view.finished,champion:view.champion?.name,
+  const registration:PublicTournament['registration']=t.phase==='registration'?{
+   state:registrationState(t),
+   squadSize:t.squadSize??15,regStartDate:t.regStartDate,registrationDeadline:t.registrationDeadline,
+   timeZone:t.timeZone,eligibility:t.eligibility,instructions:t.instructions,maxTeams:t.maxTeams,
+  }:undefined;
+  return {registration,phase:view.finished?'completed':t.phase??'live',name:t.name,format:t.format,overs:t.overs,squadCount:(t as Stored).applications?.filter(e=>e.status==='approved').length??t.teams.length,completed:view.completed,total:view.total,finished:view.finished,champion:view.champion?.name,
    fixtures:view.fixtures.map(f=>({key:f.key,round:f.roundLabel,status:f.status,teams:f.teams.map((x,n)=>x?.name??slotLabel(n===0?f.a:f.b)) as [string,string],winner:f.teams.find(x=>x?.id===f.winnerId)?.name,date:f.edit.date,time:f.edit.time,ground:f.edit.ground||t.ground,result:f.reason?.startsWith('Walkover')?f.reason:f.score?.result,score:f.score})),
    table:view.table.map(({team,seed,...r})=>{void seed;return {...r,teamName:team.name}}),leaders:view.leaders.map(({team,key,...r})=>{void key;return {...r,team:team.name}})};
  }

@@ -1,4 +1,4 @@
-import {Bracket,CompetitionInsights} from '../../components/CompetitionInsights';
+import {Bracket} from '../../components/CompetitionInsights';
 import { usePull } from '../../components/Refresh';
 import { useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, Text, View } from 'react-native';
@@ -421,7 +421,6 @@ function TournamentDetail({ t, view }: { t: Tournament; view: TournamentView }) 
           ListHeaderComponent={
             <View style={{ gap: 10 }}>
               {header}
-              <CompetitionInsights players={view.leaders}/>
               <View style={s.row}>
                 <Chip label="Most runs" selected={leaderMode === 'Runs'} onPress={() => setLeaderMode('Runs')} />
                 <Chip

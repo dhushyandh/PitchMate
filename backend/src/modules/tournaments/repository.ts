@@ -1,3 +1,4 @@
+import {registrationState} from './control.ts';
 import {missingSchema} from '../../core/database-errors.ts';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {ApiError} from '../matches/service.ts';
@@ -15,6 +16,7 @@ export function createTournamentsRepository(client:SupabaseClient){
    const {data,error}=await client.from('live_tournaments').select('id,tournament').eq('published',true).eq('tournament->>listed','true').order('created_at',{ascending:false}).order('id').range(offset,offset+24);
    if(error)liveError(error);
    return (data??[]).map(({id,tournament:t})=>({id,name:t.name,format:t.format,overs:t.overs,ground:t.ground,
+    registrationState:t.phase==='registration'?registrationState(t):undefined,
     phase:!t.phase||t.phase==='live'?'Published':t.phase,count:t.phase==='registration'?t.applications.filter((a:{status:string})=>a.status==='approved').length:t.teams.length}));
   },
   async schedule(id,revision,t,keys){

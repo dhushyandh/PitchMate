@@ -14,6 +14,11 @@ export function registrationDay(zone='UTC',now=new Date()){
  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);
  return ['year','month','day'].map(k=>parts.find(x=>x.type===k)?.value).join('-');
 }
+export function registrationState(t:Tournament){
+ if(t.registrationDeadline&&Date.now()>=Date.parse(t.registrationDeadline))return 'closed';
+ if(t.regStartDate&&registrationDay(t.timeZone)<t.regStartDate)return 'upcoming';
+ return 'open';
+}
 export const openSchema=tournamentSchema.pick({name:true,format:true,overs:true,ground:true,registrationDeadline:true}).extend({
  organizer:z.string().trim().max(70).optional(),
  description:z.string().trim().max(240).optional(),

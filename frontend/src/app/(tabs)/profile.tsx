@@ -160,7 +160,7 @@ function PlayerScreen(){
   {verified&&page?<>{hero(page.stats,'Verified matches')}<Verified page={page}/></>:
    <PlayerCareerView matches={data.matches} teams={data.teams} playerName={trackedName} playerLinks={data.playerLinks} hero={hero}/>}
   {session?<>{!verified&&<LocalName name={trackedName}/>}<Card><Heading>Account</Heading><Body muted>{session.user.email}</Body>
-   <Action label="Career analytics & compare" icon="bar-chart-outline" onPress={()=>router.push('/career-analytics')}/>
+   <Action label="Career analytics" icon="bar-chart-outline" onPress={()=>router.push('/career-analytics')}/>
 <Action label="Account settings" icon="settings-outline" secondary onPress={()=>router.push('/settings')}/>
   </Card></>:<Card><Heading>Connect your account</Heading><Body muted>Sign in to join registered teams and track verified matches separately.</Body>
    <Action label={signingIn?'Connecting…':'Continue with Google'} icon="logo-google" disabled={!configured||signingIn} onPress={()=>void signIn().then(result=>{

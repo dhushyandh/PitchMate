@@ -1,4 +1,4 @@
-import {Bracket,CompetitionInsights} from '../../components/CompetitionInsights';
+import {Bracket} from '../../components/CompetitionInsights';
 import { usePull } from '../../components/Refresh';
 import {ManualPairing} from '../../components/ManualPairing';
 import { useMemo, useState } from 'react';
@@ -175,7 +175,7 @@ function Detail({ id, token }: { id: string; token: string }) {
           <TournamentAction
             label={t.phase === 'registration' ? 'Review (' + pendingEntries + ')' : 'Manage'}
             icon="options-outline"
-            onPress={() => router.push({ pathname: '/tournaments/manage', params: { id } })}
+            onPress={() => router.push({ pathname: '/tournaments/manage', params: { id, area: t.phase === 'registration' ? 'teams' : 'home' } })}
           />
         )}
         {d.role==='owner'&&<TournamentAction label="Posters" icon="image-outline" onPress={posters} />}
@@ -215,12 +215,13 @@ function Detail({ id, token }: { id: string; token: string }) {
         <ScrollView {...pull} contentContainerStyle={{ gap: 12, paddingBottom: 25 }}>
           {header}
           <Card>
-            <Heading>Accepting teams</Heading>
+            <Heading>Team registration</Heading>
             <Body>
               {t.entries?.filter((e) => e.status === 'approved').length ?? 0} approved · Teams can apply from
               Discover while this tournament is public.
             </Body>
             <Body muted>Review applications and close registration to generate fixtures.</Body>
+            {d.role==='owner'&&<Action label="Organizer dashboard" icon="grid-outline" onPress={()=>router.push({pathname:'/tournaments/manage',params:{id}})}/>}
           </Card>
         </ScrollView>
       ) : tab === 'Overview' ? (
@@ -426,7 +427,6 @@ function Detail({ id, token }: { id: string; token: string }) {
           ListHeaderComponent={
             <View style={{ gap: 10 }}>
               {header}
-              <CompetitionInsights players={d.leaders}/>
               <View style={s.row}>
                 <Chip label="Most runs" selected={stat === 'Runs'} onPress={() => setStat('Runs')} />
                 <Chip label="Most wickets" selected={stat === 'Wickets'} onPress={() => setStat('Wickets')} />

@@ -183,7 +183,12 @@ test('registration respects opening day, squad cap and format limits',async()=>{
  await open({timeZone:'Invalid/Zone'}).expect(400);
  await open({regStartDate:'2099-02-31'}).expect(400);
  for(const rules of [{regStartDate:'2099-01-01',timeZone:'Asia/Kolkata'},{squadSize:11}]){
-  const r=await open(rules).expect(201);
+  const r=await open({...rules,eligibility:'Local clubs',instructions:'Bring ID'}).expect(201);
+  const {body}=await request(app).get('/api/v1/public/tournaments/'+r.body.id).expect(200);
+  assert.equal(body.registration.state,rules.squadSize?'open':'upcoming');
+  assert.equal(body.registration.squadSize,rules.squadSize??15);
+  assert.equal(body.registration.eligibility,'Local clubs');
+  assert.equal(body.registration.instructions,'Bring ID');
   const apply=(players:string[])=>request(app).post(base+'/'+r.body.id+'/apply').set(auth('owner1')).send({team:t1.clubId,players});
   await apply(t1.members).expect(409);
   await apply(t1.members.slice(0,11)).expect(rules.squadSize?200:409);

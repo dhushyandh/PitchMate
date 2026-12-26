@@ -5,11 +5,9 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Action, Back, Body, Card, Chip, Empty, ErrorBanner, Heading, Screen, s } from '../../components/ui';
 import { useCapabilities } from '../../lib/capabilities';
 import { api, useCloud } from '../../lib/cloud';
-import { useClubTeams } from '../../lib/cricket';
-import { livePath, useLiveResource } from '../../lib/live-tournament';
+import { useLiveResource } from '../../lib/live-tournament';
 import { formatLabel } from '../../../../shared/tournament/index';
 import type { Listing, LiveListItem } from '../../../../shared/live-tournament/types';
-import type { ClubTeamDetail } from '../../../../shared/cricket/types';
 import { useTheme } from '../../lib/theme';
 
 type HubTab = 'Discover' | 'Following' | 'My tournaments' | 'Registrations';
@@ -55,7 +53,6 @@ function Page({ offset, move, token }: { offset: number; move: (n: number) => vo
   const list = useLiveResource<Listing[]>('/public/tournaments?offset=' + offset, token, 20000);
   const follows = useLiveResource<{ tournamentIds: string[] }>('/tournaments/following', token, 60000);
   const mine = useLiveResource<LiveListItem[]>('/live-tournaments?offset=0', token, 30000);
-  const [picked, pick] = useState('');
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('All');
   const [locationFilter, setLocationFilter] = useState('');
@@ -99,7 +96,7 @@ function Page({ offset, move, token }: { offset: number; move: (n: number) => vo
     return (list.value ?? []).filter((t) => {
       if ((hubTab === 'Following' || statusFilter === 'Following') && !followedIds.includes(t.id)) return false;
       const p = t.phase.toLowerCase();
-      if (statusFilter === 'Registration open' && p !== 'registration') return false;
+      if (statusFilter === 'Registration open' && (p !== 'registration'||(t.registrationState&&t.registrationState!=='open'))) return false;
       if (statusFilter === 'Upcoming' && !['registration', 'scheduled', 'draft'].includes(p)) return false;
       if (statusFilter === 'Live' && !['live', 'published'].includes(p)) return false;
       if (statusFilter === 'Completed' && p !== 'completed') return false;
@@ -157,10 +154,9 @@ function Page({ offset, move, token }: { offset: number; move: (n: number) => vo
               <Heading>{t.name}</Heading>
               <Body muted>{formatLabel(t.format)} · {t.overs} overs · {t.ground || 'Venue TBC'}</Body>
               <Action
-                label={picked === t.id ? 'Close entry' : 'Check / submit team entry'}
-                onPress={() => pick(picked === t.id ? '' : t.id)}
+                label={'View registration'}
+                onPress={() => router.push({pathname:'/tournaments/public',params:{id:t.id,apply:'1'}})}
               />
-              {picked === t.id && <Entry token={token} id={t.id} />}
             </Card>
           ))}
           {!(list.value ?? []).some((t) => t.phase.toLowerCase() === 'registration') && (
@@ -251,10 +247,11 @@ function Page({ offset, move, token }: { offset: number; move: (n: number) => vo
           )}
           {filtered.map((t) => {
             const isFollowing = followedIds.includes(t.id);
-            const isRegOpen = t.phase.toLowerCase() === 'registration';
+            const registration = t.phase.toLowerCase() === 'registration';
+            const isRegOpen = registration && (!t.registrationState || t.registrationState==='open');
             const isLive = t.phase.toLowerCase() === 'live' || t.phase.toLowerCase() === 'published';
             const isDone = t.phase.toLowerCase() === 'completed';
-            const statusText = isRegOpen ? 'Registration open' : isLive ? 'Live' : isDone ? 'Completed' : 'Upcoming';
+            const statusText = isRegOpen ? 'Registration open' : t.registrationState==='closed'?'Registration closed':isLive ? 'Live' : isDone ? 'Completed' : 'Upcoming';
             const dotColor = isRegOpen ? palette.green : isLive ? palette.pink : isDone ? palette.sub : palette.accent;
             return (
               <Card key={t.id} style={{ gap: 10 }}>
@@ -288,7 +285,7 @@ function Page({ offset, move, token }: { offset: number; move: (n: number) => vo
 
                 <Body muted>
                   {t.count} {t.count === 1 ? 'team' : 'teams'} approved
-                  {!isRegOpen ? ' · Registration closed' : ''}
+                  {!registration ? ' · Registration closed' : ''}
                 </Body>
 
                 <View style={s.row}>
@@ -302,11 +299,11 @@ function Page({ offset, move, token }: { offset: number; move: (n: number) => vo
                     <View style={{ flex: 1 }}>
                       <Action
                         secondary
-                        label={picked === t.id ? 'Close entry' : 'Register team'}
-                        onPress={() => pick(picked === t.id ? '' : t.id)}
+                        label={'Register team'}
+                        onPress={() => router.push({pathname:'/tournaments/public',params:{id:t.id,apply:'1'}})}
                       />
                     </View>
-                  ) : (
+                  ) : isLive && (
                     <View style={{ flex: 1 }}>
                       <Action
                         secondary
@@ -316,7 +313,6 @@ function Page({ offset, move, token }: { offset: number; move: (n: number) => vo
                     </View>
                   )}
                 </View>
-                {picked === t.id && isRegOpen && <Entry token={token} id={t.id} />}
               </Card>
             );
           })}
@@ -325,134 +321,5 @@ function Page({ offset, move, token }: { offset: number; move: (n: number) => vo
         </>
       )}
     </Screen>
-  );
-}
-
-function Entry({ token, id }: { token: string; id: string }) {
-  const { palette, isDark } = useTheme();
-  const clubs = useClubTeams();
-  const owned = clubs.teams.filter((t) => t.isOwner);
-  const entries = useLiveResource<
-    { teamId: string; team: string; status: string; reason?: string; snapshotVersion?: number; playerCount?: number }[]
-  >(livePath(id) + '/applications', token);
-  const [team, setTeam] = useState<ClubTeamDetail>();
-  const [ids, select] = useState<string[]>([]);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-
-
-  const badgeColors = (status: string) => {
-    if (status === 'approved') return { bg: isDark ? '#1A3A28' : '#E7F6EC', fg: isDark ? '#7CE0A3' : '#1E824C' };
-    if (status === 'rejected' || status === 'disqualified') return { bg: isDark ? '#3F1F2E' : '#FBE7EC', fg: isDark ? '#F6A4B7' : '#A52343' };
-    if (status === 'changes-requested' || status === 'waitlisted') return { bg: isDark ? '#3F3019' : '#FBF0D9', fg: isDark ? '#F5C469' : '#B26A0E' };
-    return { bg: palette.accentSoft, fg: palette.accent };
-  };
-
-  const captainSelected = !!team?.captain && ids.slice(0, 11).some((mid) => team.members?.find((m) => m.id === mid)?.scoreName === team.captain);
-  const keeperSelected = !!team?.keeper && ids.slice(0, 11).some((mid) => team.members?.find((m) => m.id === mid)?.scoreName === team.keeper);
-
-  async function act(teamId?: string, withdrawTeamId?: string) {
-    if (busy) return;
-    setBusy(true);
-    setError('');
-    try {
-      if (withdrawTeamId) {
-        await api(livePath(id) + '/applications/withdraw', { token, method: 'POST', body: { team: withdrawTeamId } });
-        await entries.refresh();
-      } else if (teamId) {
-        const next = await api<ClubTeamDetail>('/cricket/teams/' + encodeURIComponent(teamId), { token });
-        setTeam(next);
-        select([]);
-      } else {
-        await api(livePath(id) + '/apply', { token, method: 'POST', body: { team: team?.id, players: ids } });
-        setTeam(undefined);
-        await entries.refresh();
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <View style={{ gap: 10 }}>
-      {entries.value?.map((x) => {
-        const col = badgeColors(x.status);
-        const canWithdraw = ['pending', 'changes-requested', 'waitlisted'].includes(x.status);
-        const canEdit = ['pending', 'changes-requested', 'rejected', 'withdrawn'].includes(x.status);
-        return (
-          <Card key={x.teamId || x.team} style={{ gap: 6, padding: 12 }}>
-            <View style={s.between}>
-              <Text style={{ fontSize: 13.5, fontWeight: '800', color: palette.ink }}>{x.team}</Text>
-              <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, backgroundColor: col.bg }}>
-                <Text style={{ fontSize: 10.5, fontWeight: '800', color: col.fg }}>
-                  {x.status.replace('-', ' ').toUpperCase()}{x.snapshotVersion ? ` · v${x.snapshotVersion}` : ''}
-                </Text>
-              </View>
-            </View>
-            {!!x.reason && <Body muted>{x.reason}</Body>}
-            <View style={s.row}>
-              {canEdit && (
-                <View style={{ flex: 1 }}>
-                  <Action secondary label={x.status === 'changes-requested' ? 'Resubmit squad' : 'Update squad'} disabled={busy} onPress={() => void act(x.teamId)} />
-                </View>
-              )}
-              {canWithdraw && (
-                <View style={{ flex: 1 }}>
-                  <Action secondary label="Withdraw" disabled={busy} onPress={() => void act(undefined, x.teamId)} />
-                </View>
-              )}
-            </View>
-          </Card>
-        );
-      })}
-      {!clubs.loading && !owned.length && <Body>Create or manage a registered team from Teams first.</Body>}
-      {owned.map((t) => (
-        <Action secondary key={t.id} label={`Select ${t.name}`} disabled={busy} onPress={() => void act(t.id)} />
-      ))}
-      {team && (
-        <Card style={{ gap: 8 }}>
-          <Heading>{team.name} · {ids.length}/15</Heading>
-          <Body muted>
-            Choose 11 starters (include Captain &amp; Wicketkeeper), then up to 4 reserves.
-          </Body>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7 }}>
-            {team.members?.map((m) => {
-              const pos = ids.indexOf(m.id);
-              return (
-                <Chip
-                  key={m.id}
-                  selected={pos >= 0}
-                  label={
-                    (pos < 0 ? '' : pos < 11 ? pos + 1 + ' · ' : 'Reserve · ') +
-                    m.scoreName +
-                    (team.captain === m.scoreName ? ' C' : '') +
-                    (team.keeper === m.scoreName ? ' WK' : '')
-                  }
-                  onPress={() => {
-                    if (!busy)
-                      select((xs) =>
-                        xs.includes(m.id) ? xs.filter((x) => x !== m.id) : xs.length < 15 ? [...xs, m.id] : xs
-                      );
-                  }}
-                />
-              );
-            })}
-          </View>
-          {ids.length >= 11 && (!captainSelected || !keeperSelected) && (
-            <Body muted>Include both registered captain and wicketkeeper in the first 11 players.</Body>
-          )}
-          <Action
-            label="Submit for approval"
-            disabled={busy || ids.length < 11 || !captainSelected || !keeperSelected}
-            onPress={() => void act()}
-          />
-        </Card>
-      )}
-      {!!(error || clubs.error || entries.error) && (
-        <ErrorBanner message={error || clubs.error || entries.error} />
-      )}
-    </View>
   );
 }

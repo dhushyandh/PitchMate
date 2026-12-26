@@ -8,7 +8,7 @@ export type Phase='registration'|'scheduled'|'live'|'paused'|'cancelled';
 export type Tournament={
  phase?:Phase; rules?:'eleven'; excluded?:string[]; disciplinePolicies?:Record<string,'preserve-and-walkover'|'exclude-from-standings'>; bracketSeeds?:string[];
  maxTeams?:number;squadSize?:number;regStartDate?:string;timeZone?:string;
- registrationDeadline?:string;groupCount?:number;
+ eligibility?:string;instructions?:string;registrationDeadline?:string;groupCount?:number;
  history?:{action:string;reason:string;at:string}[];
  id:string;name:string;format:Format;teams:Team[];overs:number;playersPerSide:number;ground:string;createdAt:string;edits:Record<string,FixtureEdit>;archived?:true};
 type Slot={teamId:string}|{winnerOf:string}|{loserOf:string}|{rank:1|2|3|4}|{groupRank:{group:number;rank:1|2}}|null;
