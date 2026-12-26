@@ -34,28 +34,33 @@ export function ScoreTable({
  const cl={fontSize:14,fontWeight:'600' as const,color:palette.ink,textAlign:'right' as const,width:32};
  const bats=compact?i.batters.filter(b=>b.name===i.striker||b.name===i.nonStriker):i.batters;
  const bowls=compact?i.bowlers.filter(b=>b.name===i.bowler||(!i.bowler&&b.name===i.lastBowler)):i.bowlers;
- return <Card style={{padding:12,gap:8}}><View style={[s.row,{gap:3}]}><Text style={{...sm,flex:1}}>Batting</Text>{['R','B','4s','6s','SR'].map(x=><Text key={x} style={{...cl,...sm,width:x==='SR'?48:28}}>{x}</Text>)}</View>{bats.map(b=>{
+ return <Card style={{padding:12,gap:compact?7:9}}><View style={[s.row,{gap:3}]}><Text style={{...sm,flex:1}}>Batting</Text>{['R','B','4s','6s','SR'].map(x=><Text key={x} style={{...cl,...sm,width:x==='SR'?48:28}}>{x}</Text>)}</View>{bats.map((b,idx)=>{
   const role:'striker'|'nonStriker'|null=b.name===i.striker?'striker':b.name===i.nonStriker?'nonStriker':null;
   const canTap=!!onReplaceBatter&&!!role&&!i.vacancy;
   const nameRow=(
-   <View style={{flexDirection:'row',alignItems:'center',gap:6}}>
-    <PlayerAvatar name={b.name} size={compact?26:28}/>
-    <Text style={{fontSize:13,fontWeight:'700',color:palette.ink,flexShrink:1}} numberOfLines={1}>{b.name}{b.name===i.striker?' *':''}</Text>
-    {([['C',team?.captain],['WK',team?.keeper]] as const).map(([tag,name])=>name===b.name?<Text key={tag} style={{fontSize:9.5,fontWeight:'800',color:'white',backgroundColor:tag==='C'?'#6634AA':'#036E70',paddingHorizontal:5,paddingVertical:1,borderRadius:8,overflow:'hidden'}}>{tag}</Text>:null)}
-    {canTap&&<Ionicons name="swap-horizontal-outline" size={13} color={palette.accent}/>}
+   <View style={{flexDirection:'row',alignItems:'center',gap:8}}>
+    <PlayerAvatar name={b.name} size={compact?28:32}/>
+    <View style={{flex:1,minWidth:0,gap:1}}>
+     <View style={{flexDirection:'row',alignItems:'center',gap:4}}>
+      <Text style={{fontSize:13,fontWeight:'700',color:palette.ink,flexShrink:1}} numberOfLines={1}>{b.name}{b.name===i.striker?' *':''}</Text>
+      {([['C',team?.captain],['WK',team?.keeper]] as const).map(([tag,name])=>name===b.name?<Text key={tag} style={{fontSize:9.5,fontWeight:'800',color:'white',backgroundColor:tag==='C'?'#6634AA':'#036E70',paddingHorizontal:5,paddingVertical:1,borderRadius:8,overflow:'hidden'}}>{tag}</Text>:null)}
+      {canTap&&<Ionicons name="swap-horizontal-outline" size={13} color={palette.accent}/>}
+     </View>
+     {!compact&&<Text style={{...sm,fontSize:11}} numberOfLines={1}>{b.dismissal||(b.retiredHurt?'retired hurt':'not out')}</Text>}
+    </View>
    </View>
   );
-  return <View key={b.name} style={[s.row,{gap:3}]}><View style={{flex:1}}>{canTap?<Pressable accessibilityRole="button" accessibilityLabel={`Replace ${b.name} (retired hurt)`} onPress={()=>onReplaceBatter(role,b.name)} style={({pressed})=>({opacity:pressed?0.6:1,paddingVertical:2})}>{nameRow}</Pressable>:nameRow}{!compact&&<Text style={[sm,{paddingLeft:34}]}>{b.dismissal||(b.retiredHurt?'retired hurt':'not out')}</Text>}</View>{[b.runs,b.balls,b.fours,b.sixes,b.balls?(b.runs*100/b.balls).toFixed(1):'0.0'].map((v,n)=><Text key={n} style={{...cl,width:n===4?48:28}}>{v}</Text>)}</View>;
- })}<View style={{height:1,backgroundColor:palette.divider,marginVertical:2}}/><View style={[s.row,{gap:3}]}><Text style={{...sm,flex:1}}>Bowling</Text>{['O','R','W','Econ'].map(x=><Text key={x} style={{...cl,...sm,width:x==='Econ'?48:38}}>{x}</Text>)}</View>{bowls.map(b=>{
+  return <View key={b.name} style={[s.row,{gap:3,paddingTop:idx===0?0:compact?2:5,borderTopWidth:idx===0||compact?0:1,borderTopColor:palette.divider}]}><View style={{flex:1,minWidth:0}}>{canTap?<Pressable accessibilityRole="button" accessibilityLabel={`Replace ${b.name} (retired hurt)`} onPress={()=>onReplaceBatter(role,b.name)} style={({pressed})=>({opacity:pressed?0.6:1,paddingVertical:2})}>{nameRow}</Pressable>:nameRow}</View>{[b.runs,b.balls,b.fours,b.sixes,b.balls?(b.runs*100/b.balls).toFixed(1):'0.0'].map((v,n)=><Text key={n} style={{...cl,width:n===4?48:28,fontVariant:['tabular-nums']}}>{v}</Text>)}</View>;
+ })}<View style={{height:1,backgroundColor:palette.divider,marginVertical:2}}/><View style={[s.row,{gap:3}]}><Text style={{...sm,flex:1}}>Bowling</Text>{['O','R','W','Econ'].map(x=><Text key={x} style={{...cl,...sm,width:x==='Econ'?48:38}}>{x}</Text>)}</View>{bowls.map((b,idx)=>{
   const canTap=!!onChangeBowler&&b.name===i.bowler;
   const bowlRow=(
-   <View style={{flexDirection:'row',alignItems:'center',gap:6,flex:1}}>
-    <PlayerAvatar name={b.name} size={compact?26:28}/>
+   <View style={{flexDirection:'row',alignItems:'center',gap:8,flex:1,minWidth:0}}>
+    <PlayerAvatar name={b.name} size={compact?28:32}/>
     <Text style={{fontSize:13,fontWeight:'700',color:palette.ink,flexShrink:1}} numberOfLines={1}>{b.name}</Text>
     {canTap&&<Ionicons name="swap-horizontal-outline" size={13} color={palette.accent}/>}
    </View>
   );
-  return <View key={b.name} style={[s.row,{gap:3}]}>{canTap?<Pressable accessibilityRole="button" accessibilityLabel={`Change bowler ${b.name}`} onPress={()=>onChangeBowler(b.name)} style={({pressed})=>({flex:1,opacity:pressed?0.6:1,paddingVertical:2})}>{bowlRow}</Pressable>:bowlRow}{[oversText(b.balls),b.runs,b.wickets,runRate(b.runs,b.balls)].map((v,n)=><Text key={n} style={{...cl,width:n===3?48:38}}>{v}</Text>)}</View>;
+  return <View key={b.name} style={[s.row,{gap:3,paddingTop:idx===0?0:compact?2:5,borderTopWidth:idx===0||compact?0:1,borderTopColor:palette.divider}]}>{canTap?<Pressable accessibilityRole="button" accessibilityLabel={`Change bowler ${b.name}`} onPress={()=>onChangeBowler(b.name)} style={({pressed})=>({flex:1,minWidth:0,opacity:pressed?0.6:1,paddingVertical:2})}>{bowlRow}</Pressable>:bowlRow}{[oversText(b.balls),b.runs,b.wickets,runRate(b.runs,b.balls)].map((v,n)=><Text key={n} style={{...cl,width:n===3?48:38,fontVariant:['tabular-nums']}}>{v}</Text>)}</View>;
  })}{!compact&&<View style={s.between}><Text style={sm}>Extras</Text><Text style={[s.label,{color:palette.ink}]}>{Object.values(i.extras).reduce((a,b)=>a+b,0)}</Text></View>}</Card>
 }
 export function ScorecardDetails({state,config}:{state:ScoreState;config:MatchConfig}){

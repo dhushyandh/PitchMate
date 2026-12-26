@@ -12,7 +12,7 @@ import {PlayerAvatar} from '../components/PlayerAvatar';
 import {pickPlayerAvatar,renamePlayerAvatar,setPlayerAvatar,usePlayerAvatar} from '../lib/player-avatars';
 const norm=(value:string)=>value.trim().toLowerCase();
 function EditPlayerPhotoRow({name,onNotify}:{name:string;onNotify:(m:{title:string;detail?:string;tone:'success'|'warning'|'info'})=>void}){
- const {palette}=useTheme();
+ const {palette,isDark}=useTheme();
  const photo=usePlayerAvatar(name);
  async function pick(){
   const res=await pickPlayerAvatar();
@@ -20,21 +20,74 @@ function EditPlayerPhotoRow({name,onNotify}:{name:string;onNotify:(m:{title:stri
   if(res.status==='picked'){await setPlayerAvatar(name,res.uri);onNotify({title:'Player photo updated',tone:'success'})}
  }
  return (
-  <View style={{flexDirection:'row',alignItems:'center',gap:10}}>
-   <Pressable accessibilityRole="button" accessibilityLabel={`Change photo for ${name}`} onPress={()=>void pick()} style={({pressed})=>({opacity:pressed?0.78:1})}>
-    <PlayerAvatar name={name} size={46} borderColor={palette.accent} borderWidth={1.5}/>
+  <View style={{alignItems:'center',gap:8,paddingVertical:6}}>
+   <Pressable
+    accessibilityRole="button"
+    accessibilityLabel={`Change photo for ${name}`}
+    onPress={()=>void pick()}
+    style={({pressed})=>({position:'relative',opacity:pressed?0.8:1})}
+   >
+    <PlayerAvatar name={name} size={72} borderColor={palette.accent} borderWidth={2}/>
+    <View
+     style={{
+      position:'absolute',
+      right:0,
+      bottom:0,
+      width:26,
+      height:26,
+      borderRadius:13,
+      backgroundColor:palette.accent,
+      borderWidth:2,
+      borderColor:isDark?'#1F1530':'#FFFFFF',
+      alignItems:'center',
+      justifyContent:'center',
+     }}
+    >
+     <Ionicons name="camera" size={13} color="#FFFFFF"/>
+    </View>
    </Pressable>
-   <View style={{flex:1,gap:2}}>
-    <Text style={{fontSize:13,fontWeight:'700',color:palette.ink}}>Player photo</Text>
-    <Text style={{fontSize:11.5,color:palette.sub}}>Shown on scorecards, awards & stats</Text>
-   </View>
-   <View style={{flexDirection:'row',gap:6}}>
-    <Pressable accessibilityRole="button" onPress={()=>void pick()} style={({pressed})=>({paddingHorizontal:11,minHeight:34,borderRadius:12,backgroundColor:palette.accentSoft,alignItems:'center',justifyContent:'center',opacity:pressed?0.75:1})}>
-     <Text style={{fontSize:12,fontWeight:'700',color:palette.accent}}>{photo?'Change':'Upload'}</Text>
+   <View style={{flexDirection:'row',alignItems:'center',gap:8}}>
+    <Pressable
+     accessibilityRole="button"
+     onPress={()=>void pick()}
+     style={({pressed})=>({
+      flexDirection:'row',
+      alignItems:'center',
+      gap:5,
+      paddingHorizontal:12,
+      minHeight:32,
+      borderRadius:16,
+      backgroundColor:palette.accentSoft,
+      borderWidth:1,
+      borderColor:isDark?'#5B3B85':'#DFC6FA',
+      opacity:pressed?0.75:1,
+     })}
+    >
+     <Ionicons name="image-outline" size={13} color={palette.accent}/>
+     <Text style={{fontSize:12,fontWeight:'700',color:palette.accent}}>{photo?'Change photo':'Upload photo'}</Text>
     </Pressable>
-    {!!photo&&<Pressable accessibilityRole="button" accessibilityLabel={`Remove photo for ${name}`} onPress={()=>{void setPlayerAvatar(name,null);onNotify({title:'Photo removed',tone:'info'})}} style={({pressed})=>({width:34,height:34,borderRadius:12,backgroundColor:palette.card,borderWidth:1,borderColor:palette.cardBorder,alignItems:'center',justifyContent:'center',opacity:pressed?0.75:1})}>
-     <Ionicons name="trash-outline" size={15} color={palette.sub}/>
-    </Pressable>}
+    {!!photo&&(
+     <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Remove photo for ${name}`}
+      onPress={()=>{void setPlayerAvatar(name,null);onNotify({title:'Photo removed',tone:'info'})}}
+      style={({pressed})=>({
+       flexDirection:'row',
+       alignItems:'center',
+       gap:4,
+       paddingHorizontal:11,
+       minHeight:32,
+       borderRadius:16,
+       backgroundColor:isDark?'#2F1722':'#FDF2F5',
+       borderWidth:1,
+       borderColor:isDark?'#6B2D41':'#E8B5C4',
+       opacity:pressed?0.75:1,
+      })}
+     >
+      <Ionicons name="trash-outline" size={13} color={isDark?'#F6A4B7':'#A52343'}/>
+      <Text style={{fontSize:12,fontWeight:'700',color:isDark?'#F6A4B7':'#A52343'}}>Remove</Text>
+     </Pressable>
+    )}
    </View>
   </View>
  );

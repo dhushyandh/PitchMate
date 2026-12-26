@@ -106,27 +106,54 @@ function ProfileForm({
         name={name}
         detail={[draft.role, draft.location.trim()].filter(Boolean).join(' · ')}
         onPressAvatar={() => void handlePickPhoto()}
-      />
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        <View style={{ flex: 1 }}>
-          <Action
-            label={uploadedPhoto ? 'Change photo' : 'Upload photo'}
-            icon="camera-outline"
-            secondary
-            onPress={() => void handlePickPhoto()}
-          />
-        </View>
-        {!!uploadedPhoto && (
-          <View style={{ flex: 1 }}>
-            <Action
-              label="Remove photo"
-              icon="trash-outline"
-              secondary
-              onPress={() => void handleRemovePhoto()}
-            />
+        photoActions={
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 2 }}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => void handlePickPhoto()}
+              style={({ pressed }) => ({
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 6,
+                paddingHorizontal: 13,
+                minHeight: 34,
+                borderRadius: 17,
+                backgroundColor: '#FFFFFF24',
+                borderWidth: 1,
+                borderColor: '#FFFFFF45',
+                opacity: pressed ? 0.78 : 1,
+              })}
+            >
+              <Ionicons name="camera-outline" size={14} color="#FFFFFF" />
+              <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#FFFFFF' }}>
+                {uploadedPhoto ? 'Change photo' : 'Upload photo'}
+              </Text>
+            </Pressable>
+            {!!uploadedPhoto && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Remove photo"
+                onPress={() => void handleRemovePhoto()}
+                style={({ pressed }) => ({
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 5,
+                  paddingHorizontal: 12,
+                  minHeight: 34,
+                  borderRadius: 17,
+                  backgroundColor: '#00000028',
+                  borderWidth: 1,
+                  borderColor: '#FFFFFF28',
+                  opacity: pressed ? 0.75 : 1,
+                })}
+              >
+                <Ionicons name="trash-outline" size={13} color="#FCE7F3" />
+                <Text style={{ fontSize: 12, fontWeight: '700', color: '#FCE7F3' }}>Remove</Text>
+              </Pressable>
+            )}
           </View>
-        )}
-      </View>
+        }
+      />
       <Card style={{ gap: 14 }}>
         <Field
           label="Player name"

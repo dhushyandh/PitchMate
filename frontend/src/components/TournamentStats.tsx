@@ -123,6 +123,34 @@ export function Standings({rows,cut=2}:{rows:Standing[];cut?:number}){
 }
 export function LeaderCard({p,rank,mode}:{p:Leader;rank:number;mode:'Runs'|'Wickets'}){
  const {palette}=useTheme();
- const meta={color:palette.sub,fontSize:12,fontWeight:'600' as const};
- return <Card style={{padding:13,gap:7}}><View style={s.row}><View style={{width:26,height:26,borderRadius:13,backgroundColor:rank===1?palette.accentSoft:palette.chipBg,alignItems:'center',justifyContent:'center'}}><Text style={{fontSize:12,color:palette.accent,fontWeight:'800'}}>{rank}</Text></View><PlayerAvatar name={p.name} size={40}/><View style={{flex:1,gap:2}}><Text style={[s.label,{color:palette.ink}]}>{p.name}</Text><Text style={meta}>{p.team.name} · {p.matches} matches</Text></View><View style={{alignItems:'flex-end'}}><Text style={{fontSize:26,letterSpacing:-1,fontWeight:'800',color:palette.accent}}>{mode==='Runs'?p.runs:p.wickets}</Text><Text style={meta}>{mode.toLowerCase()}</Text></View></View><View style={{flexDirection:'row',justifyContent:'space-between',paddingLeft:30}}>{(mode==='Runs'?[['Highest',p.highScore],['SR',p.balls?(p.runs*100/p.balls).toFixed(1):'—'],['4s / 6s',p.fours+' / '+p.sixes]]:[['Overs',oversText(p.bowledBalls)],['Runs',p.conceded],['Econ',p.bowledBalls?runRate(p.conceded,p.bowledBalls):'—']]).map(([label,v])=><View key={label} style={{gap:2,alignItems:'center'}}><Text style={meta}>{label}</Text><Text style={{fontSize:13,fontWeight:'700',color:palette.ink}}>{v}</Text></View>)}</View></Card>
+ const meta={color:palette.sub,fontSize:11.5,fontWeight:'600' as const};
+ const metrics=mode==='Runs'
+  ?[['Highest',p.highScore],['SR',p.balls?(p.runs*100/p.balls).toFixed(1):'—'],['4s / 6s',p.fours+' / '+p.sixes]]
+  :[['Overs',oversText(p.bowledBalls)],['Runs',p.conceded],['Econ',p.bowledBalls?runRate(p.conceded,p.bowledBalls):'—']];
+ return (
+  <Card style={{padding:13,gap:10}}>
+   <View style={[s.row,{gap:10}]}>
+    <View style={{width:26,height:26,borderRadius:13,backgroundColor:rank===1?palette.accentSoft:palette.chipBg,alignItems:'center',justifyContent:'center'}}>
+     <Text style={{fontSize:12,color:rank===1?palette.accent:palette.sub,fontWeight:'800'}}>{rank}</Text>
+    </View>
+    <PlayerAvatar name={p.name} size={44} borderColor={rank===1?palette.accent:palette.cardBorder} borderWidth={rank===1?2:1}/>
+    <View style={{flex:1,gap:2,minWidth:0}}>
+     <Text style={[s.label,{color:palette.ink}]} numberOfLines={1}>{p.name}</Text>
+     <Text style={meta} numberOfLines={1}>{p.team.name} · {p.matches} {p.matches===1?'match':'matches'}</Text>
+    </View>
+    <View style={{alignItems:'flex-end'}}>
+     <Text style={{fontSize:26,letterSpacing:-1,fontWeight:'800',color:palette.accent,fontVariant:['tabular-nums']}}>{mode==='Runs'?p.runs:p.wickets}</Text>
+     <Text style={meta}>{mode.toLowerCase()}</Text>
+    </View>
+   </View>
+   <View style={{flexDirection:'row',borderTopWidth:1,borderTopColor:palette.divider,paddingTop:8}}>
+    {metrics.map(([label,v],idx)=>(
+     <View key={label} style={{flex:1,alignItems:'center',gap:2,borderLeftWidth:idx===0?0:1,borderLeftColor:palette.divider}}>
+      <Text style={meta}>{label}</Text>
+      <Text style={{fontSize:13,fontWeight:'800',color:palette.ink,fontVariant:['tabular-nums']}}>{v}</Text>
+     </View>
+    ))}
+   </View>
+  </Card>
+ );
 }

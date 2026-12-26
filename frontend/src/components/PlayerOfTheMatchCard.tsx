@@ -138,23 +138,33 @@ export function PlayerOfTheMatchCard({
                 </View>
               )}
             </View>
-            <View style={{ gap: 9 }}>
-              {winners.map((w) => (
-                <View key={w.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <View style={{ gap: 10 }}>
+              {winners.map((w, idx) => (
+                <View
+                  key={w.key}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 12,
+                    paddingTop: idx === 0 ? 0 : 10,
+                    borderTopWidth: idx === 0 ? 0 : 1,
+                    borderTopColor: '#FFFFFF20',
+                  }}
+                >
                   <View style={{ flex: 1, gap: 2 }}>
-                    <Text style={{ fontSize: 15.5, fontWeight: '800', color: '#FFFFFF' }} numberOfLines={1}>
+                    <Text style={{ fontSize: 16, fontWeight: '800', color: '#FFFFFF', letterSpacing: -0.2 }} numberOfLines={1}>
                       {w.name}
                     </Text>
-                    <Text style={{ fontSize: 12, fontWeight: '600', color: '#EFE3FF' }} numberOfLines={1}>
+                    <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#EFE3FF' }} numberOfLines={1}>
                       {w.team} · {w.statLine}
                     </Text>
                   </View>
                   <PlayerAvatar
                     name={w.name}
-                    size={44}
-                    borderColor="#FFFFFF66"
-                    borderWidth={1.5}
-                    bg="#FFFFFF24"
+                    size={48}
+                    borderColor="#FFFFFFCC"
+                    borderWidth={2}
+                    bg="#FFFFFF26"
                     fg="#FFFFFF"
                   />
                 </View>

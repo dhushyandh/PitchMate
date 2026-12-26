@@ -9,7 +9,7 @@ export function PlayerAvatar({
   size = 36,
   photo,
   borderColor,
-  borderWidth = 0,
+  borderWidth,
   bg,
   fg,
 }: {
@@ -21,7 +21,7 @@ export function PlayerAvatar({
   bg?: string;
   fg?: string;
 }) {
-  const { palette } = useTheme();
+  const { palette, isDark } = useTheme();
   const uri = usePlayerAvatar(name, photo);
   const [failedUri, setFailedUri] = useState<string | null>(null);
   const initials = name
@@ -32,11 +32,14 @@ export function PlayerAvatar({
     .join('')
     .toUpperCase();
   const showImage = !!uri && failedUri !== uri;
+  const resolvedBorderWidth = borderWidth ?? (showImage ? 1 : 0);
+  const resolvedBorderColor =
+    borderColor ?? (showImage ? (isDark ? '#FFFFFF26' : '#00000014') : 'transparent');
   const radius = size / 2;
-  const innerSize = Math.max(0, size - borderWidth * 2);
-  const backgroundColor = bg ?? palette.accentSoft;
-  const textColor = fg ?? palette.accent;
-  const fontSize = Math.max(10, Math.round(size * 0.34));
+  const innerSize = Math.max(0, size - resolvedBorderWidth * 2);
+  const backgroundColor = bg ?? (isDark ? '#322248' : palette.accentSoft);
+  const textColor = fg ?? (isDark ? '#E9D5FF' : palette.accent);
+  const fontSize = Math.max(10, Math.round(size * 0.35));
 
   return (
     <View
@@ -45,11 +48,12 @@ export function PlayerAvatar({
         height: size,
         borderRadius: radius,
         backgroundColor,
-        borderColor: borderColor ?? 'transparent',
-        borderWidth,
+        borderColor: resolvedBorderColor,
+        borderWidth: resolvedBorderWidth,
         alignItems: 'center',
         justifyContent: 'center',
         overflow: 'hidden',
+        flexShrink: 0,
       }}
     >
       {showImage ? (
@@ -62,16 +66,19 @@ export function PlayerAvatar({
         />
       ) : initials ? (
         <Text
+          numberOfLines={1}
           style={{
             fontSize,
+            lineHeight: Math.round(fontSize * 1.15),
             fontFamily: 'PlusJakartaSans_800ExtraBold',
             color: textColor,
+            letterSpacing: -0.2,
           }}
         >
           {initials}
         </Text>
       ) : (
-        <Ionicons name="person-outline" size={Math.round(size * 0.48)} color={textColor} />
+        <Ionicons name="person" size={Math.round(size * 0.48)} color={textColor} />
       )}
     </View>
   );

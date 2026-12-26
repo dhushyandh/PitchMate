@@ -9,11 +9,13 @@ export function PlayerIdentity({
   detail,
   action,
   onPressAvatar,
+  photoActions,
 }: {
   name: string;
   detail: string;
   action?: React.ReactNode;
   onPressAvatar?: () => void;
+  photoActions?: React.ReactNode;
 }) {
   const { session } = useCloud();
   const metadata = session?.user.user_metadata;
@@ -22,24 +24,24 @@ export function PlayerIdentity({
     <View style={{ position: 'relative' }}>
       <PlayerAvatar
         name={name}
-        size={54}
+        size={60}
         photo={typeof photo === 'string' ? photo : undefined}
-        borderColor="#FFFFFFB0"
+        borderColor="#FFFFFFCC"
         borderWidth={2}
-        bg="#E6CCFF"
-        fg="#402262"
+        bg="#E9D5FF"
+        fg="#3B1E66"
       />
       {onPressAvatar && (
         <View
           style={{
             position: 'absolute',
-            right: -2,
-            bottom: -2,
-            width: 22,
-            height: 22,
-            borderRadius: 11,
+            right: -1,
+            bottom: -1,
+            width: 24,
+            height: 24,
+            borderRadius: 12,
             backgroundColor: '#FFFFFF',
-            borderWidth: 1.5,
+            borderWidth: 2,
             borderColor: '#4E2A84',
             alignItems: 'center',
             justifyContent: 'center',
@@ -52,34 +54,42 @@ export function PlayerIdentity({
   );
   return (
     <Panel>
-      <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
-        {onPressAvatar ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Change player photo"
-            onPress={onPressAvatar}
-            hitSlop={6}
-            style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}
-          >
-            {avatarNode}
-          </Pressable>
-        ) : (
-          avatarNode
-        )}
-        <View style={{ flex: 1, gap: 5 }}>
-          <Text
-            style={{
-              fontSize: 19,
-              fontFamily: 'PlusJakartaSans_800ExtraBold',
-              color: 'white',
-              letterSpacing: -0.5,
-            }}
-          >
-            {name || 'Your profile'}
-          </Text>
-          <Text style={{ fontSize: 13, lineHeight: 18, color: '#ECDDFF' }}>{detail}</Text>
+      <View style={{ gap: 12 }}>
+        <View style={{ flexDirection: 'row', gap: 13, alignItems: 'center' }}>
+          {onPressAvatar ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Change player photo"
+              onPress={onPressAvatar}
+              hitSlop={6}
+              style={({ pressed }) => ({ opacity: pressed ? 0.82 : 1 })}
+            >
+              {avatarNode}
+            </Pressable>
+          ) : (
+            avatarNode
+          )}
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text
+              numberOfLines={1}
+              style={{
+                fontSize: 19,
+                fontFamily: 'PlusJakartaSans_800ExtraBold',
+                color: '#FFFFFF',
+                letterSpacing: -0.4,
+              }}
+            >
+              {name || 'Your profile'}
+            </Text>
+            {!!detail && (
+              <Text numberOfLines={2} style={{ fontSize: 12.5, lineHeight: 17, color: '#EFE3FF', fontWeight: '600' }}>
+                {detail}
+              </Text>
+            )}
+          </View>
+          {action}
         </View>
-        {action}
+        {photoActions}
       </View>
     </Panel>
   );
