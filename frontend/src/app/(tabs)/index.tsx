@@ -6,7 +6,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { derive } from '../../../../shared/scoring-engine/index';
 import { localPlayerCareer } from '../../../../shared/scoring-engine/analytics';
 import { BrandLockup } from '../../components/Brand';
-import { CricketArt } from '../../components/CricketArt';
+import { CricketArt, IllustratedEmpty } from '../../components/CricketArt';
 import { CompactScoreCard, HomeStatStrip } from '../../components/HomeCards';
 import { SharedList } from '../../components/SharedList';
 import { Action, Badge, Body, Card, Heading, IconButton, Loading, Screen, Title, s } from '../../components/ui';
@@ -335,26 +335,14 @@ export default function Home() {
         {recent.length ? (
           recent.map((m) => <CompactScoreCard key={m.match.config.id} match={m.match} state={m.state} />)
         ) : (
-          <Card style={{ padding: 14 }}>
-            <View style={s.row}>
-              <View
-                style={{
-                  width: 36,
-                  height: 36,
-                  borderRadius: 18,
-                  backgroundColor: palette.accentSoft,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <Ionicons name="clipboard-outline" size={19} color={palette.accent} />
-              </View>
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={[s.label, { color: palette.ink }]}>No completed matches yet</Text>
-                <Body muted>Finished scorecards will appear here automatically.</Body>
-              </View>
-            </View>
-          </Card>
+          <IllustratedEmpty
+            kind="chart"
+            title="No results yet"
+            detail={resumeMatch ? 'Finish your current match to see its scorecard here.' : 'Your completed scorecards will appear here.'}
+            action={resumeMatch
+              ? { label: 'View matches', onPress: () => router.push('/(tabs)/matches') }
+              : { label: 'Start a match', onPress: () => router.push('/create-match') }}
+          />
         )}
       </View>
     </Screen>

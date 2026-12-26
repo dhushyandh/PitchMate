@@ -1,3 +1,4 @@
+import {IllustratedEmpty} from './CricketArt';
 import {Skeleton,useOnPull} from './Refresh';
 import {useCallback,useRef,useState} from 'react';
 import {ActivityIndicator,Pressable,Text,View} from 'react-native';
@@ -41,7 +42,11 @@ function AccountMatches({userId,token,filter,compact}:{userId:string;token:strin
  const {palette}=useTheme();
  return <View style={{gap:10}}>
  <View style={s.between}><View style={[s.row,{gap:7,flex:1}]}><Ionicons name="cloud-outline" size={19} color={palette.accent}/><Heading>Shared matches</Heading></View><Pressable accessibilityRole="button" accessibilityLabel="Refresh shared matches" disabled={loading} onPress={()=>void refresh()} style={{width:36,height:36,borderRadius:18,alignItems:'center',justifyContent:'center',backgroundColor:palette.chipBg,opacity:loading ? 0.7 : 1}}>{loading?<ActivityIndicator size="small" color={palette.accent}/>:<Ionicons name="refresh" size={18} color={palette.accent}/>}</Pressable></View>
- {error?<ErrorBanner title="Could not sync" message={rows.length?'Showing last loaded scores. Please check your connection and try again.':'Please check your connection and try again.'} onRetry={()=>void refresh()} retryLabel="Retry"/>:loading&&!rows.length?<Skeleton/>:!rows.length?<Body muted>No {filter==='All'?'shared':filter.toLowerCase()+' shared'} matches yet.</Body>:null}
+ {error?<ErrorBanner title="Could not sync" message={rows.length?'Showing last loaded scores. Please check your connection and try again.':'Please check your connection and try again.'} onRetry={()=>void refresh()} retryLabel="Retry"/>:loading&&!rows.length?<Skeleton/>:!rows.length&&compact&&filter==='All'?(
+   <IllustratedEmpty kind="shirts" title="No shared matches yet"
+     detail="Join a match with its ID and PIN or scan a QR code."
+     action={{label:'Join a match',onPress:()=>router.push('/join')}}/>
+ ):!rows.length?<Body muted>No {filter==='All'?'shared':filter.toLowerCase()+' shared'} matches yet.</Body>:null}
  {(compact?rows.slice(0,3):rows).map(m=><Pressable key={m.id} accessibilityRole="button" accessibilityLabel={m.teams.map(t=>t.name).join(' vs ')} onPress={()=>open(m.id)}><Card style={{gap:12,padding:14}}>
  <View style={s.between}><View style={{flexDirection:'row',alignItems:'center',gap:6}}><View style={{width:7,height:7,borderRadius:4,backgroundColor:m.phase==='scoring'?palette.green:palette.accent}}/><Text style={{fontSize:12,fontWeight:'700',color:m.phase==='scoring'?palette.green:palette.sub}}>{m.phase==='completed'?'Completed':m.phase==='innings-break'?'Innings break':m.phase==='setup'?'Ready':'Live'}</Text></View><Text style={{fontSize:12,color:palette.sub}}>{m.overs} overs</Text></View>
  <View style={{flexDirection:'row',gap:10}}>{m.teams.map((t,side)=>{const score=m.scores[side];return <View key={side} style={{flex:1,alignItems:'center',gap:4}}><Badge team={{id:String(side),name:t.name,players:[]}} size={42}/><Text style={[s.label,{fontSize:13,color:palette.ink}]} numberOfLines={1}>{t.name}</Text><Text style={{fontSize:26,fontWeight:'800',color:palette.ink}}>{score?score.runs+'/'+score.wickets:'—'}</Text><Text style={{fontSize:11,color:palette.sub}}>{score?oversText(score.balls)+' overs':'Yet to bat'}</Text></View>})}</View>
