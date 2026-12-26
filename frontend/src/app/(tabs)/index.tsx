@@ -85,7 +85,7 @@ export default function Home() {
         </Card>
       )}
 
-      {/* Keep the ball alongside the greeting, above the match actions. */}
+      {/* Size the stadium to the full header, including the Tournaments card. */}
       <View style={styles.hero}>
         <View pointerEvents="none" accessible={false} style={styles.backdrop}>
           <Image
@@ -96,15 +96,15 @@ export default function Home() {
             style={styles.stadium}
           />
           <LinearGradient
-            colors={isDark ? ['#181024FA', '#211432CE', '#21143200'] : ['#FCF6FAF5', '#F3EBFFE0', '#F3EBFF00']}
-            locations={[0, 0.46, 0.69]}
+            colors={isDark ? ['#181024FA', '#211432DA', '#21143244'] : ['#FCF6FADA', '#F3EBFF88', '#F3EBFF00']}
+            locations={[0, 0.44, 0.88]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
             style={StyleSheet.absoluteFill}
           />
           <LinearGradient
             colors={isDark ? ['#181024', '#18102400', '#18102400', '#201331'] : ['#F6EDFC', '#F6EDFC00', '#F6EDFC00', '#EEE3FA']}
-            locations={[0, 0.13, 0.88, 1]}
+            locations={[0, 0.16, 0.78, 1]}
             style={StyleSheet.absoluteFill}
           />
         </View>
@@ -137,7 +137,7 @@ export default function Home() {
         </View>
 
         {/* Personalized Greeting */}
-        <View style={{ gap: 2, width: '60%', minHeight: 78, justifyContent: 'center' }}>
+        <View style={{ gap: 2 }}>
           <Title>{data.name ? `Hey, ${data.name}!` : 'Ready to play?'}</Title>
           <Text style={{ fontSize: 13, color: palette.sub, fontWeight: '600' }}>
             {ongoing.length
@@ -359,18 +359,15 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     ...StyleSheet.absoluteFill,
-    bottom: undefined,
-    width: '100%',
-    aspectRatio: 2.6,
-    minHeight: 160,
-    maxHeight: 176,
+    // Fade into the gap before the next row without adding extra spacing.
+    bottom: -12,
     overflow: 'hidden',
     alignItems: 'flex-end',
   },
   stadium: {
-    // Anchor the ball to the right on narrow phones.
+    // Keep the floodlights on the right when a long greeting increases the height.
     height: '100%',
     minWidth: '100%',
-    aspectRatio: 2.6,
+    aspectRatio: 2,
   },
 });
